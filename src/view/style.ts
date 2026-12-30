@@ -14,15 +14,26 @@ const HELIX_LINES: RGB = [176, 176, 176];
 /** The Dart version's default strand stroke width. */
 export const STRAND_WIDTH = 5;
 
+export const HOT_PINK: RGB = [255, 105, 180];
+export const MAGENTA: RGB = [255, 0, 255];
+const DARK_GOLDENROD: RGB = [131, 97, 3];
+const GREY: RGB = [128, 128, 128];
+const BASE_PAIR_LINES: RGB = [68, 68, 68];
+/** The width of a stroke of 1pt. */
+export const POINT = 4 / 3;
+
 export const MAIN_LAYERS = {
-  // each helix's circle goes under its lines, as in the Dart version
-  helixCircles: { kind: 'boxes', color: GOLDENROD },
+  // each helix's circle goes under its lines, as in the Dart version; a selected one has a red outline
+  helixCircleRims: { kind: 'boxes', color: RED },
+  helixCircles: { kind: 'boxes' },
   helixIdxs: { kind: 'glyphs', color: DARK_BLUE },
   helixLines: { kind: 'lines', width: 0.5, color: HELIX_LINES },
   helixMajorTicks: { kind: 'lines', width: 3, color: HELIX_LINES },
   tickOffsets: { kind: 'glyphs', color: BLACK },
   tickWidths: { kind: 'glyphs', color: BLACK },
   stars: { kind: 'triangles' },
+  basePairRects: { kind: 'boxes', color: GREY },
+  basePairLines: { kind: 'lines', width: 3, cap: 'square', color: BASE_PAIR_LINES },
   domains: { kind: 'lines', width: STRAND_WIDTH, cap: 'round' },
   loopouts: { kind: 'curves', width: STRAND_WIDTH },
   loopoutCaps: { kind: 'boxes' },
@@ -31,16 +42,39 @@ export const MAIN_LAYERS = {
   ends3p: { kind: 'triangles' },
   // above the ends, as within each strand in the Dart version
   insertions: { kind: 'curves', width: STRAND_WIDTH },
-  insertionLengths: { kind: 'glyphs', color: BLACK },
   deletions: { kind: 'lines', width: 2, cap: 'round', color: RED },
   modificationConnectors: { kind: 'lines', width: 2, cap: 'round', color: BLACK },
   modificationTexts: { kind: 'glyphs', color: BLACK, halo: true },
+  // Selected parts are drawn again over the others, one wider. Those of the Dart version are drawn in their place.
+  selectedLines: { kind: 'lines', width: STRAND_WIDTH + 1, cap: 'round' },
+  selectedCurves: { kind: 'curves', width: STRAND_WIDTH + 1 },
+  selectedCaps: { kind: 'boxes' },
+  selectedCrossovers: { kind: 'curves', width: STRAND_WIDTH + 1, opacity: 0.5 },
+  selectedEndRims5p: { kind: 'boxes', color: RED },
+  selectedEnds5p: { kind: 'boxes' },
+  selectedEndRims3p: { kind: 'triangles', color: RED },
+  selectedEnds3p: { kind: 'triangles' },
+  selectedInsertions: { kind: 'curves', width: STRAND_WIDTH + 1 },
+  selectedDeletions: { kind: 'lines', width: STRAND_WIDTH + 1, cap: 'round' },
+  selectedModificationTexts: { kind: 'glyphs', halo: true },
+  insertionLengths: { kind: 'glyphs', color: BLACK },
+  names: { kind: 'glyphs', color: BLACK },
+  // the names and labels of loopouts and extensions
+  pathNames: { kind: 'glyphs', color: BLACK, halo: true },
   dna: { kind: 'glyphs', color: BLACK, halo: true },
+  lengths: { kind: 'glyphs', color: BLACK, halo: true },
+  sliceBar: { kind: 'boxes', color: GOLDENROD, opacity: 0.5 },
+  sliceBarEdges: { kind: 'lines', width: 0.5, color: DARK_GOLDENROD },
+  sliceBarOffset: { kind: 'glyphs', color: DARK_GOLDENROD },
 } as const satisfies Record<string, Style>;
 
 export const SIDE_LAYERS = {
-  circles: { kind: 'boxes', color: GOLDENROD },
+  rims: { kind: 'boxes', color: RED },
+  circles: { kind: 'boxes' },
   idxs: { kind: 'glyphs', color: DARK_BLUE },
+  gridPositions: { kind: 'glyphs', color: BLACK },
+  // the backbone angles at the slice bar
+  rotations: { kind: 'lines', width: 3, cap: 'round' },
 } as const satisfies Record<string, Style>;
 
 export type MainLayer = keyof typeof MAIN_LAYERS;

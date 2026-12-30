@@ -2,9 +2,13 @@
   import { Menubar } from 'bits-ui';
   import { placeHelices } from '../geometry/layout.ts';
   import type { LayerCanvas } from '../view/canvas.svelte.ts';
-  import { drawDna, drawHelices, drawModifications, drawStrands, drawUnpairedInsertionsDeletions, type MainScene } from '../view/drawMain.ts';
+  import {
+    drawBasePairs, drawDna, drawDomainNameMismatches, drawHelices, drawLengths, drawMismatches, drawModifications, drawNames,
+    drawSelection, drawSliceBar, drawStrands, drawUnpairedInsertionsDeletions, type MainScene,
+  } from '../view/drawMain.ts';
   import { drawSide } from '../view/drawSide.ts';
-  import { settings, type ViewSettings } from '../view/settings.svelte.ts';
+  import { settings, type BasePairDisplay, type ViewSettings } from '../view/settings.svelte.ts';
+  import AxisArrows from './AxisArrows.svelte';
   import { MAIN_LAYERS, SIDE_LAYERS, type MainLayer, type SideLayer } from '../view/style.ts';
   import { chooseFile, EXAMPLES, loaded, loadExample, loadFile } from './files.svelte.ts';
   import { app } from './store.svelte.ts';
@@ -17,38 +21,76 @@
     if (design && !design.groups.has(shownGroup)) shownGroup = design.groups.keys().next().value ?? '';
   });
 
-  const scene: MainScene | undefined = $derived(design ? { design, places: placeHelices(design, settings.onlyDisplaySelectedHelices ? app.state.selectedHelices : undefined), settings } : undefined);
+  // apart from the state, which changes with every edit, so that what they show is drawn again only when they change
+  const selectedHelices = $derived(app.state.selectedHelices);
+  const selection = $derived(app.state.selection);
+  const scene: MainScene | undefined = $derived(design ? { design, places: placeHelices(design, settings.onlyDisplaySelectedHelices ? selectedHelices : undefined), settings } : undefined);
 
   /** Strands are drawn in batches, so that the GPU gets fewer, larger buffers. */
   const BATCH = 250;
   function drawMain(canvas: LayerCanvas<MainLayer>) {
     const s = scene;
     if (!s) return;
-    canvas.show((d) => { drawHelices(d, s); drawUnpairedInsertionsDeletions(d, s); });
+    canvas.show((d) => drawHelices(d, s, selectedHelices));
+    canvas.show((d) => { drawMismatches(d, s); drawDomainNameMismatches(d, s); drawUnpairedInsertionsDeletions(d, s); });
+    canvas.show((d) => drawBasePairs(d, s));
     for (let start = 0; start < s.design.strands.length; start += BATCH) {
       const strands = s.design.strands.slice(start, start + BATCH);
-      // apart, so that changing how modifications are shown doesn't draw the strands again
+      // apart, so that changing what else is shown doesn't draw the strands again
       canvas.show((d) => drawStrands(d, s, strands));
       canvas.show((d) => drawModifications(d, s, strands));
+      canvas.show((d) => drawNames(d, s, strands));
     }
+    canvas.show((d) => drawSelection(d, s, selection));
     // above all strands, as in the Dart version
     canvas.show((d) => drawDna(d, s, s.design.strands));
+    canvas.show((d) => drawLengths(d, s, s.design.strands));
+    canvas.show((d) => drawSliceBar(d, s, shownGroup));
   }
   function drawSideView(canvas: LayerCanvas<SideLayer>) {
-    if (design) { const d0 = design, g = shownGroup; canvas.show((d) => drawSide(d, d0, g)); }
+    if (design) { const d0 = design, g = shownGroup; canvas.show((d) => drawSide(d, d0, g, selectedHelices, settings)); }
   }
 
   $effect(() => { document.title = loaded.filename ?? 'scadnano'; });
 
-  const VIEW_OPTIONS: [keyof ViewSettings, string][] = [
-    ['showDna', 'Show DNA'],
-    ['showModifications', 'Show modifications'],
-    ['showModificationConnectors', 'Show modification connectors'],
-    ['showUnpairedInsertionDeletions', 'Show unpaired insertions and deletions'],
-    ['displayMajorTickOffsets', 'Show offsets of major ticks'],
-    ['displayReverseDnaRightSideUp', 'Show reverse DNA right side up'],
-    ['showHelixCircles', 'Show helix circles in the main view'],
+  type Flag = { [K in keyof ViewSettings]: ViewSettings[K] extends boolean ? K : never }[keyof ViewSettings];
+  /** The View menu's checkboxes, in groups between separators. */
+  const VIEW_OPTIONS: [Flag, string][][] = [
+    [
+      ['showDna', 'Show DNA'],
+      ['displayReverseDnaRightSideUp', 'Show reverse DNA right side up'],
+      ['showStrandNames', 'Show strand names'],
+      ['showStrandLabels', 'Show strand labels'],
+      ['showDomainNames', 'Show domain names'],
+      ['showDomainLabels', 'Show domain labels'],
+      ['showLoopoutExtensionLengths', 'Show loopout and extension lengths'],
+    ],
+    [
+      ['showModifications', 'Show modifications'],
+      ['showModificationConnectors', 'Show modification connectors'],
+    ],
+    [
+      ['showMismatches', 'Show DNA mismatches'],
+      ['showDomainNameMismatches', 'Show domain name mismatches'],
+      ['showUnpairedInsertionDeletions', 'Show unpaired insertions and deletions'],
+      ['showBasePairsWithMismatches', 'Show base pairs that mismatch'],
+    ],
+    [
+      ['displayMajorTickOffsets', 'Show offsets of major ticks'],
+      ['displayMajorTickOffsetsOnlyFirstHelix', '… only on the first helix'],
+      ['displayMajorTickWidths', 'Show widths between major ticks'],
+      ['displayMajorTickWidthsAllHelices', '… on all helices'],
+    ],
+    [
+      ['showHelixCircles', 'Show helix circles in the main view'],
+      ['onlyDisplaySelectedHelices', 'Show only the selected helices'],
+      ['showGridCoordinatesSideView', 'Show grid coordinates in the side view'],
+      ['showAxisArrows', 'Show axis arrows'],
+      ['showSliceBar', 'Show slice bar'],
+      ['retainStrandColorOnSelection', 'Keep the color of selected strands'],
+    ],
   ];
+  const BASE_PAIRS: [BasePairDisplay, string][] = [['none', 'none'], ['lines', 'lines'], ['rectangle', 'rectangles']];
 
   function ondrop(event: DragEvent) {
     event.preventDefault();
@@ -103,11 +145,28 @@
   <Menubar.Menu>
     <Menubar.Trigger class="menu-title">View</Menubar.Trigger>
     <Menubar.Content class="menu" align="start">
-      {#each VIEW_OPTIONS as [key, label]}
-        <Menubar.CheckboxItem class="menu-item" closeOnSelect={false}
-          bind:checked={() => settings[key] as boolean, (value) => { (settings[key] as boolean) = value; }}>
-          {#snippet children({ checked })}<span><span class="check">{checked ? '✓' : ''}</span>{label}</span>{/snippet}
-        </Menubar.CheckboxItem>
+      {#each VIEW_OPTIONS as options, i}
+        {#if i > 0}<Menubar.Separator class="menu-separator" />{/if}
+        {#each options as [key, label]}
+          <Menubar.CheckboxItem class="menu-item" closeOnSelect={false}
+            bind:checked={() => settings[key], (value) => { settings[key] = value; }}>
+            {#snippet children({ checked })}<span><span class="check">{checked ? '✓' : ''}</span>{label}</span>{/snippet}
+          </Menubar.CheckboxItem>
+        {/each}
+        {#if i === 0}
+          <Menubar.Sub>
+            <Menubar.SubTrigger class="menu-item"><span><span class="check"></span>Base pairs</span><span class="shortcut">▸</span></Menubar.SubTrigger>
+            <Menubar.SubContent class="menu">
+              <Menubar.RadioGroup bind:value={() => settings.basePairDisplay, (value) => { settings.basePairDisplay = value as BasePairDisplay; }}>
+                {#each BASE_PAIRS as [value, label]}
+                  <Menubar.RadioItem class="menu-item" {value} closeOnSelect={false}>
+                    {#snippet children({ checked })}<span><span class="check">{checked ? '●' : ''}</span>{label}</span>{/snippet}
+                  </Menubar.RadioItem>
+                {/each}
+              </Menubar.RadioGroup>
+            </Menubar.SubContent>
+          </Menubar.Sub>
+        {/if}
       {/each}
     </Menubar.Content>
   </Menubar.Menu>
@@ -127,9 +186,13 @@
         </select>
       {/if}
       <View styles={SIDE_LAYERS} draw={drawSideView} fitWhen={[loaded.count, shownGroup]} />
+      {#if settings.showAxisArrows}<AxisArrows view="side" />{/if}
     </div>
     <div class="separator" role="separator" onpointerdown={dragSeparator}></div>
-    <div class="main"><View styles={MAIN_LAYERS} draw={drawMain} fitWhen={loaded.count} /></div>
+    <div class="main">
+      <View styles={MAIN_LAYERS} draw={drawMain} fitWhen={loaded.count} />
+      {#if settings.showAxisArrows}<AxisArrows view="main" />{/if}
+    </div>
   </div>
   <footer>{loaded.filename}</footer>
 {/if}

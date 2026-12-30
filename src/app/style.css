@@ -10,3 +10,4 @@ body { display: flex; flex-direction: column; }
 .menu-item[data-disabled] { color: #aaa; }
 .check { display: inline-block; width: 1.4em; }
 .shortcut { color: #888; }
+.menu-separator { height: 1px; margin: 4px 0; background: #ddd; }

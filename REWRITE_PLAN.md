@@ -1,6 +1,6 @@
 # Plan: rewrite scadnano in TypeScript with a WebGL main view
 
-Status: draft, December 2026. The Phase 0 prototypes are built and measured on one laptop. Phase 1 has ported every edit except autostaple, and Phase 2 has started with a read-only view.
+Status: draft, December 2026. The Phase 0 prototypes are built and measured on one laptop. Phase 1 has ported every edit except autostaple, and Phase 2 shows designs as the Dart version does; editing with the mouse is next.
 
 ## Goal
 
@@ -273,16 +273,20 @@ Not tried yet: opening files from a menu, dialogs with many dependent fields, th
 **Done when** you can create and edit a typical origami without going back to the old app.
 
 **Progress.** The app shows a loaded design read-only, in Svelte with three.js:
-- the main view: helices, strands, crossovers, loopouts, extensions, insertions, deletions, DNA, modifications, and the green stars for unpaired insertions and deletions;
-- the side view;
-- File → Open, examples, dropping a file, panning and zooming.
+- the main view: helices, strands, crossovers, loopouts, extensions, insertions, deletions, DNA, modifications, names and labels of strands and their parts, lengths of loopouts and extensions, base pairs as lines or rectangles, the stars for DNA mismatches, domain name mismatches and unpaired insertions and deletions, widths between major ticks, and the slice bar;
+- the selection, as the Dart version shows it: selected strands and parts pink and wider, or in their own color, and selected helices pink in both views;
+- the side view, with grid coordinates and the backbone angles at the slice bar;
+- the axis arrows of both views;
+- File → Open, examples, dropping a file, panning and zooming, and a View menu with the display settings, at the Dart version's defaults.
 
 It was compared by eye with the Dart app on the examples. Known differences:
 - **Drawing order.** Parts of strands are drawn in layers for the whole design (lines, then crossovers, then ends, ...), while the Dart version draws strand by strand. Where two strands overlap, a part of the earlier one can therefore be on top, for example its crossover over a later strand's line.
 - **Large text.** Letters come from a texture of 60-pixel letters, so text that is much larger on screen is soft. Distance-field letters would fix that if it matters.
 - **Zoom limits.** They are 0.01 to 20 pixels per unit. svg-pan-zoom's limits are relative to the zoom before the last fit.
+- **Selection.** Selected parts are drawn again on top of the others, so that selecting redraws only them. A selected crossover therefore shows a little of its strand's color under the pink, and there is no drop shadow. A selected modification's text turns pink; the Dart version's wide pink outline covers the letters.
+- **Font sizes** keep the Dart defaults for now; the menu has no fields for them yet.
 
-Next: names and labels, base pairs and mismatches, the slice bar, axis arrows, selection, and then editing with the mouse.
+Next: editing with the mouse.
 
 ## Phase 3: remaining features
 

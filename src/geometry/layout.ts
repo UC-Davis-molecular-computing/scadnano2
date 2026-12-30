@@ -92,3 +92,14 @@ export function placeHelices(design: Design, shown?: ReadonlySet<number>): Reado
  */
 export const baseCenter = (y: number, base: number, offset: number, forward: boolean, rowHeight = base): Point =>
   [base / 2 + offset * base, y + rowHeight / 2 + (forward ? 0 : rowHeight)];
+
+/**
+ * Where the slice bar of a group is: at `offset`, moved into the offsets of the group's helices, or at the smallest one
+ * if undefined. Undefined if the group has no helices.
+ */
+export function sliceBarOffset(design: Design, groupName: string, offset: number | undefined): number | undefined {
+  const helices = [...design.helices.values()].filter((h) => h.group === groupName);
+  if (helices.length === 0) return undefined;
+  const min = Math.min(...helices.map((h) => h.minOffset)), max = Math.max(...helices.map((h) => h.maxOffset)) - 1;
+  return offset === undefined ? min : Math.min(max, Math.max(offset, min));
+}

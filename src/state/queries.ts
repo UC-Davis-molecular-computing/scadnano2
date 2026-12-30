@@ -22,7 +22,7 @@ export interface DomainInDesign {
   readonly substrandIdx: number;
 }
 
-function remember<K extends object, V>(compute: (key: K) => V): (key: K) => V {
+export function remember<K extends object, V>(compute: (key: K) => V): (key: K) => V {
   const answers = new WeakMap<K, { readonly value: V }>();
   return (key) => {
     let answer = answers.get(key);
