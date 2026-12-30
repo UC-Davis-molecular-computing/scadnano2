@@ -1,5 +1,8 @@
-// Loading designs from files, dropped files and the examples.
+// Loading designs from files, dropped files and the examples, and saving them.
 
+import { settings } from '../view/settings.svelte.ts';
+import type { Design } from '../state/design.ts';
+import { writeDesign } from '../state/writeDesign.ts';
 import { readDesign } from '../state/readDesign.ts';
 import { contextMenu } from './contextMenu.svelte.ts';
 import { dialogs } from './dialog.svelte.ts';
@@ -15,10 +18,35 @@ export const EXAMPLES = [
 /** `filename` is that of the design shown, or null before one is loaded. `count` goes up on every load. */
 export const loaded = $state({ filename: null as string | null, error: null as string | null, count: 0 });
 
+class InFile {
+  design: Design | null = $state.raw(null);
+}
+/** The design as it is in the file: when it was loaded, or saved to a file last. */
+const inFile = new InFile();
+
+/** Whether the design is not as in its file. Unlike in the Dart version, undoing back to what the file has counts as saved. */
+export const isUnsaved = (): boolean => app.state.design !== inFile.design;
+
+/** For a design that the browser kept, with edits that its file doesn't have. */
+export function markUnsaved() { inFile.design = null; }
+
+/** Offers the design as a download, because a page can't write to the file it was loaded from. */
+export function saveFile() {
+  const { design } = app.state;
+  if (!design) return;
+  const url = URL.createObjectURL(new Blob([writeDesign(design)], { type: 'text/plain' }));
+  Object.assign(document.createElement('a'), { href: url, download: loaded.filename ?? 'design.sc' }).click();
+  // the browser may read it a little later
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  inFile.design = design;
+}
+
 /** Shows an error instead of throwing, because the text comes from the user. */
 export function loadText(text: string, filename: string) {
   try {
     app.dispatch({ type: 'loadDesign', design: readDesign(text) });
+    inFile.design = app.state.design;
+    if (settings.clearHelixSelectionWhenLoading) app.dispatch({ type: 'clearSelection' });
     // it was drawn over the design before, and would be fitted into the view with the new one
     cancelRope();
     // and these are about the design before

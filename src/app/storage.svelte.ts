@@ -15,7 +15,7 @@ import { SELECT_MODES } from '../state/parts.ts';
 import { writeDesign } from '../state/writeDesign.ts';
 import { settings } from '../view/settings.svelte.ts';
 import { DEFAULT_VIEW_SETTINGS, SAVE_DESIGN, type ViewSettings } from '../view/viewSettings.ts';
-import { loaded, loadExample, loadText } from './files.svelte.ts';
+import { isUnsaved, loaded, loadExample, loadText, markUnsaved } from './files.svelte.ts';
 import { app } from './store.svelte.ts';
 
 /** Not the Dart version's keys, in case both are on the same site. */
@@ -23,12 +23,16 @@ const KEYS = {
   design: 'scadnano2:design', filename: 'scadnano2:filename', interface: 'scadnano2:interface',
   /** There if the saved design lacks the last edits, because saving them failed. */
   outdated: 'scadnano2:outdated',
+  /** There if the saved design has edits that its file doesn't have. */
+  unsaved: 'scadnano2:unsaved',
 } as const;
 
 /** How long after the last edit the design is saved, in milliseconds. */
 const DELAY = 300;
 
 class BrowserStorage {
+  /** Set when the user agreed to lose everything, so that the page can be left without another question. */
+  isReset = false;
   private failure: { readonly text: string; readonly count: number } | undefined = $state.raw();
   /** What went wrong with saving the design shown. */
   get problem(): string | undefined { return this.failure?.count === loaded.count ? this.failure.text : undefined; }
@@ -36,8 +40,9 @@ class BrowserStorage {
 }
 export const storage = new BrowserStorage();
 
-interface Saved { readonly design: Design | null; readonly filename: string | null }
-const NOTHING: Saved = { design: null, filename: null };
+interface Saved { readonly design: Design | null; readonly filename: string | null; readonly isUnsaved: boolean }
+const NOTHING: Saved = { design: null, filename: null, isUnsaved: false };
+const present = (): Saved => ({ design: app.state.design, filename: loaded.filename, isUnsaved: isUnsaved() });
 
 /** What doesn't have to be saved, because it already is, or is an example nobody edited. */
 let saved = NOTHING;
@@ -51,13 +56,15 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 function saveDesign() {
   clearTimeout(timer);
   timer = undefined;
-  const { design } = app.state, { filename } = loaded;
-  if (!design || (design === saved.design && filename === saved.filename)) return;
+  const now = present(), { design, filename } = now;
+  if (!design || (design === saved.design && filename === saved.filename && now.isUnsaved === saved.isUnsaved)) return;
   try {
     localStorage.setItem(KEYS.design, writeDesign(design));
     localStorage.setItem(KEYS.filename, filename ?? '');
     localStorage.removeItem(KEYS.outdated);
-    saved = { design, filename };
+    if (now.isUnsaved) localStorage.setItem(KEYS.unsaved, 'yes');
+    else localStorage.removeItem(KEYS.unsaved);
+    saved = now;
     stored = { count: loaded.count, isReplaced: false };
     storage.problem = undefined;
   } catch (error) {
@@ -81,7 +88,7 @@ function removeDesign() {
   stored = undefined;
   storage.problem = undefined;
   try {
-    for (const key of [KEYS.design, KEYS.filename, KEYS.outdated]) localStorage.removeItem(key);
+    for (const key of [KEYS.design, KEYS.filename, KEYS.outdated, KEYS.unsaved]) localStorage.removeItem(key);
   } catch { /* the browser allows no storage, so there is nothing in it */ }
 }
 
@@ -99,7 +106,7 @@ function readSettings(found: Partial<Record<keyof ViewSettings, unknown>>): Part
 
 /** Brings back what was saved, but not the design unless `withDesign`. */
 export function restore(withDesign: boolean) {
-  let text: string | null, filename: string | null, isOutdated: boolean, selectedHelices: readonly unknown[] = [];
+  let text: string | null, filename: string | null, isOutdated: boolean, hasEdits: boolean, selectedHelices: readonly unknown[] = [];
   try {
     const found = JSON.parse(localStorage.getItem(KEYS.interface) ?? '{}');
     Object.assign(settings, readSettings(found.settings ?? {}));
@@ -113,6 +120,7 @@ export function restore(withDesign: boolean) {
     text = localStorage.getItem(KEYS.design);
     filename = localStorage.getItem(KEYS.filename);
     isOutdated = localStorage.getItem(KEYS.outdated) !== null;
+    hasEdits = localStorage.getItem(KEYS.unsaved) !== null;
   } catch (error) {
     console.error('Could not read what the browser saved:', error);
     return;
@@ -121,7 +129,8 @@ export function restore(withDesign: boolean) {
   loadText(text, filename || 'design.sc');
   const { design } = app.state;
   if (!design) return;
-  saved = { design, filename: loaded.filename };
+  if (hasEdits || isOutdated) markUnsaved();
+  saved = present();
   stored = { count: loaded.count, isReplaced: false };
   if (isOutdated) storage.problem = 'This is an older version of the design: the last edits could not be saved in the browser.';
   const helices = [...design.helices.keys()].filter((idx) => selectedHelices.includes(idx));
@@ -193,7 +202,7 @@ export async function start(example?: string): Promise<() => void> {
   restore(example === undefined);
   if (example !== undefined) {
     await loadExample(example).catch((error: Error) => { loaded.error = `Could not load the example ${example}: ${error.message}`; });
-    saved = { design: app.state.design, filename: loaded.filename };
+    saved = present();
   }
   return stopSaving = startSaving();
 }
@@ -201,6 +210,7 @@ export async function start(example?: string): Promise<() => void> {
 /** Forgets everything saved, and opens the page again as if for the first time. */
 export function reset() {
   if (!confirm('WARNING! This will reset all local settings stored in your browser, including the current design.\n\nAre you sure you want to continue?')) return;
+  storage.isReset = true;
   // first, or leaving the page would save it again
   stopSaving?.();
   for (const key of Object.values(KEYS)) localStorage.removeItem(key);

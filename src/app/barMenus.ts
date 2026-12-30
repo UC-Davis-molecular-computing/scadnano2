@@ -7,7 +7,7 @@ import type { UndoItem } from '../state/appState.ts';
 import { settings } from '../view/settings.svelte.ts';
 import type { BasePairDisplay, ViewSettings } from '../view/viewSettings.ts';
 import type { MenuItem } from './contextMenu.svelte.ts';
-import { chooseFile, EXAMPLES, loadExample } from './files.svelte.ts';
+import { chooseFile, EXAMPLES, loadExample, saveFile } from './files.svelte.ts';
 import { copyStrands, pasteFromClipboard, selectedStrands } from './clipboard.svelte.ts';
 import { askGeometry, askSelectSimilar } from './editDialogs.ts';
 import { NAME_MISMATCHES } from './hover.svelte.ts';
@@ -33,6 +33,16 @@ export const fileMenu = (): MenuItem[] => [
   },
   { label: '📂 Open…', shortcut: 'Ctrl+O', title: 'Open a design from a .sc file. You can also drag a file into the window.', run: chooseFile },
   {
+    label: '💾 Save', shortcut: 'Ctrl+S', separated: true, disabled: !app.state.design, run: saveFile,
+    title: 'Save the design to a .sc file, which the browser downloads. A * before the name in the title of the tab shows that there are unsaved changes.',
+  },
+  check('warnOnExitIfUnsaved', 'Warn on exit if unsaved',
+    'If checked, before attempting to close or refresh the page, if the design has changed since it was last saved, a warning dialog is displayed to ask '
+    + 'if you really want to exit without saving.'),
+  check('confirmBeforeReplacingDesign', 'Confirm before replacing current design on drag-and-drop',
+    'If checked, when dragging a file to the scadnano browser tab, if a design is currently loaded, then a confirmation window will display to ask before '
+    + 'replacing the current design. Uncheck to suppress this popup window confirmation.'),
+  {
     label: 'Reset local storage', title: 'Clear the stored design, reset all local settings, and reload the page.', separated: true, run: reset,
   },
   {
@@ -52,6 +62,12 @@ export const fileMenu = (): MenuItem[] => [
         number: { value: settings.saveDesignPeriod, min: 1, set: (value) => { settings.saveDesignPeriod = value; } },
       }),
     ],
+  },
+  {
+    ...check('clearHelixSelectionWhenLoading', 'Clear helix selection when loading new design',
+      'If checked, the selected helices will be cleared when loading a new design. Otherwise, helix selection is not cleared, meaning that all the selected '
+      + 'helices in the current design will be selected (based on helix index) on the loaded design.'),
+    separated: true,
   },
 ];
 

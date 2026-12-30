@@ -50,6 +50,9 @@ export interface ViewSettings {
   saveDesign: typeof SAVE_DESIGN[number];
   /** The seconds between saving the design, for `periodic`. */
   saveDesignPeriod: number;
+  warnOnExitIfUnsaved: boolean;
+  confirmBeforeReplacingDesign: boolean;
+  clearHelixSelectionWhenLoading: boolean;
   /** The group in the side view. */
   shownGroup: string;
   /** The width of the side view, as a part of the window. */
@@ -94,6 +97,9 @@ export const DEFAULT_VIEW_SETTINGS: ViewSettings = {
   pastedStrandsKeepColor: true,
   saveDesign: 'onEdit',
   saveDesignPeriod: 30,
+  warnOnExitIfUnsaved: true,
+  confirmBeforeReplacingDesign: true,
+  clearHelixSelectionWhenLoading: false,
   shownGroup: '',
   sideWidthPercent: 10,
 };

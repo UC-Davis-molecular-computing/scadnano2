@@ -25,7 +25,7 @@
   import { pencil, pencilPreview } from './pencil.svelte.ts';
   import { rope } from './rope.svelte.ts';
   import { MAIN_LAYERS, SIDE_LAYERS, type MainLayer, type SideLayer } from '../view/style.ts';
-  import { chooseFile, loaded, loadFile } from './files.svelte.ts';
+  import { chooseFile, isUnsaved, loaded, loadFile, saveFile } from './files.svelte.ts';
   import { storage } from './storage.svelte.ts';
   import { app } from './store.svelte.ts';
   import View from './View.svelte';
@@ -83,7 +83,7 @@
   // where the pasted strands are until the pointer is in the main view
   $effect(() => hoverPaste(scene));
 
-  $effect(() => { document.title = loaded.filename ?? 'scadnano'; });
+  $effect(() => { document.title = `${isUnsaved() ? '*' : ''}${loaded.filename ?? 'scadnano'}`; });
 
   /** Text dragged into a field, which the browser puts there. */
   const isTextForField = (event: DragEvent) =>
@@ -101,7 +101,7 @@
     if (files.length > 1) { alert('More than one file dropped! Please drop only one .sc, .dna, or .json file.'); return; }
     const file = files[0]!;
     if (!/\.(sc|dna|json)$/i.test(file.name)) { alert(`${file.name} is not a .sc, .dna, or .json file.`); return; }
-    if (design && !confirm('Are you sure you want to replace the current design?')) return;
+    if (design && settings.confirmBeforeReplacingDesign && !confirm('Are you sure you want to replace the current design?')) return;
     void loadFile(file);
   }
   const isInField = ({ target }: Event) => target instanceof Element && !!target.closest('input, textarea');
@@ -123,13 +123,24 @@
     isAutopaste = isPaste && event.shiftKey;
     // holding the keys pastes once
     if (isPaste && event.repeat && !isBusy && !isInField(event)) event.preventDefault();
-    else if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'o') {
+    else if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && letterOf(event) === 'o') {
       // always, because the browser would open the file in place of the app
       event.preventDefault();
       if (!isBusy) chooseFile();
+    } else if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && letterOf(event) === 's') {
+      // the browser would save the page
+      event.preventDefault();
+      if (!isBusy && !event.repeat) saveFile();
     } else if (!isBusy && design && handleKey(event, shownGroup)) {
       event.preventDefault();
     }
+  }
+
+  function onbeforeunload(event: BeforeUnloadEvent) {
+    const { undo, redo } = app.state.undoRedo;
+    // not only because of edits before the page was opened, if the browser keeps them
+    const isKept = undo.length + redo.length === 0 && settings.saveDesign !== 'never' && !storage.problem;
+    if (settings.warnOnExitIfUnsaved && isUnsaved() && !isKept && !storage.isReset) event.preventDefault();
   }
 
   function dragSeparator(event: PointerEvent) {
@@ -145,7 +156,7 @@
   }
 </script>
 
-<svelte:window {onkeydown} {onpaste} {onpointerup} {ondragover} {ondrop} />
+<svelte:window {onbeforeunload} {onkeydown} {onpaste} {onpointerup} {ondragover} {ondrop} />
 
 <Menubar.Root class="menu-bar">
   <b>scadnano</b>
