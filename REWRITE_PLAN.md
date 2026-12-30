@@ -308,7 +308,9 @@ Picking tests every shape of every strand, which takes well under a millisecond 
 - the right-click menus of strands, their parts and helices, with their dialogs. `ask` in `src/app/dialog.svelte.ts` shows any form, so a new dialog is only its list of fields and what to do with the answers.
 - what is under the pointer: what a click would select glows, as selected parts do, there is an arrow over anything that can be clicked, and tooltips in the views, menus, dialogs and mode buttons say what the Dart version's do. The differences are listed at the top of src/app/hover.svelte.ts. The View menu has the Dart version's submenus; still missing are autofit, stroke width and crossover opacity, showing helices in the main view, zoom speed, inverting the y-axis, details in the footer and oxView. Menus are lists of items (`src/app/barMenus.ts`, `src/app/menus.ts`), drawn by one component.
 
-Next: copy and paste, the rest of the Edit menu, and saving the modes and settings.
+- saving the design, the modes, the settings and the selected helices in the browser (`src/app/storage.svelte.ts`), so that they come back on reload, with the Dart version's options for when. The differences are listed at the top of that file.
+
+Next: copy and paste, and the rest of the Edit menu.
 
 ## Phase 3: remaining features
 

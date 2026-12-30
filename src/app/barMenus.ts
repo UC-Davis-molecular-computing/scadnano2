@@ -6,6 +6,7 @@ import type { BasePairDisplay, ViewSettings } from '../view/viewSettings.ts';
 import type { MenuItem } from './contextMenu.svelte.ts';
 import { chooseFile, EXAMPLES, loadExample } from './files.svelte.ts';
 import { NAME_MISMATCHES } from './hover.svelte.ts';
+import { reset } from './storage.svelte.ts';
 import { app } from './store.svelte.ts';
 
 type Of<T> = { [K in keyof ViewSettings]: ViewSettings[K] extends T ? K : never }[keyof ViewSettings];
@@ -17,12 +18,36 @@ const fontSize = (key: Exclude<Of<number>, undefined>, label: string, title: str
 /** Items that are only there while they have an effect. */
 const only = (condition: boolean, ...items: MenuItem[]): MenuItem[] => condition ? items : [];
 
+const saving = (when: ViewSettings['saveDesign'], label: string, title: string): MenuItem =>
+  ({ label, title, checked: settings.saveDesign === when, run: () => { settings.saveDesign = when; } });
+
 export const fileMenu = (): MenuItem[] => [
   {
     label: '📄 Load example', title: 'Load one of the designs that come with scadnano.',
     items: EXAMPLES.map((name) => ({ label: name, run: () => loadExample(name) })),
   },
   { label: '📂 Open…', shortcut: 'Ctrl+O', title: 'Open a design from a .sc file. You can also drag a file into the window.', run: chooseFile },
+  {
+    label: 'Reset local storage', title: 'Clear the stored design, reset all local settings, and reload the page.', separated: true, run: reset,
+  },
+  {
+    label: 'Local storage design save options', title: 'When to save the design in the browser, so that it is there when you open scadnano again.', items: [
+      saving('onEdit', 'Save design in localStorage on every edit',
+        'On every edit, save current design in localStorage (in your web browser).'),
+      saving('onExit', 'Save design in localStorage before exiting',
+        'Before exiting, save current design in localStorage (in your web browser). For large designs, this is faster than saving on every edit, but if '
+        + 'the browser crashes, all changes made will be lost, so it is not as safe as storing on every edit.'),
+      saving('never', 'Do not save design in localStorage',
+        'Never saves the design in localStorage, and removes the one saved there.\n\nWARNING: your design will be lost when you close the browser tab.'),
+      saving('periodic', 'Save design in localStorage periodically',
+        'Every <period> seconds, save current design in localStorage (in your web browser). Also saves before exiting. This is safer than never saving, '
+        + 'or saving only before exiting, but will not save edits that occurred between the last save and a browser crash.'),
+      ...only(settings.saveDesign === 'periodic', {
+        label: 'period (seconds)', title: 'Number of seconds between saving design to localStorage.',
+        number: { value: settings.saveDesignPeriod, min: 1, set: (value) => { settings.saveDesignPeriod = value; } },
+      }),
+    ],
+  },
 ];
 
 export function editMenu(): MenuItem[] {

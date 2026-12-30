@@ -20,6 +20,7 @@ const MODE_GROUPS = [
 /** `scaffold` and `staple` say which strands can be selected, or have parts selected. They only matter in an origami. */
 export type SelectMode = typeof MODE_GROUPS[number][number] | 'scaffold' | 'staple';
 
+export const SELECT_MODES: readonly SelectMode[] = [...MODE_GROUPS.flat(), 'scaffold', 'staple'];
 export const END_MODES = MODE_GROUPS[2];
 export const DEFAULT_SELECT_MODES: ReadonlySet<SelectMode> = new Set(['strand', 'scaffold', 'staple']);
 

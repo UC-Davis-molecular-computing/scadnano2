@@ -32,6 +32,7 @@ import { addStrand, deleteStrands, joinEndsByCrossovers, joinStrandsByCrossover,
 export function appReducer(state: AppState = INITIAL_STATE, action: Action): AppState {
   switch (action.type) {
     case 'loadDesign': return { ...withDesign(state, action.design), undoRedo: EMPTY_UNDO_REDO };
+    case 'setModes': return { ...clearParts(state), editModes: new Set(action.editModes), selectModes: new Set(action.selectModes) };
     case 'clearUndo': return { ...state, undoRedo: EMPTY_UNDO_REDO };
     case 'undo': return undo(state, action.times);
     case 'redo': return redo(state, action.times);

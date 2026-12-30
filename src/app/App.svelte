@@ -25,15 +25,15 @@
   import { rope } from './rope.svelte.ts';
   import { MAIN_LAYERS, SIDE_LAYERS, type MainLayer, type SideLayer } from '../view/style.ts';
   import { chooseFile, loaded, loadFile } from './files.svelte.ts';
+  import { storage } from './storage.svelte.ts';
   import { app } from './store.svelte.ts';
   import View from './View.svelte';
 
   const design = $derived(app.state.design);
-  /** The group shown in the side view. */
-  let shownGroup = $state('');
   $effect(() => {
-    if (design && !design.groups.has(shownGroup)) shownGroup = design.groups.keys().next().value ?? '';
+    if (design && !design.groups.has(settings.shownGroup)) settings.shownGroup = design.groups.keys().next().value ?? '';
   });
+  const shownGroup = $derived(settings.shownGroup);
 
   // apart from the state, which changes with every edit, so that what they show is drawn again only when they change
   const selectedHelices = $derived(app.state.selectedHelices);
@@ -110,14 +110,12 @@
     }
   }
 
-  /** Side pane width, as a part of the window, as the Dart version's separator. */
-  let sideWidth = $state(10);
   function dragSeparator(event: PointerEvent) {
     const separator = event.currentTarget as HTMLElement, parent = separator.parentElement!;
     separator.setPointerCapture(event.pointerId);
     const move = (e: PointerEvent) => {
       const rect = parent.getBoundingClientRect();
-      sideWidth = Math.min(90, Math.max(2, (e.clientX - rect.left) / rect.width * 100));
+      settings.sideWidthPercent = Math.min(90, Math.max(2, (e.clientX - rect.left) / rect.width * 100));
     };
     separator.addEventListener('pointermove', move);
     // also when the drag is cancelled, e.g. by switching to another window
@@ -144,9 +142,9 @@
   </div>
 {:else}
   <div class="panes">
-    <div class="side" style:width="{sideWidth}%">
+    <div class="side" style:width="{settings.sideWidthPercent}%">
       {#if design.groups.size > 1}
-        <select class="group" bind:value={shownGroup} title="Group shown in the side view">
+        <select class="group" bind:value={settings.shownGroup} title="Group shown in the side view">
           {#each [...design.groups.keys()] as name}<option>{name}</option>{/each}
         </select>
       {/if}
@@ -160,7 +158,7 @@
     </div>
     <ModeButtons />
   </div>
-  <footer>{loaded.filename}</footer>
+  <footer>{loaded.filename}{#if storage.problem}<span class="problem">{storage.problem}</span>{/if}</footer>
 {/if}
 
 {#key contextMenu.open}{#if contextMenu.open}<ContextMenu menu={contextMenu.open} />{/if}{/key}
@@ -174,6 +172,7 @@
   .separator { width: 15px; background: #bbb; cursor: col-resize; flex: none; }
   .group { position: absolute; top: 4px; left: 4px; z-index: 1; max-width: calc(100% - 8px); }
   footer { height: 24px; padding: 0 5px; line-height: 24px; background: #eee; white-space: nowrap; overflow: hidden; }
+  .problem { margin-left: 2em; color: darkred; }
   .message { flex: 1; padding: 10px; background: #eee; color: darkred; overflow: auto; }
   .message pre { white-space: pre-wrap; }
 </style>

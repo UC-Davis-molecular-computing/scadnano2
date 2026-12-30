@@ -167,7 +167,9 @@ export type Action =
   /** Changing the select modes unselects all strands and their parts. */
   | { readonly type: 'toggleSelectMode'; readonly mode: SelectMode }
   | { readonly type: 'addSelectModes'; readonly modes: readonly SelectMode[] }
-  | { readonly type: 'toggleEditMode'; readonly mode: EditMode };
+  | { readonly type: 'toggleEditMode'; readonly mode: EditMode }
+  /** Brings back saved modes. */
+  | { readonly type: 'setModes'; readonly editModes: readonly EditMode[]; readonly selectModes: readonly SelectMode[] };
 
 /** What the Edit menu calls an action. */
 export function describeAction(action: EditAction): string {

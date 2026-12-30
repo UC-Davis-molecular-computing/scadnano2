@@ -1,6 +1,9 @@
-// What the views show, with the Dart version's defaults. Saving them comes later, with the other settings.
+// What the views show, and other settings, with the Dart version's defaults. The browser saves them all.
 
 export type BasePairDisplay = 'none' | 'lines' | 'rectangle';
+
+/** When the browser saves the design. */
+export const SAVE_DESIGN = ['onEdit', 'onExit', 'never', 'periodic'] as const;
 
 export interface ViewSettings {
   showDna: boolean;
@@ -43,6 +46,13 @@ export interface ViewSettings {
   dynamicallyUpdateHelices: boolean;
   /** Selection boxes and ropes select also what is only partly inside them. */
   selectionBoxIntersection: boolean;
+  saveDesign: typeof SAVE_DESIGN[number];
+  /** The seconds between saving the design, for `periodic`. */
+  saveDesignPeriod: number;
+  /** The group in the side view. */
+  shownGroup: string;
+  /** The width of the side view, as a part of the window. */
+  sideWidthPercent: number;
 }
 
 /** As in the Dart version. */
@@ -80,4 +90,8 @@ export const DEFAULT_VIEW_SETTINGS: ViewSettings = {
   onlyDisplaySelectedHelices: false,
   dynamicallyUpdateHelices: false,
   selectionBoxIntersection: false,
+  saveDesign: 'onEdit',
+  saveDesignPeriod: 30,
+  shownGroup: '',
+  sideWidthPercent: 10,
 };
