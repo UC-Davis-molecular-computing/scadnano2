@@ -13,7 +13,7 @@ export interface MenuItem {
   /** Of a checkbox. `run` turns it on or off, and the menu stays open. */
   readonly checked?: boolean;
   /** Of a box for a number, instead of `run`. */
-  readonly number?: { readonly value: number; readonly min: number; readonly set: (value: number) => void };
+  readonly number?: { readonly value: number; readonly min: number; readonly step?: number; readonly set: (value: number) => void };
 }
 
 class ContextMenu {

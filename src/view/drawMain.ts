@@ -39,6 +39,7 @@ const MOVING_HELIX_LAYERS: HelixLayers = {
 };
 
 export function drawHelices(d: D, { design, places, settings }: MainScene, selected: ReadonlySet<number>, layers = HELIX_LAYERS) {
+  if (!settings.showHelices) return;
   // The Dart version labels the major ticks of the first helix of each group in its view order, and of no other helix
   // when that one is not shown.
   const firsts = new Set([...design.groups.values()].map((g) => g.helicesViewOrder.find((idx) => design.helices.has(idx))));
@@ -929,7 +930,7 @@ export function drawPreview(
   for (const { from, to, color } of lines) d.add('faintLines', color, (out) => out.push(...from, ...to));
   for (const { curve, color } of curves) d.add('faintCurves', color, (out) => pushCubic(out, curve));
   if (helices) {
-    const settings = { ...scene.settings, displayMajorTickOffsets: false, displayMajorTickWidths: false };
+    const settings = { ...scene.settings, showHelices: true, displayMajorTickOffsets: false, displayMajorTickWidths: false };
     drawHelices(d, { ...scene, places: helices.places, settings }, helices.selected, MOVING_HELIX_LAYERS);
   }
 }

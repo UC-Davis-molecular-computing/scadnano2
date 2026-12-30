@@ -159,6 +159,12 @@ describe('selection', () => {
     expect(lettersOf(d, 'helixIdxs')).toBe('01');
   });
 
+  test('without showHelices, nothing of the helices is drawn, whatever else is shown', () => {
+    const d = newDrawing();
+    drawHelices(d, sceneOf(design, { showHelices: false, showHelixCircles: true, displayMajorTickOffsets: true, displayMajorTickWidths: true }), new Set([1]));
+    for (const layer of ['helixLines', 'helixMajorTicks', 'helixCircles', 'helixCircleRims', 'helixIdxs', 'tickOffsets', 'tickWidths'] as const) expect(items(d, layer), layer).toEqual([]);
+  });
+
   test('without showHelixCircles, no circles are drawn', () => {
     const d = newDrawing();
     drawHelices(d, sceneOf(design, { showHelixCircles: false }), new Set([1]));

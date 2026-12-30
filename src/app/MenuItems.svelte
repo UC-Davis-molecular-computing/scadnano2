@@ -8,6 +8,8 @@
   let { items, close }: { items: readonly MenuItem[]; close?: () => void } = $props();
   const hasChecks = $derived(items.some((item) => item.checked !== undefined));
 
+  // The number boxes are not changed while typing in them: “0.” counts as 0, and writing that back would lose the point.
+
   /** The menu would take letters, digits and arrows as its own keys. */
   function onkeydown(event: KeyboardEvent) {
     // the menu doesn't take these, and the window has to get Ctrl+O
@@ -31,7 +33,8 @@
   {:else if number}
     <label class="menu-item" {title}>
       {@render labelOf(label)}
-      <input type="number" step="any" min={number.min} value={number.value} {onkeydown}
+      <input type="number" step={number.step ?? 'any'} min={number.min} {onkeydown}
+        {@attach (input) => { const value = String(number.value); if (document.activeElement !== input) input.value = value; }}
         onblur={(e) => { e.currentTarget.value = String(number.value); }}
         oninput={(e) => { const value = e.currentTarget.valueAsNumber; if (value >= number.min) number.set(value); }} />
     </label>

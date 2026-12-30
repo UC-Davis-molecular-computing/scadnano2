@@ -168,28 +168,36 @@
   {/each}
 </Menubar.Root>
 
-{#if !design || loaded.error}
+{#snippet message()}
   <div class="message">
     {#if loaded.error}<pre>{loaded.error}</pre>
     {:else}<p>No design loaded. Open a .sc file (File → Open, Ctrl+O), drop one here, or load an example from the File menu.</p>{/if}
   </div>
+{/snippet}
+
+{#if !design}
+  {@render message()}
 {:else}
-  <div class="panes">
+  <!-- an error covers the views, which stay where they are for the next design -->
+  <div class="area">
+  {#if loaded.error}{@render message()}{/if}
+  <div class="panes" inert={loaded.error !== null}>
     <div class="side" style:width="{settings.sideWidthPercent}%">
       {#if design.groups.size > 1}
         <select class="group" bind:value={settings.shownGroup} title="Group shown in the side view">
           {#each [...design.groups.keys()] as name}<option>{name}</option>{/each}
         </select>
       {/if}
-      <View styles={SIDE_LAYERS} draw={drawSideView} fitWhen={[loaded.count, shownGroup]} hoverWhen={underPointer} pointer={sideClicks} />
+      <View styles={SIDE_LAYERS} draw={drawSideView} fitWhen={[loaded.fits, shownGroup]} hoverWhen={underPointer} pointer={sideClicks} />
       {#if settings.showAxisArrows}<AxisArrows view="side" />{/if}
     </div>
     <div class="separator" role="separator" onpointerdown={dragSeparator}></div>
     <div class="main">
-      <View styles={MAIN_LAYERS} draw={drawMain} fitWhen={loaded.count} hoverWhen={underPointer} pointer={mainClicks} />
+      <View styles={MAIN_LAYERS} draw={drawMain} fitWhen={loaded.fits} hoverWhen={underPointer} pointer={mainClicks} />
       {#if settings.showAxisArrows}<AxisArrows view="main" />{/if}
     </div>
     <ModeButtons />
+  </div>
   </div>
   <footer>{loaded.filename}{#if storage.problem}<span class="problem">{storage.problem}</span>{/if}</footer>
 {/if}
@@ -198,7 +206,9 @@
 {#key dialogs.open}{#if dialogs.open}<Dialog dialog={dialogs.open} />{/if}{/key}
 
 <style>
-  .panes { display: flex; flex: 1; min-height: 0; }
+  .area { position: relative; display: flex; flex: 1; min-height: 0; }
+  .area > .message { position: absolute; inset: 0; z-index: 2; }
+  .panes { display: flex; flex: 1; min-width: 0; }
   .side { position: relative; min-width: 0; }
   .main { position: relative; flex: 1; min-width: 0; }
   /* Not mid gray: Windows draws this cursor by inverting the colors under it, so that it would vanish. */

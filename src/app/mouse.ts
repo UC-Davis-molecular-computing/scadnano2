@@ -48,6 +48,10 @@ function openMenu({ clientX: x, clientY: y }: MouseEvent, items: readonly MenuIt
   return items.length > 0;
 }
 
+/** The base of a helix under the pointer, if helices are shown. */
+const onHelix = (s: MainScene, at: Point) =>
+  s.settings.showHelices ? addressUnder(s.places.values(), designBase(s.design), at) : undefined;
+
 /** The main view. `group` is the group shown in the side view, whose slice bar the main view shows. */
 export function mainPointer(scene: () => MainScene | undefined, group: () => string = () => ''): PointerHandler {
   /** Adds, or toggles, the parts that `find` finds in the strands that can be selected. */
@@ -113,7 +117,7 @@ export function mainPointer(scene: () => MainScene | undefined, group: () => str
       if (verticalCrossoverAt(s, at, slop)) return { cursor: 'default', title: 'click to add a crossover' };
       if (hits[0]) return { cursor: 'default', title: hitTooltip(hits[0]) };
       const title = nameStarTooltip(s, at);
-      const isOnHelix = pickHelixCircle(s, at, slop) !== undefined || addressUnder(s.places.values(), designBase(s.design), at);
+      const isOnHelix = pickHelixCircle(s, at, slop) !== undefined || onHelix(s, at);
       return title || isOnHelix ? { cursor: 'default', title } : undefined;
     },
     box(box, keys) { selectFound(keys, (s, strands, modes) => partsInBox(s, strands, box, modes, settings.selectionBoxIntersection)); },
@@ -123,7 +127,7 @@ export function mainPointer(scene: () => MainScene | undefined, group: () => str
       if (!s) return false;
       const hit = pick(s, s.design.strands, at, slop)[0];
       if (hit) return openMenu(event, menuForHit(hit));
-      const idx = pickHelixCircle(s, at, slop) ?? addressUnder(s.places.values(), designBase(s.design), at)?.helix;
+      const idx = pickHelixCircle(s, at, slop) ?? onHelix(s, at)?.helix;
       return idx !== undefined && openMenu(event, helixMenu(idx));
     },
     keysReleased() {
@@ -144,7 +148,7 @@ function pressPencil(s: MainScene, at: Point, slop: number) {
   if (pencil.pending || verticalCrossoverAt(s, at, slop)) return undefined;
   // a part of a strand is over the rows of helices; its names and labels are not, as in the Dart version
   if (pick(s, s.design.strands, at, slop).some((hit) => hit.parts.length > 1)) return undefined;
-  const address = addressUnder(s.places.values(), designBase(s.design), at);
+  const address = onHelix(s, at);
   if (!address || domainsBetween(s.design, address.helix, address.forward, address.offset, address.offset + 1).length > 0) return undefined;
   return dragNewStrand(() => s, address);
 }

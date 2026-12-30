@@ -15,8 +15,13 @@ export const EXAMPLES = [
   '16_helix_origami_rectangle_no_twist', '16_helix_origami_rectangle', '16_helix_origami_rectangle_idt', 'very_large_origami',
 ] as const;
 
-/** `filename` is that of the design shown, or null before one is loaded. `count` goes up on every load. */
-export const loaded = $state({ filename: null as string | null, error: null as string | null, count: 0 });
+/**
+ * `filename` is that of the design shown, or null before one is loaded. `count` goes up on every load, and `fits` whenever
+ * the design is to be fitted into the views.
+ */
+export const loaded = $state({ filename: null as string | null, error: null as string | null, count: 0, fits: 0 });
+
+export function fitViews() { loaded.fits++; }
 
 class InFile {
   design: Design | null = $state.raw(null);
@@ -43,6 +48,7 @@ export function saveFile() {
 
 /** Shows an error instead of throwing, because the text comes from the user. */
 export function loadText(text: string, filename: string) {
+  const isFirst = !app.state.design;
   try {
     app.dispatch({ type: 'loadDesign', design: readDesign(text) });
     inFile.design = app.state.design;
@@ -53,6 +59,7 @@ export function loadText(text: string, filename: string) {
     dialogs.open?.answer(undefined);
     contextMenu.open = undefined;
     Object.assign(loaded, { filename, error: null, count: loaded.count + 1 });
+    if (isFirst || settings.autofit) fitViews();
   } catch (error) {
     loaded.error = `Could not load ${filename}: ${(error as Error).message}`;
   }

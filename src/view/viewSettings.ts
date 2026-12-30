@@ -32,7 +32,13 @@ export interface ViewSettings {
   displayMajorTickWidthsAllHelices: boolean;
   majorTickWidthFontSize: number;
   displayReverseDnaRightSideUp: boolean;
+  /** In the main view. Without them there are no circles either. */
+  showHelices: boolean;
   showHelixCircles: boolean;
+  /** Whether loading a design fits it into the views. */
+  autofit: boolean;
+  /** How much one notch of a mouse wheel zooms. */
+  zoomSpeed: number;
   showAxisArrows: boolean;
   showGridCoordinatesSideView: boolean;
   showSliceBar: boolean;
@@ -85,7 +91,10 @@ export const DEFAULT_VIEW_SETTINGS: ViewSettings = {
   displayMajorTickWidthsAllHelices: false,
   majorTickWidthFontSize: 8,
   displayReverseDnaRightSideUp: false,
+  showHelices: true,
   showHelixCircles: true,
+  autofit: true,
+  zoomSpeed: 0.3,
   showAxisArrows: true,
   showGridCoordinatesSideView: false,
   showSliceBar: false,

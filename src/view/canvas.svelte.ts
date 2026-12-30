@@ -2,11 +2,15 @@
 
 import { Mesh, OrthographicCamera, Scene } from 'three';
 import type { Point } from '../geometry/layout.ts';
+import { settings } from './settings.svelte.ts';
 import { atlas } from './fonts.ts';
 import { aimCamera, buildGeometry, createMaterials, createRenderer, ITEM_SIZE, type Kind, type RGB, type Style, type View } from './gpu.ts';
 
 /** Text with a font size of fewer pixels is not drawn. It is unreadable, and there can be a million letters of it. */
 const MIN_TEXT = 3;
+
+/** With the default zoom speed of 0.3, this power gives 1.235 for each notch. */
+const NOTCH = Math.log(1.235) / Math.log(1.3);
 
 /** A box on the page, or on the screen. */
 export interface Box { left: number; top: number; right: number; bottom: number }
@@ -320,7 +324,7 @@ export class LayerCanvas<Layer extends string> {
     window.addEventListener('keydown', keys);
     window.addEventListener('keyup', keys);
     window.addEventListener('blur', blur);
-    // About 1.235 times per notch of a mouse wheel (100 pixels), as svg-pan-zoom in the Dart version, and smoothly for touchpads.
+    // At the default speed about 1.235 times per notch of a mouse wheel (100 pixels), as svg-pan-zoom in the Dart version, and smoothly for touchpads.
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
       watchKeys(e);
@@ -329,7 +333,7 @@ export class LayerCanvas<Layer extends string> {
       // Chrome turns the wheel sideways while Shift is held, as for a rope
       const pixels = (e.deltaY || (e.shiftKey ? e.deltaX : 0)) * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? this.height : 1);
       const rect = canvas.getBoundingClientRect();
-      this.zoomAt(e.clientX - rect.left, e.clientY - rect.top, 1.235 ** (-pixels / 100));
+      this.zoomAt(e.clientX - rect.left, e.clientY - rect.top, (1 + settings.zoomSpeed) ** (-NOTCH * pixels / 100));
       // what is dragged follows the point now under the pointer
       if (drag?.handler && drag.moved && !drag.cancelled) drag.handler.move(toPage({ clientX: drag.clientX, clientY: drag.clientY }));
     };

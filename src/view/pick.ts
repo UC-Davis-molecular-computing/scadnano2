@@ -348,7 +348,7 @@ const union = (a: Box, b: Box): Box =>
 
 /** The helix whose circle (when shown) is under `p`, the top one first. */
 export function pickHelixCircle(scene: MainScene, p: Point, slop: number): number | undefined {
-  if (!scene.settings.showHelixCircles) return undefined;
+  if (!scene.settings.showHelices || !scene.settings.showHelixCircles) return undefined;
   let found: number | undefined;
   for (const place of scene.places.values()) {
     const { base, helixDistance, helixRadius } = place.sizes;

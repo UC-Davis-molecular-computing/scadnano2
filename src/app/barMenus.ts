@@ -7,7 +7,7 @@ import type { UndoItem } from '../state/appState.ts';
 import { settings } from '../view/settings.svelte.ts';
 import type { BasePairDisplay, ViewSettings } from '../view/viewSettings.ts';
 import type { MenuItem } from './contextMenu.svelte.ts';
-import { chooseFile, EXAMPLES, loadExample, saveFile } from './files.svelte.ts';
+import { chooseFile, EXAMPLES, fitViews, loadExample, saveFile } from './files.svelte.ts';
 import { copyStrands, pasteFromClipboard, selectedStrands } from './clipboard.svelte.ts';
 import { askGeometry, askSelectSimilar } from './editDialogs.ts';
 import { NAME_MISMATCHES } from './hover.svelte.ts';
@@ -192,6 +192,21 @@ export function viewMenu(): MenuItem[] {
     ({ label, title, checked: s.basePairDisplay === value, run: () => { s.basePairDisplay = s.basePairDisplay === value ? 'none' : value; } });
   return [
     {
+      label: 'Autofit', items: [
+        {
+          label: 'Auto-fit current design', disabled: !app.state.design, run: fitViews,
+          title: 'The side and main views will be moved and zoomed to fit the current design in the window.',
+        },
+        check('autofit', 'Auto-fit on loading new design',
+          'The side and main views will be moved and zoomed to fit the design in the window whenever loading a new design. Otherwise, after loading the '
+          + 'design, you may not be able to see it because it is off the screen.\n\n'
+          + 'You may want to uncheck this when working on a design with the scripting library. In that case, when repeatedly re-running the script to modify '
+          + 'the design and then re-loading it, it is preferable to keep the view where it was, in order to see the same part of the design you were '
+          + 'looking at before changing the script.\n\n'
+          + 'To autofit the current design without reloading, click “Auto-fit current design”.'),
+      ],
+    },
+    {
       label: 'Warnings', items: [
         check('showMismatches', 'Show DNA base mismatches',
           'Show mismatches between DNA assigned to one strand and the strand on the same helix with the opposite orientation.'),
@@ -229,8 +244,12 @@ export function viewMenu(): MenuItem[] {
     {
       label: 'Helices', items: [
         check('onlyDisplaySelectedHelices', 'Display only selected helices', 'Only helices selected in the side view are displayed in the main view.'),
-        check('showHelixCircles', 'Show main view helix circles/idx',
-          "Shows helix circles and idx's in the main view. You may want to hide them for designs that have overlapping non-parallel helices."),
+        check('showHelices', 'Show main view helices',
+          'Shows helix representation in the main view. Hiding them hides all view elements associated with a helix: grid lines depicting offsets, circles '
+          + 'with helix index, major tick offsets.'),
+        ...only(s.showHelices, check('showHelixCircles', 'Show main view helix circles/idx',
+          "Shows helix circles and idx's in the main view. You may want to hide them for designs that have overlapping non-parallel helices.\n\n"
+          + 'To hide all view elements associated with helices (e.g., major ticks), toggle “Show main view helices”.')),
         check('showGridCoordinatesSideView', 'Show helix coordinates in side view',
           'Displays coordinates of each helix in the side view (either grid coordinates or real coordinates in nanometers, depending on whether a grid is selected).'),
       ],
@@ -267,6 +286,10 @@ export function viewMenu(): MenuItem[] {
         check('showDna', 'DNA sequences', 'Show DNA sequences that have been assigned to strands.'),
         ...only(s.showDna, check('displayReverseDnaRightSideUp', 'Display reverse DNA right-side up', 'Displays DNA right-side up on reverse strands.')),
       ],
+    },
+    {
+      label: 'Zoom speed', separated: true, title: 'The speed at which the mouse wheel or two-finger scroll zooms the view in and out.',
+      number: { value: s.zoomSpeed, min: 0, step: 0.05, set: (value) => { settings.zoomSpeed = value; } },
     },
     { ...check('showAxisArrows', 'Axis arrows', 'Show axis arrows in the side and main view.\nRed: X-axis\nGreen: Y-axis\nBlue: Z-axis'), separated: true },
     check('showLoopoutExtensionLengths', 'Loopout/extension lengths', 'When selected, the length of each loopout and extension is displayed next to it.'),

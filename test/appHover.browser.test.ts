@@ -158,10 +158,10 @@ test('Ctrl+O in a font size box does not reach the browser, which would open the
   settings.showStrandNames = true;
   await barMenu('View');
   await submenu('Strand/domain names/labels');
-  await expect.element(page.getByRole('spinbutton')).toBeVisible();
+  await expect.element(page.getByRole('spinbutton', { name: /font size/ })).toBeVisible();
   const event = new KeyboardEvent('keydown', { key: 'o', ctrlKey: true, bubbles: true, cancelable: true });
   const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
-  page.getByRole('spinbutton').element().dispatchEvent(event);
+  page.getByRole('spinbutton', { name: /font size/ }).element().dispatchEvent(event);
   expect(event.defaultPrevented).toBe(true);
   click.mockRestore();
 });

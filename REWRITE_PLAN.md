@@ -306,14 +306,14 @@ Picking tests every shape of every strand, which takes well under a millisecond 
 - moving helix groups: Shift or Ctrl and a drag in the main view moves the group shown in the side view.
 
 - the right-click menus of strands, their parts and helices, with their dialogs. `ask` in `src/app/dialog.svelte.ts` shows any form, so a new dialog is only its list of fields and what to do with the answers.
-- what is under the pointer: what a click would select glows, as selected parts do, there is an arrow over anything that can be clicked, and tooltips in the views, menus, dialogs and mode buttons say what the Dart version's do. The differences are listed at the top of src/app/hover.svelte.ts. The View menu has the Dart version's submenus; still missing are autofit, stroke width and crossover opacity, showing helices in the main view, zoom speed, inverting the y-axis, details in the footer and oxView. Menus are lists of items (`src/app/barMenus.ts`, `src/app/menus.ts`), drawn by one component.
+- what is under the pointer: what a click would select glows, as selected parts do, there is an arrow over anything that can be clicked, and tooltips in the views, menus, dialogs and mode buttons say what the Dart version's do. The differences are listed at the top of src/app/hover.svelte.ts. The View menu has the Dart version's submenus; still missing are stroke width and crossover opacity, inverting the y-axis, details in the footer and oxView. Menus are lists of items (`src/app/barMenus.ts`, `src/app/menus.ts`), drawn by one component.
 
 - saving the design, the modes, the settings and the selected helices in the browser (`src/app/storage.svelte.ts`), so that they come back on reload, with the Dart version's options for when. The differences are listed at the top of that file.
 - copying and pasting strands, with the mouse and automatically (`src/app/clipboard.svelte.ts`), and the Edit menu, except copying an image, autostaple, autobreak, and setting helix coordinates based on crossovers (see "Decide").
 
 - saving files with Ctrl+S, as downloads, with a `*` in the title and a warning on exit while there are unsaved changes.
 
-Next: the rest of the View menu (autofit, zoom speed and others listed above), importing cadnano files, and exports. Saving could write to the opened file itself with the browser's File System Access API where there is one, which also says when the user cancels (https://github.com/UC-Davis-molecular-computing/scadnano/issues/619 and https://github.com/UC-Davis-molecular-computing/scadnano/issues/292).
+Next: the rest of the View menu (listed above), importing cadnano files, and exports. Saving could write to the opened file itself with the browser's File System Access API where there is one, which also says when the user cancels (https://github.com/UC-Davis-molecular-computing/scadnano/issues/619 and https://github.com/UC-Davis-molecular-computing/scadnano/issues/292).
 
 ## Phase 3: remaining features
 
