@@ -1,6 +1,6 @@
 # Plan: rewrite scadnano in TypeScript with a WebGL main view
 
-Status: draft, December 2026. The Phase 0 prototypes are built and measured on one laptop. The app itself has not been started.
+Status: draft, December 2026. The Phase 0 prototypes are built and measured on one laptop. Phase 1 has started.
 
 ## Goal
 
@@ -256,6 +256,10 @@ Not tried yet: opening files from a menu, dialogs with many dependent fields, th
 - Replace `built_value` with plain readonly TypeScript types and Immer. This removes about 61,000 lines of generated code.
 
 **Done when** ported tests pass and comparison tests agree on all example designs.
+
+**So far:** design data, reading and writing `.sc` files, nick, ligate, crossovers, adding and removing helices, undo and redo, with their tests. Loading, saving and random edits agree with the Dart version on all example designs, except where the Dart version has a bug; `test/compare/intendedDifferences.ts` lists these. Edits use readonly types and spread. Immer and Redux Toolkit are not added yet.
+
+**Next:** the other edits (moving, copying and deleting strands, insertions and deletions, loopouts, extensions, DNA sequences, modifications) and selection.
 
 ## Phase 2: usable editor
 

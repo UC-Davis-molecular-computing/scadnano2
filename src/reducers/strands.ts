@@ -1,0 +1,164 @@
+// Cutting and joining strands.
+
+import { assignSequence, createStrand } from '../state/createDesign.ts';
+import { WILDCARD, type Color, type Design, type Domain, type ModificationInternal, type Strand, type Substrand } from '../state/design.ts';
+import {
+  dnaLength, domainAt, domainWithStrandEnd, hasCrossover, strandDnaLength, strandDnaSequence, totalLength, unreachable,
+  type Address, type DomainEnd,
+} from '../state/queries.ts';
+
+/**
+ * Cuts a domain between `offset - 1` and `offset`. This splits a linear strand in two, and makes a circular strand
+ * linear. Does nothing if no domain has bases on both sides of the cut.
+ * If a staple is split, the new strand on the 3' side gets `newStapleColor`.
+ */
+export function nick(design: Design, { helix, forward, offset }: Address, newStapleColor: Color): Design {
+  const found = domainAt(design, { helix, forward, offset });
+  if (!found || found.domain.start === offset) return design;
+  const { domain, strand, substrandIdx } = found;
+  const left = createDomain(domain, {
+    end: offset,
+    deletions: domain.deletions.filter((deletion) => deletion < offset),
+    insertions: domain.insertions.filter((insertion) => insertion.offset < offset),
+  });
+  const right = createDomain(domain, {
+    start: offset,
+    deletions: domain.deletions.filter((deletion) => deletion >= offset),
+    insertions: domain.insertions.filter((insertion) => insertion.offset >= offset),
+  });
+  const [before, after] = forward ? [left, right] : [right, left];
+  const substrands5p = [...strand.substrands.slice(0, substrandIdx), before];
+  const substrands3p = [after, ...strand.substrands.slice(substrandIdx + 1)];
+  const length5p = totalLength(substrands5p);
+
+  if (strand.circular) {
+    const linear = rotate({ ...strand, circular: false }, [...substrands3p, ...substrands5p], length5p);
+    return { ...design, strands: design.strands.map((other) => other === strand ? linear : other) };
+  }
+
+  const sequence = strandDnaSequence(strand);
+  const modifications = [...strand.modificationsInt];
+  const { name, isScaffold } = strand;
+  const strand5p = createStrand({
+    substrands: substrands5p, name, isScaffold, color: strand.color, vendorFields: strand.vendorFields,
+    modification5p: strand.modification5p,
+    modificationsInt: new Map(modifications.filter(([idx]) => idx < length5p)),
+  }, sequence?.slice(0, length5p));
+  const strand3p = createStrand({
+    substrands: substrands3p, name, isScaffold, color: isScaffold ? strand.color : newStapleColor,
+    modification3p: strand.modification3p,
+    modificationsInt: new Map(modifications.filter(([idx]) => idx >= length5p).map(([idx, mod]) => [idx - length5p, mod])),
+  }, sequence?.slice(length5p));
+  return replaceStrands(design, [strand], [strand5p, strand3p]);
+}
+
+/**
+ * Joins the strand with this end to the strand that ends right next to it, merging the two domains into one.
+ * If both ends are of the same strand, it becomes circular, unless it would have no crossover.
+ * Does nothing if there is no such strand.
+ */
+export function ligate(design: Design, end: DomainEnd): Design {
+  const adjacent: DomainEnd = { ...end, is5p: !end.is5p, offset: end.offset + (end.forward === end.is5p ? -1 : 1) };
+  const clicked = domainWithStrandEnd(design, end);
+  const other = domainWithStrandEnd(design, adjacent);
+  if (!clicked || !other) return design;
+  // the 3' end of the first strand is joined to the 5' end of the second
+  const [first, second] = end.is5p ? [other, clicked] : [clicked, other];
+  const [left, right] = end.forward ? [first.domain, second.domain] : [second.domain, first.domain];
+  const merged = createDomain(left, {
+    end: right.end,
+    deletions: [...left.deletions, ...right.deletions],
+    insertions: [...left.insertions, ...right.insertions],
+  });
+
+  if (first.strand === second.strand) {
+    const { strand } = first;
+    if (first.domain === second.domain || !hasCrossover(strand)) return design;
+    const circle: Substrand[] = [merged, ...strand.substrands.slice(1, -1)];
+    let start = strandDnaLength(strand) - dnaLength(first.domain);
+    if (circle.at(-1)!.type === 'loopout') {
+      // the list of substrands cannot end with a loopout, so start it after a crossover instead
+      const idx = circle.findLastIndex((ss, i) => i > 0 && ss.type === 'domain' && circle[i - 1]!.type === 'domain');
+      if (idx < 0) return design;
+      const moved = circle.splice(0, idx);
+      circle.push(...moved);
+      start += totalLength(moved);
+    }
+    const circular = rotate({ ...strand, circular: true }, circle, start % strandDnaLength(strand));
+    return { ...design, strands: design.strands.map((s) => s === strand ? circular : s) };
+  }
+
+  const substrands = [...first.strand.substrands.slice(0, -1), merged, ...second.strand.substrands.slice(1)];
+  const joined = joinStrands(first.strand, second.strand, substrands, !end.is5p);
+  return replaceStrands(design, [first.strand, second.strand], [joined]);
+}
+
+/**
+ * Joins the 3' end of one strand to the 5' end of another by a crossover, or makes a strand circular if both ends
+ * are its own. Does nothing if one of these is not the end of a strand, or if both are 5' or both are 3' ends.
+ */
+export function joinStrandsByCrossover(design: Design, firstEnd: DomainEnd, secondEnd: DomainEnd): Design {
+  if (firstEnd.is5p === secondEnd.is5p) return design;
+  const [end3p, end5p] = firstEnd.is5p ? [secondEnd, firstEnd] : [firstEnd, secondEnd];
+  const first = domainWithStrandEnd(design, end3p)?.strand;
+  const second = domainWithStrandEnd(design, end5p)?.strand;
+  if (!first || !second) return design;
+  if (first === second) {
+    return { ...design, strands: design.strands.map((s) => s === first ? { ...s, circular: true } : s) };
+  }
+  const joined = joinStrands(first, second, [...first.substrands, ...second.substrands], !firstEnd.is5p);
+  return replaceStrands(design, [first, second], [joined]);
+}
+
+/** Joins the 3' end of `first` to the 5' end of `second`. `substrands` are those of the new strand. */
+function joinStrands(
+  first: Strand, second: Strand, substrands: readonly Substrand[], preferFirst: boolean,
+): Strand {
+  const main = first.isScaffold !== second.isScaffold
+    ? (first.isScaffold ? first : second)
+    : (preferFirst ? first : second);
+  const length = strandDnaLength(first);
+  const sequences = [first, second].map(strandDnaSequence);
+  const sequence = sequences.every((s) => s === undefined) ? undefined :
+    (sequences[0] ?? WILDCARD.repeat(length)) + (sequences[1] ?? WILDCARD.repeat(strandDnaLength(second)));
+  return createStrand({
+    substrands,
+    name: main.name ?? first.name ?? second.name,
+    color: main.color,
+    vendorFields: main.vendorFields,
+    isScaffold: main.isScaffold,
+    modification5p: first.modification5p,
+    modification3p: second.modification3p,
+    modificationsInt: new Map([
+      ...first.modificationsInt,
+      ...[...second.modificationsInt].map(([idx, mod]): [number, ModificationInternal] => [length + idx, mod]),
+    ]),
+  }, sequence);
+}
+
+/**
+ * Gives the strand these substrands, which start `start` bases after the strand's current 5' end and go around.
+ * The DNA sequence and internal modifications stay on the same bases.
+ */
+function rotate(strand: Strand, substrands: readonly Substrand[], start: number): Strand {
+  const length = strandDnaLength(strand);
+  if (totalLength(substrands) !== length) unreachable('rotating a strand changed its length');
+  const sequence = strandDnaSequence(strand);
+  return {
+    ...strand,
+    substrands: sequence === undefined
+      ? substrands
+      : assignSequence(substrands, sequence.slice(start) + sequence.slice(0, start)),
+    modificationsInt: new Map([...strand.modificationsInt]
+      .map(([idx, mod]): [number, ModificationInternal] => [(idx - start + length) % length, mod])
+      .sort(([a], [b]) => a - b)),
+  };
+}
+
+/** A new domain on the same helix. It does not keep the name, label or color, nor the DNA sequence. */
+const createDomain = ({ helix, forward, start, end }: Domain, fields: Partial<Domain>): Domain =>
+  ({ type: 'domain', helix, forward, start, end, deletions: [], insertions: [], unknownFields: {}, ...fields });
+
+/** The new strands go at the end of the list, so that they are drawn on top. */
+const replaceStrands = (design: Design, oldStrands: readonly Strand[], newStrands: readonly Strand[]): Design =>
+  ({ ...design, strands: [...design.strands.filter((strand) => !oldStrands.includes(strand)), ...newStrands] });

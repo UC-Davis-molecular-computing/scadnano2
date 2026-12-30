@@ -1,0 +1,169 @@
+// Answers questions about a design. Answers about a whole design are computed once and remembered,
+// which is safe because designs never change.
+
+import {
+  DEFAULT_GROUP_NAME, DEFAULT_MAX_OFFSET, WILDCARD,
+  type Design, type Domain, type HelixGroup, type Strand, type Substrand,
+} from './design.ts';
+
+/** Position of a base on a helix. */
+export interface Address { readonly helix: number; readonly offset: number; readonly forward: boolean }
+
+/** One end of a domain. `offset` is that of the last base before the end. */
+export interface DomainEnd extends Address { readonly is5p: boolean }
+
+/** A domain, and where to find it: `strand.substrands[substrandIdx]`. */
+export interface DomainInDesign {
+  readonly domain: Domain;
+  readonly strand: Strand;
+  readonly substrandIdx: number;
+}
+
+function remember<K extends object, V>(compute: (key: K) => V): (key: K) => V {
+  const answers = new WeakMap<K, { readonly value: V }>();
+  return (key) => {
+    let answer = answers.get(key);
+    if (!answer) answers.set(key, answer = { value: compute(key) });
+    return answer.value;
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// substrands
+
+export function dnaLength(substrand: Substrand): number {
+  if (substrand.type !== 'domain') return substrand.numBases;
+  let length = substrand.end - substrand.start - substrand.deletions.length;
+  for (const insertion of substrand.insertions) length += insertion.length;
+  return length;
+}
+
+export const offset5p = (domain: Domain): number => domain.forward ? domain.start : domain.end - 1;
+export const offset3p = (domain: Domain): number => domain.forward ? domain.end - 1 : domain.start;
+
+export const end5p = (domain: Domain): DomainEnd =>
+  ({ helix: domain.helix, forward: domain.forward, offset: offset5p(domain), is5p: true });
+export const end3p = (domain: Domain): DomainEnd =>
+  ({ helix: domain.helix, forward: domain.forward, offset: offset3p(domain), is5p: false });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// strands
+
+export const domainsOf = (strand: Strand): Domain[] => strand.substrands.filter((ss) => ss.type === 'domain');
+
+export function firstDomain(strand: Strand): Domain {
+  return strand.substrands.find((ss) => ss.type === 'domain') ?? unreachable('strand has no domain');
+}
+
+export function lastDomain(strand: Strand): Domain {
+  return strand.substrands.findLast((ss) => ss.type === 'domain') ?? unreachable('strand has no domain');
+}
+
+export const totalLength = (substrands: readonly Substrand[]): number =>
+  substrands.reduce((length, ss) => length + dnaLength(ss), 0);
+
+export const strandDnaLength = (strand: Strand): number => totalLength(strand.substrands);
+
+/** Undefined if the strand has no DNA sequence. */
+export function strandDnaSequence(strand: Strand): string | undefined {
+  let sequence = '';
+  for (const { dnaSequence } of strand.substrands) {
+    if (dnaSequence === undefined) return undefined;
+    sequence += dnaSequence;
+  }
+  return sequence;
+}
+
+/** Whether two consecutive substrands, or the two ends of a circular strand, are joined by a crossover. */
+export const hasCrossover = (strand: Strand): boolean =>
+  strand.circular ||
+  strand.substrands.some((ss, i) => ss.type === 'domain' && strand.substrands[i + 1]?.type === 'domain');
+
+/** Cuts the sequence, or adds wildcards at its end, to get the given length. */
+export const fitSequence = (sequence: string, length: number): string =>
+  sequence.slice(0, length).padEnd(length, WILDCARD);
+
+// ---------------------------------------------------------------------------------------------------------------------
+// designs
+
+/** Every domain on each helix, sorted by `start`. Every helix of the design has an entry. */
+export const domainsByHelix = remember((design: Design): ReadonlyMap<number, readonly DomainInDesign[]> => {
+  const byHelix = new Map<number, DomainInDesign[]>();
+  for (const idx of design.helices.keys()) byHelix.set(idx, []);
+  for (const strand of design.strands) {
+    strand.substrands.forEach((domain, substrandIdx) => {
+      if (domain.type === 'domain') byHelix.get(domain.helix)?.push({ domain, strand, substrandIdx });
+    });
+  }
+  for (const domains of byHelix.values()) domains.sort((a, b) => a.domain.start - b.domain.start);
+  return byHelix;
+});
+
+/**
+ * The domain at this address, if any. This does not use `domainsByHelix`, because after each edit that would first
+ * have to sort all domains again, which is much slower when many edits follow each other.
+ */
+export function domainAt(design: Design, { helix, offset, forward }: Address): DomainInDesign | undefined {
+  for (const strand of design.strands) {
+    for (const [substrandIdx, domain] of strand.substrands.entries()) {
+      if (domain.type === 'domain' && domain.helix === helix && domain.forward === forward &&
+        domain.start <= offset && offset < domain.end) return { domain, strand, substrandIdx };
+    }
+  }
+  return undefined;
+}
+
+/** The domain with this end, if any. */
+export function domainWithEnd(design: Design, end: DomainEnd): DomainInDesign | undefined {
+  const found = domainAt(design, end);
+  return found && (end.is5p ? offset5p(found.domain) : offset3p(found.domain)) === end.offset ? found : undefined;
+}
+
+/** The domain with this end, if the end is also where its strand ends: no crossover, loopout or extension there. */
+export function domainWithStrandEnd(design: Design, end: DomainEnd): DomainInDesign | undefined {
+  const found = domainWithEnd(design, end);
+  if (!found || found.strand.circular) return undefined;
+  return found.substrandIdx === (end.is5p ? 0 : found.strand.substrands.length - 1) ? found : undefined;
+}
+
+/** The idx of every helix in each group, in the order of `design.helices`. */
+export const helixIdxsByGroup = remember((design: Design): ReadonlyMap<string, readonly number[]> => {
+  const byGroup = new Map<string, number[]>();
+  for (const name of design.groups.keys()) byGroup.set(name, []);
+  for (const helix of design.helices.values()) byGroup.get(helix.group)?.push(helix.idx);
+  return byGroup;
+});
+
+/** The group, if the design has only one and nothing about it is special, so that a file need not mention groups. */
+export function onlyDefaultGroup(design: Design): HelixGroup | undefined {
+  const group = design.groups.size === 1 ? design.groups.get(DEFAULT_GROUP_NAME) : undefined;
+  if (!group || group.geometry) return undefined;
+  const { position: { x, y, z }, pitch, yaw, roll } = group;
+  return [x, y, z, pitch, yaw, roll].every((value) => value === 0) ? group : undefined;
+}
+
+/** The `maxOffset` of helices that do not specify it: enough for every domain in the design. */
+export function defaultMaxOffset(strands: readonly Strand[]): number {
+  let max: number | undefined;
+  for (const strand of strands) {
+    for (const ss of strand.substrands) {
+      if (ss.type === 'domain' && (max === undefined || ss.end > max)) max = ss.end;
+    }
+  }
+  return max ?? DEFAULT_MAX_OFFSET;
+}
+
+/** The `minOffset` of each helix that does not specify it: 0, or less if a domain on the helix starts before 0. */
+export function defaultMinOffsets(strands: readonly Strand[]): ReadonlyMap<number, number> {
+  const mins = new Map<number, number>();
+  for (const strand of strands) {
+    for (const ss of strand.substrands) {
+      if (ss.type === 'domain') mins.set(ss.helix, Math.min(mins.get(ss.helix) ?? 0, ss.start));
+    }
+  }
+  return mins;
+}
+
+export function unreachable(message: string): never {
+  throw new Error(`should be impossible: ${message}`);
+}

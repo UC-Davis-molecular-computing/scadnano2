@@ -2,4 +2,14 @@
 
 A rewrite of [scadnano](https://github.com/UC-Davis-molecular-computing/scadnano) in TypeScript with a WebGL main view.
 
-The app itself is not started yet; see [the plan](REWRITE_PLAN.md). The libraries were chosen (three.js, Svelte and Bits UI) with the prototypes in [`prototypes`](prototypes/README.md).
+The app cannot be used yet; see [the plan](REWRITE_PLAN.md). So far, `src` has the design data, reading and writing `.sc` files, and the first edits: nick, ligate, crossovers, adding and removing helices, undo and redo. There is nothing to see on the screen.
+
+```
+npm install
+npm test
+npm run check
+```
+
+`npm run check` checks the types. [`test/compare`](test/compare/README.md) compares the port with the Dart version.
+
+The libraries were chosen (three.js, Svelte and Bits UI) with the prototypes in [`prototypes`](prototypes/README.md).

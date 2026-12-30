@@ -1,0 +1,43 @@
+// Everything the user can do, as plain objects. An action says what to do; the reducers do it.
+
+import type { Design, GridPosition, Position3D } from './state/design.ts';
+import type { DomainEnd } from './state/queries.ts';
+
+/** An action that edits the design, and that can be undone. */
+export type EditAction =
+  /** Cuts a domain between `offset - 1` and `offset`. */
+  | { readonly type: 'nick'; readonly helix: number; readonly forward: boolean; readonly offset: number }
+  /** Joins the strand with this end to the strand that ends right next to it on the same helix. */
+  | { readonly type: 'ligate'; readonly end: DomainEnd }
+  /**
+   * Joins the ends of two strands, or of one. The new strand gets the color of the scaffold if exactly one of them is
+   * a scaffold, otherwise that of the strand with `firstEnd`.
+   */
+  | { readonly type: 'joinStrandsByCrossover'; readonly firstEnd: DomainEnd; readonly secondEnd: DomainEnd }
+  /** `gridPosition` if the group has a grid, otherwise `position`. */
+  | { readonly type: 'addHelix'; readonly group: string; readonly gridPosition: GridPosition }
+  | { readonly type: 'addHelix'; readonly group: string; readonly position: Position3D }
+  /** Also deletes the domains on the helix. */
+  | { readonly type: 'removeHelix'; readonly helix: number }
+  /** Several edits that are undone together. */
+  | { readonly type: 'batch'; readonly description: string; readonly actions: readonly EditAction[] };
+
+export type Action =
+  | EditAction
+  /** Shows another design, for example one from a file, and forgets the edits made to the previous one. */
+  | { readonly type: 'loadDesign'; readonly design: Design }
+  | { readonly type: 'undo'; readonly times: number }
+  | { readonly type: 'redo'; readonly times: number }
+  | { readonly type: 'clearUndo' };
+
+/** What the Edit menu calls an action. */
+export function describeAction(action: EditAction): string {
+  switch (action.type) {
+    case 'nick': return 'nick';
+    case 'ligate': return 'ligate';
+    case 'joinStrandsByCrossover': return 'add crossover';
+    case 'addHelix': return 'create helix';
+    case 'removeHelix': return 'delete helix';
+    case 'batch': return action.description;
+  }
+}
