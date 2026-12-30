@@ -44,6 +44,20 @@ export function dnaLength(substrand: Substrand): number {
 export const offset5p = (domain: Domain): number => domain.forward ? domain.start : domain.end - 1;
 export const offset3p = (domain: Domain): number => domain.forward ? domain.end - 1 : domain.start;
 
+/**
+ * The offset of the base at index `idx` of a domain's DNA, as the Dart version finds it from the domain alone: the
+ * letters of an insertion count toward the next offset, and an index that falls on a deletion gives the deleted offset.
+ */
+export function offsetOfDnaIndex(domain: Domain, idx: number): number {
+  const extra = new Map(domain.insertions.map((i) => [i.offset, i.length])), gone = new Set(domain.deletions);
+  let offset = offset5p(domain);
+  for (let at = 0; at < idx; offset += domain.forward ? 1 : -1) {
+    if (!gone.has(offset)) at++;
+    at += extra.get(offset) ?? 0;
+  }
+  return offset;
+}
+
 export const end5p = (domain: Domain): DomainEnd =>
   ({ helix: domain.helix, forward: domain.forward, offset: offset5p(domain), is5p: true });
 export const end3p = (domain: Domain): DomainEnd =>
@@ -185,7 +199,10 @@ const DEFAULT_TICK_DISTANCES: Readonly<Record<Grid, number>> = { square: 8, hex:
 /** The offsets of the major ticks of a helix in a group with this grid, from left to right. */
 export function majorTicks(helix: Helix, grid: Grid): readonly number[] {
   if (helix.majorTicks) return [...helix.majorTicks].sort((a, b) => a - b);
-  const distances = helix.majorTickPeriodicDistances.length > 0 ? helix.majorTickPeriodicDistances : [DEFAULT_TICK_DISTANCES[grid]];
+  // As the Dart version: one distance that is not positive means the grid's default. (Of two or more, one that is not
+  // positive would make the Dart version loop forever; here there are no ticks.)
+  const given = helix.majorTickPeriodicDistances;
+  const distances = given.length >= 2 || (given.length === 1 && given[0]! > 0) ? given : [DEFAULT_TICK_DISTANCES[grid]];
   const ticks: number[] = [];
   if (distances.some((distance) => distance <= 0)) return ticks;
   for (let tick = helix.majorTickStart, i = 0; tick <= helix.maxOffset; tick += distances[i++ % distances.length]!) ticks.push(tick);

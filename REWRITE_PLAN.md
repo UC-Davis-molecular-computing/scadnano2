@@ -1,6 +1,6 @@
 # Plan: rewrite scadnano in TypeScript with a WebGL main view
 
-Status: draft, December 2026. The Phase 0 prototypes are built and measured on one laptop. Phase 1 has started.
+Status: draft, December 2026. The Phase 0 prototypes are built and measured on one laptop. Phase 1 has ported every edit except autostaple, and Phase 2 has started with a read-only view.
 
 ## Goal
 
@@ -271,6 +271,18 @@ Not tried yet: opening files from a menu, dialogs with many dependent fields, th
 - Browser tests for mouse behavior. The current view has little test coverage, so expected behavior must come from using the old app.
 
 **Done when** you can create and edit a typical origami without going back to the old app.
+
+**Progress.** The app shows a loaded design read-only, in Svelte with three.js:
+- the main view: helices, strands, crossovers, loopouts, extensions, insertions, deletions, DNA, modifications, and the green stars for unpaired insertions and deletions;
+- the side view;
+- File → Open, examples, dropping a file, panning and zooming.
+
+It was compared by eye with the Dart app on the examples. Known differences:
+- **Drawing order.** Parts of strands are drawn in layers for the whole design (lines, then crossovers, then ends, ...), while the Dart version draws strand by strand. Where two strands overlap, a part of the earlier one can therefore be on top, for example its crossover over a later strand's line.
+- **Large text.** Letters come from a texture of 60-pixel letters, so text that is much larger on screen is soft. Distance-field letters would fix that if it matters.
+- **Zoom limits.** They are 0.01 to 20 pixels per unit. svg-pan-zoom's limits are relative to the zoom before the last fit.
+
+Next: names and labels, base pairs and mismatches, the slice bar, axis arrows, selection, and then editing with the mouse.
 
 ## Phase 3: remaining features
 

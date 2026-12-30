@@ -3,12 +3,28 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "tsc",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "svelte-check --tsconfig ./tsconfig.json --threshold error",
     "test": "vitest run"
   },
   "devDependencies": {
+    "@sveltejs/ts-content-mapper": "^0.2.2",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@types/node": "^24.0.0",
+    "@types/three": "^0.188.0",
+    "svelte-check": "^4.8.2",
     "typescript": "^7.1.2",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "bits-ui": "^2.24.4",
+    "svelte": "^5.64.0",
+    "three": "^0.188.0"
+  },
+  "optionalDependencies": {
+    "@rolldown/binding-win32-x64-msvc": "^1.6.0"
   }
 }

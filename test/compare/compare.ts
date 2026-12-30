@@ -401,7 +401,9 @@ function compare(task: Task, reference: RunReference): Result {
       firstInsertionDeletionEdit = Math.min(firstInsertionDeletionEdit, saved.length);
     }
     if (action.type === 'moveEnds') firstInsertionDeletionEdit = Math.min(firstInsertionDeletionEdit, saved.length);
+    // Dart also loses the internal modifications of a loopout that it moves to another strand
     if (action.type === 'setLoopoutLengths' || action.type === 'addExtension' ||
+      (action.type === 'moveLinker' && action.linker === 'loopout' && next.design !== state.design) ||
       (action.type === 'deleteParts' && action.modes.includes('extension'))) {
       firstLengthEdit = Math.min(firstLengthEdit, saved.length);
     }

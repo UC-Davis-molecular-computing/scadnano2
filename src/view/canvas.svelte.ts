@@ -1,0 +1,250 @@
+// A WebGL canvas whose drawings follow the reactive state they read, with panning and zooming.
+
+import { Mesh, OrthographicCamera, Scene } from 'three';
+import { atlas } from './fonts.ts';
+import { aimCamera, buildGeometry, createMaterials, createRenderer, ITEM_SIZE, type Kind, type RGB, type Style, type View } from './gpu.ts';
+
+/** Text with a font size of fewer pixels is not drawn. It is unreadable, and there can be a million letters of it. */
+const MIN_TEXT = 3;
+
+interface Box { left: number; top: number; right: number; bottom: number }
+/**
+ * What a mesh covers: `cull` generously, so that render() can leave out the meshes that can't be seen, and `fit` about
+ * as tightly as the SVG bounding box that the Dart version fits to the window.
+ */
+interface Extent { cull: Box; fit: Box; /** pixels per world unit from which it is drawn */ minZoom: number }
+
+/** How many points each item has. A curve lies within its control points. */
+const POINTS: Record<Kind, number> = { lines: 2, curves: 4, boxes: 1, triangles: 3, glyphs: 1 };
+
+function extentOf({ kind, width = 0 }: Style, items: Float32Array): Extent {
+  const size = ITEM_SIZE[kind], points = POINTS[kind];
+  const fit: Box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+  let font = 0;
+  const grow = (x: number, y: number, rx: number, ry: number) => {
+    fit.left = Math.min(fit.left, x - rx); fit.right = Math.max(fit.right, x + rx);
+    fit.top = Math.min(fit.top, y - ry); fit.bottom = Math.max(fit.bottom, y + ry);
+  };
+  for (let i = 0; i < items.length; i += size) {
+    if (kind === 'boxes') { grow(items[i]!, items[i + 1]!, items[i + 2]! / 2, items[i + 3]! / 2); continue; }
+    if (kind === 'glyphs') {
+      const s = items[i + 3]!;
+      font = Math.max(font, s);
+      grow(items[i]!, items[i + 1]! - 0.35 * s, 0.3 * s, 0.4 * s); // a letter, above its baseline
+      continue;
+    }
+    if (kind === 'curves') {
+      // points on the curve, which can be far inside its control points
+      const [x0, y0, x1, y1, x2, y2, x3, y3] = items.subarray(i, i + 8) as unknown as number[];
+      for (let k = 0; k <= 16; k++) {
+        const t = k / 16, u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+        grow(a * x0! + b * x1! + c * x2! + d * x3!, a * y0! + b * y1! + c * y2! + d * y3!, width / 2, width / 2);
+      }
+      continue;
+    }
+    for (let p = i; p < i + points * 2; p += 2) grow(items[p]!, items[p + 1]!, width / 2, width / 2);
+  }
+  // twice the width for the mitres of curves; a letter's cell is larger than its font size
+  const reach = Math.max(width * 2, font * 1.6);
+  // a curve stays within its control points, which are further out than the points of `fit`
+  const hull = { ...fit };
+  if (kind === 'curves') {
+    for (let i = 0; i < items.length; i += 2) {
+      hull.left = Math.min(hull.left, items[i]!); hull.right = Math.max(hull.right, items[i]!);
+      hull.top = Math.min(hull.top, items[i + 1]!); hull.bottom = Math.max(hull.bottom, items[i + 1]!);
+    }
+  }
+  return {
+    fit, minZoom: font ? MIN_TEXT / font : 0,
+    cull: { left: hull.left - reach, top: hull.top - reach, right: hull.right + reach, bottom: hull.bottom + reach },
+  };
+}
+
+/** Collects the items of some layers, and the color of each item in layers that don't have one color. */
+export class Drawing<Layer extends string> {
+  readonly layers = new Map<Layer, { items: number[]; colors: number[] }>();
+  private styles: Record<Layer, Style>;
+  constructor(styles: Record<Layer, Style>) { this.styles = styles; }
+  private layer(name: Layer) {
+    let l = this.layers.get(name);
+    if (!l) this.layers.set(name, l = { items: [], colors: [] });
+    return l;
+  }
+  /** For layers with one color. */
+  items(name: Layer): number[] { return this.layer(name).items; }
+  /** For layers without one color. `shape` appends one or more items. */
+  add(name: Layer, color: RGB, shape: (out: number[]) => void) {
+    const { items, colors } = this.layer(name), before = items.length;
+    shape(items);
+    for (let i = before; i < items.length; i += ITEM_SIZE[this.styles[name].kind]) colors.push(color[0], color[1], color[2], 255);
+  }
+}
+
+/** Zoom limits, in CSS pixels per world unit, as the Dart version's on its first load. */
+const MIN_ZOOM = 0.01, MAX_ZOOM = 20;
+
+/**
+ * A canvas filling `parent`, drawn again whenever a drawing or the view changes, at most once per frame.
+ * Dragging with any button pans, and the wheel zooms about the mouse, as svg-pan-zoom does in the Dart version.
+ */
+export class LayerCanvas<Layer extends string> {
+  private scene = new Scene();
+  private camera = new OrthographicCamera();
+  private renderer;
+  private gpu;
+  private extents = new Map<Mesh, Extent>();
+  private view: View = { x: 0, y: 0, zoom: 1 };
+  private width = 1;
+  private height = 1;
+  private frame = 0;
+  private destroyed = false;
+  private stop: () => void;
+  /** The extent of everything drawn, for fit(). */
+  get bounds(): Box | undefined {
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    for (const { fit: e } of this.extents.values()) {
+      left = Math.min(left, e.left); top = Math.min(top, e.top); right = Math.max(right, e.right); bottom = Math.max(bottom, e.bottom);
+    }
+    return left < right ? { left, top, right, bottom } : undefined;
+  }
+
+  private parent: HTMLElement;
+  private styles: Record<Layer, Style>;
+  constructor(parent: HTMLElement, styles: Record<Layer, Style>) {
+    this.parent = parent;
+    this.styles = styles;
+    this.renderer = createRenderer();
+    this.gpu = createMaterials(styles, atlas());
+    const canvas = this.renderer.domElement;
+    Object.assign(canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', cursor: 'grab', touchAction: 'none' });
+    parent.append(canvas);
+    const resize = new ResizeObserver(() => this.resize());
+    resize.observe(parent);
+    this.resize();
+
+    let drag: { x: number; y: number; view: View; id: number } | undefined;
+    const down = (e: PointerEvent) => {
+      drag = { x: e.clientX, y: e.clientY, view: this.view, id: e.pointerId };
+      canvas.setPointerCapture(e.pointerId);
+      canvas.style.cursor = 'grabbing';
+    };
+    const move = (e: PointerEvent) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const { view } = drag;
+      this.setView({ ...view, x: view.x - (e.clientX - drag.x) / view.zoom, y: view.y - (e.clientY - drag.y) / view.zoom });
+    };
+    const up = () => { drag = undefined; canvas.style.cursor = 'grab'; };
+    // About 1.235 times per notch of a mouse wheel (100 pixels), as svg-pan-zoom in the Dart version, and smoothly for touchpads.
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      if (drag) return;
+      const pixels = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? this.height : 1);
+      const rect = canvas.getBoundingClientRect();
+      this.zoomAt(e.clientX - rect.left, e.clientY - rect.top, 1.235 ** (-pixels / 100));
+    };
+    canvas.addEventListener('pointerdown', down);
+    canvas.addEventListener('pointermove', move);
+    canvas.addEventListener('pointerup', up);
+    canvas.addEventListener('pointercancel', up);
+    canvas.addEventListener('wheel', wheel, { passive: false });
+    // Moving the window to a screen with another pixel ratio changes no CSS size, so the observer doesn't see it.
+    let ratio: MediaQueryList | undefined;
+    const watchRatio = () => {
+      ratio?.removeEventListener('change', onRatio);
+      ratio = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
+      ratio.addEventListener('change', onRatio);
+    };
+    const onRatio = () => { watchRatio(); this.resize(); };
+    watchRatio();
+    this.stop = () => { resize.disconnect(); ratio?.removeEventListener('change', onRatio); };
+  }
+
+  private resize() {
+    if (this.destroyed) return;
+    const { clientWidth, clientHeight } = this.parent;
+    this.width = Math.max(1, clientWidth); this.height = Math.max(1, clientHeight);
+    this.renderer.setPixelRatio(devicePixelRatio);
+    this.renderer.setSize(this.width, this.height, false);
+    this.setView(this.view);
+    // Setting the size cleared the canvas, and a frame requested now would come after the next paint.
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    this.render();
+  }
+
+  setView(view: View) {
+    if (this.destroyed) return;
+    this.view = view;
+    aimCamera(this.camera, this.gpu.pixel, view, this.width, this.height, this.renderer.getPixelRatio());
+    this.requestRender();
+  }
+
+  /** Zooms by `factor` keeping the world point under the canvas point (x, y) in place. */
+  zoomAt(x: number, y: number, factor: number) {
+    const { view } = this, zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, view.zoom * factor));
+    this.setView({ zoom, x: view.x + x / view.zoom - x / zoom, y: view.y + y / view.zoom - y / zoom });
+  }
+
+  /** Shows everything drawn, as large as fits, in the middle. */
+  fit() {
+    const b = this.bounds;
+    if (!b) return;
+    const w = b.right - b.left, h = b.bottom - b.top;
+    const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.min(this.width / w, this.height / h)));
+    this.setView({ zoom, x: (b.left + b.right) / 2 - this.width / 2 / zoom, y: (b.top + b.bottom) / 2 - this.height / 2 / zoom });
+  }
+
+  /**
+   * Calls `draw` now, inside the surrounding $effect or $effect.root, and again whenever something reactive that it read
+   * has changed. Each time, its meshes are replaced. They are removed when the effect is destroyed.
+   */
+  show(draw: (d: Drawing<Layer>) => void) {
+    $effect(() => {
+      const d = new Drawing(this.styles);
+      // An error would also cancel the other drawings, even those of other views.
+      try { draw(d); } catch (error) { console.error(error); return; }
+      const meshes = [...d.layers].filter(([, { items }]) => items.length).flatMap(([name, { items, colors }]) => {
+        const style = this.styles[name], data = new Float32Array(items), extent = extentOf(style, data);
+        const geometry = buildGeometry(style.kind, data, style.color ? undefined : new Uint8Array(colors));
+        const order = Object.keys(this.styles).indexOf(name), halo = this.gpu.halos[name];
+        // the halos of a text layer go just under its letters, from the same geometry
+        return [...halo ? [[halo, order - 0.5] as const] : [], [this.gpu.materials[name], order] as const].map(([material, renderOrder]) => {
+          const mesh = new Mesh(geometry, material);
+          mesh.renderOrder = renderOrder;
+          mesh.frustumCulled = false; // three.js can't compute bounds, because only the shaders know the positions. See render().
+          this.scene.add(mesh);
+          this.extents.set(mesh, extent);
+          return mesh;
+        });
+      });
+      this.requestRender();
+      return () => {
+        for (const m of meshes) { m.geometry.dispose(); this.scene.remove(m); this.extents.delete(m); }
+        this.requestRender();
+      };
+    });
+  }
+
+  requestRender() {
+    if (!this.frame && !this.destroyed) this.frame = requestAnimationFrame(() => { this.frame = 0; this.render(); });
+  }
+
+  private render() {
+    const { x, y, zoom } = this.view, margin = 2 / zoom; // lines are at least one pixel wide, so thin ones reach further than their width
+    const left = x - margin, top = y - margin, right = x + this.width / zoom + margin, bottom = y + this.height / zoom + margin;
+    for (const [mesh, { cull: e, minZoom }] of this.extents) mesh.visible = zoom >= minZoom && e.left < right && e.right > left && e.top < bottom && e.bottom > top;
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Stop the drawings first, or their removal is ignored. */
+  destroy() {
+    this.destroyed = true;
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    this.stop();
+    this.gpu.dispose();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+    this.renderer.domElement.remove();
+  }
+}

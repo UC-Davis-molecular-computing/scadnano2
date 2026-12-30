@@ -19,7 +19,7 @@ export interface EarlierEdits {
   readonly reversal: boolean;
   /** Changed insertions, deletions, or the length of extensions. After this, DNA and internal modifications can differ. */
   readonly insertionDeletionEdit: boolean;
-  /** Changed loopouts, or added or deleted extensions. After this, internal modifications can differ. */
+  /** Changed or moved loopouts, or added or deleted extensions. After this, internal modifications can differ. */
   readonly lengthEdit: boolean;
   /** Moved helices to a group with another grid. */
   readonly staleHelixGrid: boolean;
@@ -119,7 +119,7 @@ export function ignoreIntendedDifferences(
       delete other.internal_modifications;
       delete ours.modifications_int_in_design;
       delete theirs.modifications_int_in_design;
-      found('Dart leaves internal modifications on the wrong bases when a circle is made or opened, a strand reversed, or the number of bases changes');
+      found('Dart leaves internal modifications on the wrong bases, or loses them, when a circle is made or opened, a strand reversed, a loopout moved, or the number of bases changes');
     }
     if (!had.circleEdit) continue;
     if (!strand.circular && other.circular) {
