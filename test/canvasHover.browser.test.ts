@@ -206,3 +206,29 @@ test('leaving the canvas during a drag does not call hover', async () => {
   await release(outside, 20, 120);
   expect(names(calls).filter((n) => n !== 'move')[0]).toBe('drop');
 });
+
+test('the canvas takes the cursor and tooltip that hover returns, and a key for a crosshair goes before', async () => {
+  const { canvas, element, outside } = setup({ drags: false });
+  canvas.pointer = {
+    ...canvas.pointer, crosshair: (keys) => keys.shiftKey,
+    hover: (at) => at && at[0] < 200 ? { cursor: 'default', title: 'a strand' } : undefined,
+  };
+  await moveTo(element, 100, 100);
+  expect([element.style.cursor, element.title]).toEqual(['default', 'a strand']);
+  await userEvent.keyboard('{Shift>}');
+  expect(element.style.cursor).toBe('crosshair');
+  // also when the view moves under the pointer
+  canvas.zoomAt(100, 100, 1.1);
+  expect(element.style.cursor).toBe('crosshair');
+  await userEvent.keyboard('{/Shift}');
+  expect(element.style.cursor).toBe('default');
+  await moveTo(element, 300, 100);
+  expect([element.style.cursor, element.title]).toEqual(['grab', '']);
+  // panning from a strand shows the closed hand, and the arrow again after it
+  await press(element, 100, 100);
+  expect(element.style.cursor).toBe('grabbing');
+  await release(element, 100, 100);
+  expect(element.style.cursor).toBe('default');
+  await moveTo(outside, 10, 10);
+  expect(element.title).toBe('');
+});

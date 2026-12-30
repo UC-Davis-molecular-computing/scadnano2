@@ -7,7 +7,7 @@ import { DEFAULT_GROUP_NAME, type Design, type Strand } from '../src/state/desig
 import { partKey, type Part } from '../src/state/parts.ts';
 import { Drawing } from '../src/view/canvas.svelte.ts';
 import {
-  drawDna, drawHelices, drawMismatches, drawNames, drawSelection, drawSliceBar, drawStrands, type MainScene,
+  drawDna, drawHelices, drawHovered, drawMismatches, drawNames, drawSelection, drawSliceBar, drawStrands, type MainScene,
 } from '../src/view/drawMain.ts';
 import { GOLDENROD, HOT_PINK, MAIN_LAYERS, RED, rgb, type MainLayer } from '../src/view/style.ts';
 import { DEFAULT_VIEW_SETTINGS, type ViewSettings } from '../src/view/viewSettings.ts';
@@ -265,5 +265,56 @@ describe('stars and the slice bar', () => {
     expect(barAt(100)).toEqual({ x: expect.closeTo(19.5 * base, 6), text: '19' });
     expect(barAt(-4)).toEqual({ x: expect.closeTo(0.5 * base, 6), text: '0' });
     expect(barAt(undefined).text).toBe('0');
+  });
+});
+
+describe('what is under the pointer', () => {
+  const design = designOf(2, hairpin().build()), scene = sceneOf(design), blue = rgb(BLUE);
+  const hovered = (part: Part) => { const d = newDrawing(); drawHovered(d, scene, part); return d; };
+
+  test('a strand glows in its own color: its domains, crossover, and the edges of its ends', () => {
+    const d = hovered(STRAND);
+    // 2 domains, 4 sides of the square and 3 of the triangle
+    expect(colorsOf(d, 'glowLines')).toEqual(Array(9).fill(blue));
+    expect(colorsOf(d, 'glowCrossovers')).toEqual([blue]);
+    // nothing sharp is drawn over it
+    for (const layer of ['selectedLines', 'hoveredEnds5p', 'hoveredEnds3p'] as const) expect(items(d, layer)).toEqual([]);
+  });
+
+  test('of a domain, only it glows', () => {
+    const d = hovered({ kind: 'domain', helix: 1, forward: false, offset: 7 });
+    expect(items(d, 'glowLines')).toHaveLength(1);
+    expect(items(d, 'glowCrossovers')).toEqual([]);
+  });
+
+  test('an end inside the strand, which is not drawn otherwise, appears with a black outline', () => {
+    const d = hovered({ kind: 'domainEnd3p', helix: 0, forward: true, offset: 7 });
+    expect(colorsOf(d, 'hoveredEnds3p')).toEqual([blue]);
+    expect(items(d, 'hoveredEndRims3p')).toHaveLength(1);
+    expect(items(d, 'glowLines')).toHaveLength(3);
+  });
+
+  test('an end that is selected, alone or with its strand, stays pink', () => {
+    const end: Part = { kind: 'strandEnd5p', helix: 0, forward: true, offset: 0 };
+    for (const selected of [end, STRAND]) {
+      const d = newDrawing();
+      drawHovered(d, scene, end, selectionOf(selected));
+      expect(colorsOf(d, 'hoveredEnds5p')).toEqual([HOT_PINK]);
+      expect(colorsOf(d, 'glowLines')).toEqual(Array(4).fill(HOT_PINK));
+    }
+  });
+
+  test('selected parts glow in pink, or in their own color if that is kept', () => {
+    const d = newDrawing();
+    drawSelection(d, scene, selectionOf(STRAND));
+    expect(colorsOf(d, 'glowLines')).toEqual(Array(9).fill(HOT_PINK));
+    const kept = newDrawing();
+    drawSelection(kept, sceneOf(design, { retainStrandColorOnSelection: true }), selectionOf(STRAND));
+    expect(colorsOf(kept, 'glowLines')).toEqual(Array(9).fill(blue));
+  });
+
+  test('nothing is drawn for a part that is no longer there', () => {
+    const d = hovered({ kind: 'domain', helix: 1, forward: true, offset: 3 });
+    expect(items(d, 'glowLines')).toEqual([]);
   });
 });

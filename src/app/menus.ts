@@ -86,6 +86,11 @@ const isOn = (domain: Domain, part: Part): boolean =>
 
 // ---- Strands and domains
 
+const reflection = (how: 'horizontal' | 'vertical', reversed: boolean, before: string[], after: string[]): string => [
+  `replace strand(s) with ${how} mirror image, ${reversed ? 'with polarity reversed' : 'without reversing polarity'} “vertically”`, '',
+  'For example,', 'before:', ...before.map((line) => `  ${line}`), 'after:', ...after.map((line) => `  ${line}`),
+].join('\n');
+
 function strandMenu(strand: Strand, domain: Domain, end: "5'" | "3'" | undefined, offset: number): MenuItem[] {
   const clicked = strandPart(strand), domainPart: Part = { kind: 'domain', ...addressOf(end5p(domain)) };
   const targets = withSelected(clicked), strands = strandsOf(targets), n = targets.length;
@@ -99,10 +104,10 @@ function strandMenu(strand: Strand, domain: Domain, end: "5'" | "3'" | undefined
   return [
     {
       label: 'edit DNA', items: [
-        { label: 'assign DNA…', title: 'Assign a DNA sequence to this strand, and its complement to the strands bound to it.', run: () => assignDna(strand) },
+        { label: 'assign DNA…', title: 'Assign a specific DNA sequence to this strand (and optionally assign complementary sequence to strands bound to it).', run: () => assignDna(strand) },
         {
           label: 'assign DNA complement from bound strands',
-          title: 'Give the strands the complement of the DNA of the strands bound to them.',
+          title: 'If other strands bound to this strand (or the selected strands) have DNA already assigned, assign the complementary DNA sequence to this strand.',
           run: () => {
             const result = complementsFromBoundStrandsOrProblem(app.state.design!, targets);
             if (typeof result === 'string') alert(result);
@@ -155,7 +160,9 @@ function strandMenu(strand: Strand, domain: Domain, end: "5'" | "3'" | undefined
         ...naming.name,
         {
           label: 'assign domain name complement from bound strands',
-          title: 'Name the domains after the domains bound to them: a* after a, and a after a*. In the domain select mode, only the selected domains.',
+          title: 'If other strands bound to this strand (or the selected strands) have domain names already assigned, assign the complementary domain names to this strand: '
+            + 'a* for a, and a for a*.\n\nTo use this feature for individual domains instead of all domains on the strand, set select mode to domain. '
+            + 'Then only clicked and selected domains will be affected.',
           run: () => app.dispatch(app.state.selectModes.has('domain')
             ? { type: 'assignDomainNameComplementsFromBoundDomains', domains: withSelected(domainPart) }
             : { type: 'assignDomainNameComplementsFromBoundStrands', strands: targets }),
@@ -178,10 +185,22 @@ function strandMenu(strand: Strand, domain: Domain, end: "5'" | "3'" | undefined
     },
     {
       label: 'reflect', items: [
-        { label: 'reflect horizontally', run: reflect(true, false) },
-        { label: 'reflect horizontally (reverse vertical polarity)', run: reflect(true, true) },
-        { label: 'reflect vertically', run: reflect(false, false) },
-        { label: 'reflect vertically (reverse vertical polarity)', run: reflect(false, true) },
+        {
+          label: 'reflect horizontally', run: reflect(true, false),
+          title: reflection('horizontal', false, ["strand's 5' end on helix 0", "strand's 3' end on helix 1"], ["strand's 5' end on helix 0", "strand's 3' end on helix 1"]),
+        },
+        {
+          label: 'reflect horizontally (reverse vertical polarity)', run: reflect(true, true),
+          title: reflection('horizontal', true, ["strand's 5' end on helix 0", "strand's 3' end on helix 1"], ["strand's 5' end on helix 1", "strand's 3' end on helix 0"]),
+        },
+        {
+          label: 'reflect vertically', run: reflect(false, false),
+          title: reflection('vertical', false, ["strand's 5' end is on a helix below that of the strand's 3' end"], ["strand's 5' end is still on a helix below that of the strand's 3' end"]),
+        },
+        {
+          label: 'reflect vertically (reverse vertical polarity)', run: reflect(false, true),
+          title: reflection('vertical', true, ["strand's 5' end is on a helix below that of the strand's 3' end"], ["strand's 5' end is now on a helix above that of the strand's 3' end"]),
+        },
       ],
     },
     {
@@ -192,7 +211,7 @@ function strandMenu(strand: Strand, domain: Domain, end: "5'" | "3'" | undefined
         const answer = await ask({
           title: 'add extension', fields: {
             end: choice('end of strand', ends, end !== "5'" && ends.includes("3'") ? "3'" : ends[0]!),
-            numBases: integer('number of bases', 5, { min: 1 }),
+            numBases: integer('number of bases', 5, { min: 1, title: 'number of bases to include in this extension' }),
           },
         });
         if (answer) app.dispatch({ type: 'addExtension', end: answer.end === "5'" ? end5p(firstDomain(strand)) : end3p(lastDomain(strand)), numBases: answer.numBases });
@@ -232,6 +251,14 @@ function namingItems(part: Part, substrand: Substrand, strand: Strand) {
   };
 }
 
+const ROTATION = `The standard M13 sequence (p7249) is circular, so GenBank lists its bases starting at a particular point we call 0. The “rotation” here means to advance the start of the sequence by this many bases from the one GenBank calls position 0. For example, for the circular sequence AACCGGTT:
+- rotation 0: AACCGGTT
+- rotation 1: ACCGGTTA
+- rotation 2: CCGGTTAA
+- rotation 3: CGGTTAAC
+- rotation 4: GGTTAACC
+- ...`;
+
 const TYPED = '(the one above)';
 /** Where M13 is usually cut, which the Dart version suggests for the standard variant. */
 const usualRotation = (scaffold: string): number => scaffold.startsWith('M13 (p7249') ? 5587 : 0;
@@ -251,9 +278,16 @@ async function assignDna(strand: Strand) {
     fields: {
       sequence: text('sequence', strandDnaSequence(strand) ?? '', { rows: 4, title: 'If it is longer than the strand, the rest is left out. If it is shorter, the other bases are unknown (?).' }),
       scaffold: choice('sequence of a scaffold', [TYPED, ...SCAFFOLD_SEQUENCES.keys()], TYPED, 'See “M13Variant” in the documentation of the scadnano Python package for what these are.'),
-      rotation: integer('rotation', 0, { title: 'The index in the sequence of the scaffold where the strand starts, from 0.' }),
-      assignComplements: checkbox('assign the complement to the strands bound to it', last.assignComplements),
-      keepBoundSequences: checkbox('refuse to change DNA that the bound strands already have', last.keepBoundSequences),
+      rotation: integer('rotation', 0, { title: ROTATION }),
+      assignComplements: checkbox('assign the complement to the strands bound to it', last.assignComplements,
+        'If checked, then assign the complement of the DNA sequence to all strands that are bound to this one. The typical use of this option is that '
+        + 'you assign a sequence such as M13 to the scaffold strand, and this option will automatically assign the complement of the M13 sequence to '
+        + 'all staple strands bound to the scaffold.'),
+      keepBoundSequences: checkbox('refuse to change DNA that the bound strands already have', last.keepBoundSequences,
+        'If checked, then if a bound strand already has a DNA sequence assigned, this option will prevent you from assigning a different DNA sequence '
+        + 'to it. This is useful if you have assigned DNA to some strands, but not others, and you want to assign the complement to the unassigned '
+        + 'strands, and you believe that the sequence being assigned is compatible with the already-assigned strands, but want to have scadnano check '
+        + "this for you so you don't accidentally change an existing sequence."),
     },
     disabled: (v) => [...(v.scaffold === TYPED ? ['rotation'] as const : ['sequence'] as const), ...(v.assignComplements ? [] : ['keepBoundSequences'] as const)],
     update: (v, key) => key === 'scaffold' ? { rotation: usualRotation(v.scaffold) } : {},
@@ -280,6 +314,25 @@ const KEEP = '(as it is)', OTHER = 'other';
 const SCALES = ['25nm', '100nm', '250nm', '1um', '2um', '5um', '10um', '4nmU', '20nmU', 'PU', '25nmS'];
 const PURIFICATIONS = ['STD', 'PAGE', 'HPLC', 'IEHPLC', 'RNASE', 'DUALHPLC', 'PAGEHPLC'];
 
+const SCALE_CODES = `25nm: 25 nmole
+100nm: 100 nmole
+250nm: 250 nmole
+1um: 1 µmole
+2um: 2 µmole
+5um: 5 µmole
+10um: 10 µmole
+4nmU: 4 nmole Ultramer™
+20nmU: 20 nmole Ultramer™
+PU: PAGE Ultramer™
+25nmS: 25 nmole Sameday`;
+const PURIFICATION_CODES = `STD: Standard Desalting
+PAGE: PAGE
+HPLC: HPLC
+IEHPLC: IE HPLC
+RNASE: RNase Free HPLC
+DUALHPLC: Dual HPLC
+PAGEHPLC: Dual PAGE & HPLC`;
+
 async function assignScale(targets: readonly Part[], strands: readonly Strand[]) {
   const none = strands.every((s) => !s.vendorFields);
   const start = (key: 'scale' | 'purification', options: readonly string[]) => {
@@ -292,8 +345,8 @@ async function assignScale(targets: readonly Part[], strands: readonly Strand[])
   const answer = await ask({
     title: titleFor('assign scale and purification', strands.length, 'strand'),
     fields: {
-      scale: choice('scale', [...keep, ...SCALES, OTHER], scale.choice), otherScale: text('other scale', scale.other),
-      purification: choice('purification', [...keep, ...PURIFICATIONS, OTHER], purification.choice), otherPurification: text('other purification', purification.other),
+      scale: choice('scale', [...keep, ...SCALES, OTHER], scale.choice, SCALE_CODES), otherScale: text('other scale', scale.other),
+      purification: choice('purification', [...keep, ...PURIFICATIONS, OTHER], purification.choice, PURIFICATION_CODES), otherPurification: text('other purification', purification.other),
     },
     disabled: (v) => [...(v.scale === OTHER ? [] : ['otherScale'] as const), ...(v.purification === OTHER ? [] : ['otherPurification'] as const)],
     problem: (v) => {
@@ -339,9 +392,11 @@ type Location = typeof LOCATIONS[number];
 
 /** The fields for any modification, starting as `mod`. */
 const modificationFields = (mod: Modification | undefined) => ({
-  displayText: text('display text', mod?.displayText ?? '', { title: 'What the main view shows.' }),
-  vendorCode: text('vendor code', mod?.vendorCode ?? '', { title: 'What the company that makes the DNA calls it, for example /5Biosg/.' }),
-  connectorLength: integer('connector length', mod?.connectorLength ?? DEFAULT_CONNECTOR_LENGTH, { min: 0, title: 'The number of short lines drawn between the strand and the text.' }),
+  displayText: text('display text', mod?.displayText ?? '', { title: 'This is the text displayed in the main view to depict the modification.' }),
+  vendorCode: text('vendor code', mod?.vendorCode ?? '', { title: "This is the “vendor code” of the modification, for instance /5Biosg/ for 5' biotin when ordering from the vendor IDT DNA.\n\n"
+    + "All modifications of the same type (5', 3', or internal) with the same vendor code are the same modification, so if another one has this vendor "
+    + 'code, then it is changed to match this one.' }),
+  connectorLength: integer('connector length', mod?.connectorLength ?? DEFAULT_CONNECTOR_LENGTH, { min: 0, title: 'The number of lines in the “connector” displayed to separate the modification\'s text from the strand.' }),
 });
 const internalFields = (mod: Modification | undefined) => {
   const bases = mod?.location === 'internal' ? mod.allowedBases : ['A', 'C', 'G', 'T'];
@@ -379,7 +434,7 @@ async function addModification(strand: Strand, domain: Domain, end: Location | u
     fields: {
       location: choice('where', locations, location, "At the 5' or 3' ends, also on the strands whose ends of that kind are selected."),
       ...modificationFields(last.modification.get(location)),
-      baseIdx: integer('index of the base', Math.min(baseIdx, length - 1), { min: 0, title: "Counted from 0 at the 5' end of the strand." }),
+      baseIdx: integer('index of the base', Math.min(baseIdx, length - 1), { min: 0, title: "The index of the DNA base at which to attach an internal modification, counted from 0 at the 5' end of the strand." }),
       ...internalFields(last.modification.get('internal')),
     },
     disabled: (v) => v.location !== 'internal' ? ['baseIdx', 'onBase', 'allowedBases'] : v.onBase ? [] : ['allowedBases'],
@@ -520,7 +575,7 @@ function insertionMenu(clicked: Part, domain: Domain): MenuItem[] {
       const length = domain.insertions.find((i) => i.offset === clicked.offset)?.length ?? 1;
       const answer = await ask({
         title: titleFor('change length', targets.length, 'insertion'),
-        fields: { length: integer('number of extra bases', length, { min: 1, title: 'An insertion of 1 has 2 bases at its offset.' }) },
+        fields: { length: integer('number of extra bases', length, { min: 1, title: 'Keep in mind that the insertion length is the number of extra bases. So for example an insertion length of 1 would represent at that offset 2 total bases: the original base and the 1 extra base from the insertion.' }) },
       });
       // also the ones at the same places on the bound strands, as clicks do, so that the strands still match
       if (answer) app.dispatch({ type: 'setInsertionLengths', insertions: targets, length: answer.length, alsoOpposite: true });

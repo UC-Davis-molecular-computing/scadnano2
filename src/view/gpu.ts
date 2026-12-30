@@ -9,8 +9,8 @@
 //   glyphs     x, y of the glyph's middle on its alphabetic baseline, angle, font size, character code, font
 
 import {
-  BufferAttribute, ColorManagement, DataTexture, DoubleSide, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry,
-  InstancedInterleavedBuffer, InterleavedBufferAttribute, LinearMipmapLinearFilter, LinearFilter, LinearSRGBColorSpace,
+  BufferAttribute, ColorManagement, CustomBlending, DataTexture, DoubleSide, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry,
+  InstancedInterleavedBuffer, InterleavedBufferAttribute, LinearMipmapLinearFilter, LinearFilter, LinearSRGBColorSpace, MinEquation,
   NoToneMapping, type OrthographicCamera, RawShaderMaterial, RGBAFormat, UnsignedByteType, WebGLRenderer, type IUniform,
 } from 'three';
 import { ATLAS, type Atlas } from './fonts.ts';
@@ -36,6 +36,11 @@ export interface Style {
   readonly cap?: Cap;
   /** Text only: a thin white outline, as the Dart version's text-shadow. */
   readonly halo?: boolean;
+  /**
+   * Lines and curves only: blurred by a Gaussian of this standard deviation, as SVG's feGaussianBlur. It is drawn as the
+   * darker of itself and what is under it, so that pieces that overlap don't add up.
+   */
+  readonly glow?: number;
 }
 
 /** Two triangles per step along a strip whose vertices are numbered (step * 2 + side). */
@@ -57,7 +62,7 @@ export function buildGeometry(kind: Kind, items: Float32Array, colors?: Uint8Arr
 
 const HEAD = /* glsl */`precision highp float;
 uniform mat4 modelViewMatrix, projectionMatrix;
-uniform float width, opacity, pixel, cssPixel; // pixel = world units per screen pixel, cssPixel = per CSS pixel
+uniform float width, opacity, glow, pixel, cssPixel; // pixel = world units per screen pixel, cssPixel = per CSS pixel
 #ifdef COLOR // one color for the whole layer
 #define color COLOR
 #else
@@ -66,6 +71,18 @@ in vec4 color;
 out vec4 vColor;
 void place(vec2 p) { gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 0, 1); }
 `;
+
+/** How far a glow reaches past the edge, in standard deviations. */
+const GLOW_REACH = 3;
+
+/** The color of a glow, at a distance from the middle of a line, or from its end. */
+const GLOW = /* glsl */`
+uniform float width, glow;
+float erf(float x) { return sign(x) * sqrt(1.0 - exp(-1.2732 * x * x)); } // within 0.7%
+vec4 glowing(vec4 c, float distance) {
+  float s = 1.4142 * glow, h = width / 2.0;
+  return vec4(mix(vec3(1), c.rgb, c.a * 0.5 * (erf((h - distance) / s) + erf((h + distance) / s))), 1);
+}`;
 
 // A quad around the line, one pixel larger on every side, and the distance to the line's edge in the fragment shader:
 // smooth edges, and round, square or flat ends.
@@ -86,17 +103,22 @@ void main() {
   float w = max(wanted, pixel);
   vHalf = w / 2.0; vLength = len;
   vColor = vec4(color.rgb, opacity * wanted / w);
-  float reach = vHalf + pixel;
+  float reach = vHalf + pixel + ${GLOW_REACH}.0 * glow;
   vec2 local = vec2((gl_VertexID >> 1) == 0 ? -reach : len + reach, (gl_VertexID & 1) == 0 ? -reach : reach);
   vLocal = local;
   place(p0.xy + d * local.x + vec2(-d.y, d.x) * local.y);
 }`;
 const LINES_FRAGMENT = /* glsl */`precision highp float;
+${GLOW}
 uniform float pixel;
 in vec4 vColor; in vec2 vLocal; flat in float vLength, vHalf;
 out vec4 result;
 void main() {
   float beyond = max(-vLocal.x, vLocal.x - vLength); // past an end, if positive
+#ifdef GLOW
+  result = glowing(vColor, length(vec2(max(beyond, 0.0), vLocal.y)));
+  return;
+#endif
 #if CAP == 1
   float distance = length(vec2(max(beyond, 0.0), vLocal.y)) - vHalf;
 #elif CAP == 2
@@ -111,6 +133,7 @@ void main() {
 
 const CURVES = HEAD + /* glsl */`
 in vec4 p0, p1; // start, first control point; second control point, end
+out float vAcross;
 vec2 at(float t) { float u = 1.0 - t; return u * u * u * p0.xy + 3.0 * u * u * t * p0.zw + 3.0 * u * t * t * p1.xy + t * t * t * p1.zw; }
 void main() {
   float t = float(gl_VertexID >> 1) / ${CURVE_STEPS}.0, e = 0.5 / ${CURVE_STEPS}.0;
@@ -119,7 +142,17 @@ void main() {
   d = length(d) > 0.0 ? normalize(d) : vec2(1, 0);
   float w = max(width, pixel);
   vColor = vec4(color.rgb, opacity * width / w);
-  place(at(t) + vec2(-d.y, d.x) * w / 2.0 * float((gl_VertexID & 1) * 2 - 1));
+  vAcross = (w / 2.0 + ${GLOW_REACH}.0 * glow) * float((gl_VertexID & 1) * 2 - 1);
+  place(at(t) + vec2(-d.y, d.x) * vAcross);
+}`;
+const CURVES_FRAGMENT = /* glsl */`precision highp float;
+${GLOW}
+in vec4 vColor; in float vAcross; out vec4 result;
+void main() {
+  result = vColor;
+#ifdef GLOW
+  result = glowing(vColor, abs(vAcross));
+#endif
 }`;
 
 const BOXES = HEAD + /* glsl */`
@@ -186,7 +219,7 @@ in vec4 vColor; out vec4 result;
 void main() { result = vColor; }`;
 
 const SHADERS: Record<Kind, [string, string]> = {
-  lines: [LINES, LINES_FRAGMENT], curves: [CURVES, SIMPLE_FRAGMENT], boxes: [BOXES, BOXES_FRAGMENT],
+  lines: [LINES, LINES_FRAGMENT], curves: [CURVES, CURVES_FRAGMENT], boxes: [BOXES, BOXES_FRAGMENT],
   triangles: [TRIANGLES, SIMPLE_FRAGMENT], glyphs: [GLYPHS, GLYPHS_FRAGMENT],
 };
 
@@ -206,16 +239,18 @@ function atlasTexture(atlas: Atlas): DataTexture {
  */
 export function createMaterials<K extends string>(styles: Record<K, Style>, atlas: Atlas) {
   const pixel: IUniform<number> = { value: 1 }, cssPixel: IUniform<number> = { value: 1 }, texture = atlasTexture(atlas);
-  const make = ({ kind, width = 1, opacity = 1, color, cap = 'butt', halo = false, widthOnScreen = false }: Style) => new RawShaderMaterial({
+  const make = ({ kind, width = 1, opacity = 1, color, cap = 'butt', halo = false, widthOnScreen = false, glow = 0 }: Style) => new RawShaderMaterial({
     glslVersion: GLSL3, vertexShader: SHADERS[kind][0], fragmentShader: SHADERS[kind][1],
     defines: {
       ...(kind === 'lines' && { CAP: { butt: 0, round: 1, square: 2 }[cap] }),
       ...(widthOnScreen && { ON_SCREEN: 1 }),
       ...(halo && { HALO: 1 }),
+      ...(glow > 0 && { GLOW: 1 }),
       ...(color && { COLOR: `vec4(${color.map((v) => (v / 255).toFixed(4)).join(', ')}, 1)` }),
     },
-    uniforms: { pixel, cssPixel, width: { value: width }, opacity: { value: opacity }, atlas: { value: texture } },
+    uniforms: { pixel, cssPixel, width: { value: width }, opacity: { value: opacity }, glow: { value: glow }, atlas: { value: texture } },
     transparent: true, depthTest: false, depthWrite: false, side: DoubleSide, // y points down, which flips the winding
+    ...(glow > 0 && { blending: CustomBlending, blendEquation: MinEquation }),
   });
   const entries = Object.entries<Style>(styles);
   const materials = Object.fromEntries(entries.map(([k, s]) => [k, make({ ...s, halo: false })])) as Record<K, RawShaderMaterial>;

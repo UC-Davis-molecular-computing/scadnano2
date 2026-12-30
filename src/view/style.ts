@@ -22,6 +22,9 @@ const BASE_PAIR_LINES: RGB = [68, 68, 68];
 /** The width of a stroke of 1pt. */
 export const POINT = 4 / 3;
 
+/** The blur of the Dart version's shadow filter. */
+const GLOW = 2.5;
+
 export const MAIN_LAYERS = {
   // each helix's circle goes under its lines, as in the Dart version; a selected one has a red outline
   helixCircleRims: { kind: 'boxes', color: RED },
@@ -34,6 +37,11 @@ export const MAIN_LAYERS = {
   stars: { kind: 'triangles' },
   basePairRects: { kind: 'boxes', color: GREY },
   basePairLines: { kind: 'lines', width: 3, cap: 'square', color: BASE_PAIR_LINES },
+  // Around what is selected, or would be by a click. In the Dart version it is over the strands before it, here under all.
+  glowLines: { kind: 'lines', width: STRAND_WIDTH, glow: GLOW },
+  glowCrosses: { kind: 'lines', width: 2, glow: GLOW },
+  glowCurves: { kind: 'curves', width: STRAND_WIDTH, glow: GLOW },
+  glowCrossovers: { kind: 'curves', width: STRAND_WIDTH, glow: GLOW, opacity: 0.5 },
   domains: { kind: 'lines', width: STRAND_WIDTH, cap: 'round' },
   loopouts: { kind: 'curves', width: STRAND_WIDTH },
   loopoutCaps: { kind: 'boxes' },
@@ -54,6 +62,11 @@ export const MAIN_LAYERS = {
   selectedEnds5p: { kind: 'boxes' },
   selectedEndRims3p: { kind: 'triangles', color: RED },
   selectedEnds3p: { kind: 'triangles' },
+  // an end that a click would select, with a black outline; the only time that ends inside of strands show
+  hoveredEndRims5p: { kind: 'boxes', color: BLACK },
+  hoveredEnds5p: { kind: 'boxes' },
+  hoveredEndRims3p: { kind: 'triangles', color: BLACK },
+  hoveredEnds3p: { kind: 'triangles' },
   selectedInsertions: { kind: 'curves', width: STRAND_WIDTH + 1 },
   selectedDeletions: { kind: 'lines', width: STRAND_WIDTH + 1, cap: 'round' },
   selectedModificationTexts: { kind: 'glyphs', halo: true },

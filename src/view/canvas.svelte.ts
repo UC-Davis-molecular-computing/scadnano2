@@ -19,7 +19,7 @@ interface Extent { cull: Box; fit: Box; /** pixels per world unit from which it 
 /** How many points each item has. A curve lies within its control points. */
 const POINTS: Record<Kind, number> = { lines: 2, curves: 4, boxes: 1, triangles: 3, glyphs: 1 };
 
-function extentOf({ kind, width = 0 }: Style, items: Float32Array): Extent {
+function extentOf({ kind, width = 0, glow = 0 }: Style, items: Float32Array): Extent {
   const size = ITEM_SIZE[kind], points = POINTS[kind];
   const fit: Box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
   let font = 0;
@@ -47,7 +47,7 @@ function extentOf({ kind, width = 0 }: Style, items: Float32Array): Extent {
     for (let p = i; p < i + points * 2; p += 2) grow(items[p]!, items[p + 1]!, width / 2, width / 2);
   }
   // twice the width for the mitres of curves; a letter's cell is larger than its font size
-  const reach = Math.max(width * 2, font * 1.6);
+  const reach = Math.max(width * 2, font * 1.6, width / 2 + 3 * glow);
   // a curve stays within its control points, which are further out than the points of `fit`
   const hull = { ...fit };
   if (kind === 'curves') {
@@ -117,10 +117,13 @@ export interface PointerHandler {
   box?(box: Box, keys: Keys): void;
   /**
    * The point on the page under the pointer while no button is pressed, also when the view zooms under it, and undefined
-   * once it leaves the canvas. `slop` is a few pixels, on the page.
+   * once it leaves the canvas. `slop` is a few pixels, on the page. Returns how to show what is there, if anything.
    */
-  hover?(at: Point | undefined, slop: number): void;
+  hover?(at: Point | undefined, slop: number): Hovered | undefined | void;
 }
+
+/** How something under the pointer is shown: the cursor over it, unless a key makes it a crosshair, and its tooltip. */
+export interface Hovered { readonly cursor: string; readonly title?: string | undefined }
 
 /** How far the pointer can move, in CSS pixels, and still click, as the Dart version's drags start. */
 const CLICK_DISTANCE = 4;
@@ -144,8 +147,8 @@ export class LayerCanvas<Layer extends string> {
   private width = 1;
   private height = 1;
   private frame = 0;
-  /** Calls hover() again where the pointer is, after the view moved under it. */
-  private rehover?: () => void;
+  /** Calls hover() again where the pointer is, after the view moved or something changed under it. */
+  readonly rehover: () => void;
   private destroyed = false;
   private stop: () => void;
   pointer: PointerHandler = {};
@@ -170,7 +173,6 @@ export class LayerCanvas<Layer extends string> {
     parent.append(canvas);
     const resize = new ResizeObserver(() => this.resize());
     resize.observe(parent);
-    this.resize();
 
     const toPage = (e: Pick<MouseEvent, 'clientX' | 'clientY'>): Point => {
       const rect = canvas.getBoundingClientRect(), { view } = this;
@@ -197,15 +199,29 @@ export class LayerCanvas<Layer extends string> {
       cancelled?: boolean;
       button: number;
     } | undefined;
+    let over: Hovered | undefined;
+    /** Where the pointer is while no button is pressed, for hover(). */
+    let hovering: { clientX: number; clientY: number } | undefined;
     const cursor = (keys?: Keys) => {
       const { pointer } = this, crosshair = (k: Keys) => pointer.boxes?.(k) || pointer.crosshair?.(k);
       canvas.style.cursor = drag?.pans ? 'grabbing' : drag?.handler ? crosshair(drag.keys) ? 'crosshair' : 'default'
-        : keys && crosshair(keys) ? 'crosshair' : 'grab';
+        : keys && crosshair(keys) ? 'crosshair' : over?.cursor ?? 'grab';
+    };
+    /** Calls hover() with the point under the pointer, and shows what it returns. */
+    const hover = (e: { clientX: number; clientY: number } | undefined, keys?: Keys) => {
+      hovering = e && { clientX: e.clientX, clientY: e.clientY };
+      over = this.pointer.hover?.(e && toPage(e), SLOP / this.view.zoom) ?? undefined;
+      // the browser shows it once the pointer rests, as the tooltips of the Dart version
+      if (canvas.title !== (over?.title ?? '')) canvas.title = over?.title ?? '';
+      cursor(keys);
     };
     const endBox = () => { boxElement.style.display = 'none'; };
     /** Whether a key that `keysReleased` is about was held at the last event. */
     let held = false;
+    /** The keys held at the last event. */
+    let lastKeys: Keys | undefined;
     const watchKeys = (e: Keys) => {
+      lastKeys = { ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, altKey: e.altKey };
       const holds = e.shiftKey || e.ctrlKey || e.metaKey;
       if (held && !holds) this.pointer.keysReleased?.();
       held = holds;
@@ -224,15 +240,12 @@ export class LayerCanvas<Layer extends string> {
       try { canvas.setPointerCapture(e.pointerId); } catch { /* the drag still works inside the canvas */ }
       cursor(e);
     };
-    /** Where the pointer is while no button is pressed, for hover(). */
-    let hovering: { clientX: number; clientY: number } | undefined;
     const move = (e: PointerEvent) => {
       // the release of a key can be missed, e.g. in the browser's context menu
       watchKeys(e);
       if (!drag) {
         // the main button pressed outside the canvas and still held: no hovering
-        hovering = (e.buttons & 1) === 0 ? { clientX: e.clientX, clientY: e.clientY } : undefined;
-        this.pointer.hover?.(hovering && toPage(e), SLOP / this.view.zoom);
+        hover((e.buttons & 1) === 0 ? e : undefined, e);
         return;
       }
       if (e.pointerId !== drag.id) return;
@@ -283,10 +296,7 @@ export class LayerCanvas<Layer extends string> {
         this.pointer.click?.(e, toPage(e), SLOP / this.view.zoom);
       }
       // the pointer hovers again, after what the click did
-      if (e.type === 'pointerup') {
-        hovering = { clientX: e.clientX, clientY: e.clientY };
-        this.pointer.hover?.(toPage(e), SLOP / this.view.zoom);
-      }
+      if (e.type === 'pointerup') hover(e, e);
     };
     // Releasing the keys of a selection box, or leaving the window, drops it, as in the Dart version.
     const dropBox = () => {
@@ -306,13 +316,14 @@ export class LayerCanvas<Layer extends string> {
       watchKeys(e);
       cursor(e);
     };
-    const blur = () => { dropBox(); cancelDrag(); held = false; this.pointer.keysReleased?.(); cursor(); };
+    const blur = () => { dropBox(); cancelDrag(); held = false; lastKeys = undefined; this.pointer.keysReleased?.(); cursor(); };
     window.addEventListener('keydown', keys);
     window.addEventListener('keyup', keys);
     window.addEventListener('blur', blur);
     // About 1.235 times per notch of a mouse wheel (100 pixels), as svg-pan-zoom in the Dart version, and smoothly for touchpads.
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
+      watchKeys(e);
       // not while panning or drawing a box, but while dragging something, as in the Dart version
       if (drag && !drag.handler) return;
       // Chrome turns the wheel sideways while Shift is held, as for a rope
@@ -323,7 +334,7 @@ export class LayerCanvas<Layer extends string> {
       if (drag?.handler && drag.moved && !drag.cancelled) drag.handler.move(toPage({ clientX: drag.clientX, clientY: drag.clientY }));
     };
     // after a zoom, a fit or a new design shown, the pointer is over another point
-    this.rehover = () => { if (!drag && hovering) this.pointer.hover?.(toPage(hovering), SLOP / this.view.zoom); };
+    this.rehover = () => { if (!drag && hovering) hover(hovering, lastKeys); };
     const menu = (e: MouseEvent) => {
       // on a Mac, Ctrl+click is a right click too, but here it draws a box or a rope
       if (drag?.button === 0 && !drag.pans && (this.pointer.boxes?.(e) || this.pointer.crosshair?.(e))) return e.preventDefault();
@@ -340,9 +351,7 @@ export class LayerCanvas<Layer extends string> {
     canvas.addEventListener('pointerup', up);
     canvas.addEventListener('pointercancel', up);
     const leave = () => {
-      if (drag) return;
-      hovering = undefined;
-      this.pointer.hover?.(undefined, SLOP / this.view.zoom);
+      if (!drag) hover(undefined);
     };
     canvas.addEventListener('pointerleave', leave);
     canvas.addEventListener('wheel', wheel, { passive: false });
@@ -355,6 +364,7 @@ export class LayerCanvas<Layer extends string> {
     };
     const onRatio = () => { watchRatio(); this.resize(); };
     watchRatio();
+    this.resize();
     this.stop = () => {
       resize.disconnect(); ratio?.removeEventListener('change', onRatio); boxElement.remove();
       allowMenus();
@@ -380,7 +390,7 @@ export class LayerCanvas<Layer extends string> {
     this.view = view;
     aimCamera(this.camera, this.gpu, view, this.width, this.height, this.renderer.getPixelRatio());
     this.requestRender();
-    this.rehover?.();
+    this.rehover();
   }
 
   /** Zooms by `factor` keeping the world point under the canvas point (x, y) in place. */

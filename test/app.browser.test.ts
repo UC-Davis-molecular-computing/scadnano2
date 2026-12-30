@@ -134,11 +134,12 @@ test('pressing n and clicking a domain nicks it there, and Ctrl+Z undoes the nic
   expect(app.state.design).toBe(before);
 });
 
-test("the View menu's Show DNA checkbox turns the setting on and off", async () => {
+test("the DNA sequences checkbox in the View menu's DNA submenu turns the setting on and off", async () => {
   expect(settings.showDna).toBe(false);
   await userEvent.click(page.getByRole('menuitem', { name: 'View' }));
+  await userEvent.hover(page.getByRole('menuitem', { name: 'DNA ▸', exact: true }));
   // a check mark comes before the label when it is checked
-  const showDna = page.getByRole('menuitemcheckbox', { name: /^(✓ )?Show DNA$/ });
+  const showDna = page.getByRole('menuitemcheckbox', { name: /^(✓ ?)?DNA sequences$/ });
   await userEvent.click(showDna);
   expect(settings.showDna).toBe(true);
   await expect.element(showDna).toHaveAttribute('aria-checked', 'true');

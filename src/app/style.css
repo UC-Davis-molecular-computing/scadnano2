@@ -8,6 +8,7 @@ body { display: flex; flex-direction: column; }
 .menu-item { display: flex; justify-content: space-between; gap: 24px; padding: 5px 14px; cursor: default; outline: none; white-space: nowrap; }
 .menu-item[data-highlighted], .menu-item[data-state=open] { background: #e7f0fd; }
 .menu-item[data-disabled] { color: #aaa; }
+.menu-item input { width: 5em; margin: -2px 0; font: inherit; }
 .check { display: inline-block; width: 1.4em; }
 .shortcut { color: #888; }
 .menu-separator { height: 1px; margin: 4px 0; background: #ddd; }

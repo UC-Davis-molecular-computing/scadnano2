@@ -145,7 +145,7 @@ const overEmptyRows = (curve: Cubic): Point[] => Array.from({ length: 9 }, (_, k
 
 const press = (point: Point, keys: Keys = {}): Drag | undefined => main.press!(event(keys), point, 0);
 const click = (point: Point, keys: Keys = {}): void => main.click!(event(keys), point, 0);
-const hover = (point: Point | undefined): void => main.hover!(point, 0);
+const hover = (point: Point | undefined): unknown => main.hover!(point, 0);
 const sideClick = (point: Point, keys: Keys = {}): void => side.click!(event(keys), point, 0);
 
 const strands = (): readonly Strand[] => app.state.design!.strands;

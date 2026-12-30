@@ -5,13 +5,13 @@ import { fromQuadratic, Polyline, pushCubic, samplePath, type Cubic } from '../g
 import { baseCenter, NM_TO_SVG, sizesOf, sliceBarOffset, type HelixPlace, type Point } from '../geometry/layout.ts';
 import type { Design, Domain, Extension, Loopout, Modification, Strand, Substrand } from '../state/design.ts';
 import { basePairs, dnaByOffset, dnaMismatches, domainNameMismatches } from '../state/pairing.ts';
-import { findParts, type Part, type PartOfStrand } from '../state/parts.ts';
+import { findParts, partKey, partsOf, type Part, type PartOfStrand } from '../state/parts.ts';
 import { toPieces } from '../state/pieces.ts';
 import { dnaLength, domainsByHelix, majorTicks, offset3p, offset5p, offsetOfDnaIndex } from '../state/queries.ts';
 import type { Drawing } from './canvas.svelte.ts';
 import type { RGB } from './gpu.ts';
-import { GOLDENROD, GREEN, HOT_PINK, MAGENTA, POINT, RED, rgb, STRAND_WIDTH, type MainLayer } from './style.ts';
-import { text, textOnPath, type TextStyle } from './text.ts';
+import { BLACK, GOLDENROD, GREEN, HOT_PINK, MAGENTA, POINT, RED, rgb, STRAND_WIDTH, type MainLayer } from './style.ts';
+import { text, textBox, textOnPath, type TextStyle } from './text.ts';
 import type { ViewSettings } from './settings.svelte.ts';
 
 type Places = ReadonlyMap<number, HelixPlace>;
@@ -90,37 +90,53 @@ export const designBase = (design: Design): number => sizesOf(design.geometry).b
 const colorOf = (substrand: Substrand, strand: Strand) => rgb(substrand.color ?? strand.color);
 
 /** The layers that the parts of strands go to, and their color, if not their own. */
-interface Look {
+interface LineLook {
   readonly lines: MainLayer;
   readonly curves: MainLayer;
-  readonly caps: MainLayer;
+  /** The round ends of loopouts, if they are drawn. */
+  readonly caps?: MainLayer;
   readonly crossovers: MainLayer;
   readonly insertions: MainLayer;
   readonly deletions: MainLayer;
-  readonly ends5p: MainLayer;
-  readonly ends3p: MainLayer;
-  /** Whether ends have a red outline, if they have `color`. */
-  readonly rims: boolean;
   readonly width: number;
   readonly color?: RGB | undefined;
 }
 
+/** The same for the ends of strands and domains. */
+interface EndLook {
+  readonly ends5p: MainLayer;
+  readonly ends3p: MainLayer;
+  /** The layers of their outlines, if they have any. */
+  readonly rims5p?: MainLayer;
+  readonly rims3p?: MainLayer;
+  readonly color?: RGB | undefined;
+}
+type Look = LineLook & EndLook;
+
 const NORMAL: Look = {
   lines: 'domains', curves: 'loopouts', caps: 'loopoutCaps', crossovers: 'crossovers', insertions: 'insertions',
-  deletions: 'deletions', ends5p: 'ends5p', ends3p: 'ends3p', rims: false, width: STRAND_WIDTH,
+  deletions: 'deletions', ends5p: 'ends5p', ends3p: 'ends3p', width: STRAND_WIDTH,
 };
 
 /** Selected parts are pink, or keep their color if `retainColor`, and are wider, as in the Dart version. */
 const selectedLook = (retainColor: boolean): Look => ({
   lines: 'selectedLines', curves: 'selectedCurves', caps: 'selectedCaps', crossovers: 'selectedCrossovers',
-  insertions: 'selectedInsertions', deletions: 'selectedDeletions', ends5p: 'selectedEnds5p', ends3p: 'selectedEnds3p', rims: true,
+  insertions: 'selectedInsertions', deletions: 'selectedDeletions', ends5p: 'selectedEnds5p', ends3p: 'selectedEnds3p',
+  ...(!retainColor && { rims5p: 'selectedEndRims5p', rims3p: 'selectedEndRims3p' }),
   width: STRAND_WIDTH + 1, color: retainColor ? undefined : HOT_PINK,
 });
+
+/** The blurred copy of parts that glows around them. */
+const glowLook = (color?: RGB): LineLook => ({
+  lines: 'glowLines', curves: 'glowCurves', crossovers: 'glowCrossovers', insertions: 'glowCurves', deletions: 'glowCrosses', width: STRAND_WIDTH, color,
+});
+
+const HOVERED_ENDS: EndLook = { ends5p: 'hoveredEnds5p', ends3p: 'hoveredEnds3p', rims5p: 'hoveredEndRims5p', rims3p: 'hoveredEndRims3p' };
 
 /** What is being moved, over everything else, in `color` if given. Its ends are half transparent, as in the Dart version. */
 const movingLook = (color?: RGB): Look => ({
   lines: 'movingLines', curves: 'movingCurves', caps: 'movingCaps', crossovers: 'movingCurves', insertions: 'movingCurves',
-  deletions: 'movingLines', ends5p: 'movingEnds5p', ends3p: 'movingEnds3p', rims: false, width: STRAND_WIDTH, color,
+  deletions: 'movingLines', ends5p: 'movingEnds5p', ends3p: 'movingEnds3p', width: STRAND_WIDTH, color,
 });
 
 /** Which parts of a strand to draw. `i` is the index of a substrand; a crossover is the one after substrand `i`. */
@@ -143,7 +159,7 @@ export function drawStrands(d: D, scene: MainScene, strands: readonly Strand[]) 
   }
 }
 
-function drawStrand(d: D, scene: MainScene, strand: Strand, look: Look, which: Which) {
+function drawStrand(d: D, scene: MainScene, strand: Strand, look: LineLook, which: Which) {
   const { design, places } = scene, base = designBase(design), ss = strand.substrands, last = ss.length - 1;
   if (ss.length === 0) return;
   ss.forEach((substrand, i) => {
@@ -166,8 +182,8 @@ function drawStrand(d: D, scene: MainScene, strand: Strand, look: Look, which: W
       if (!curve) return;
       d.add(look.curves, color, (out) => pushCubic(out, curve));
       // round ends, as the Dart version's stroke-linecap
-      const w = look.width;
-      for (const [x, y] of [curve[0], curve[3]]) d.add(look.caps, color, (out) => out.push(x, y, w, w, 0, w / 2));
+      const w = look.width, { caps } = look;
+      if (caps) for (const [x, y] of [curve[0], curve[3]]) d.add(caps, color, (out) => out.push(x, y, w, w, 0, w / 2));
     } else {
       const ends = extensionEnds(scene, strand, i);
       if (ends) d.add(look.lines, color, (out) => out.push(...ends.attached, ...ends.free));
@@ -318,23 +334,23 @@ export function endShape(scene: MainScene, strand: Strand, { i, is5p }: EndAt) {
   return { ...end, substrand: substrand!, triangle };
 }
 
-/** The square of a 5' end, the triangle of a 3' end. Selected, they are pink with a red outline, or keep their color. */
-function drawEnds(d: D, scene: MainScene, strand: Strand, ends: readonly EndAt[], look: Look) {
+/** The square of a 5' end, the triangle of a 3' end. */
+function drawEnds(d: D, scene: MainScene, strand: Strand, ends: readonly EndAt[], look: EndLook) {
   for (const end of ends) {
     const shape = endShape(scene, strand, end);
     if (!shape) continue;
     const { place, at, rotation, substrand, triangle } = shape, color = look.color ?? colorOf(substrand, strand);
     // a stroke of 1pt, half inside and half outside the shape
-    const rim = look.rims && look.color ? POINT / 2 : 0;
+    const { rims5p, rims3p } = look, rim = rims5p && rims3p ? POINT / 2 : 0;
     const angle = place.placement.angle + rotation;
     if (end.is5p) {
       const box = (layer: MainLayer, c: RGB, grow: number) => d.add(layer, c, (out) =>
         out.push(...toPage(place, at), END_SIZE + 2 * grow, END_SIZE + 2 * grow, angle, Math.max(0, END_CORNER + grow)));
-      if (rim) box('selectedEndRims5p', RED, rim);
+      if (rims5p) box(rims5p, RED, rim);
       box(look.ends5p, color, -rim);
       continue;
     }
-    if (rim) d.add('selectedEndRims3p', RED, (out) => { for (const p of grown(triangle, rim)) out.push(...p); });
+    if (rims3p) d.add(rims3p, RED, (out) => { for (const p of grown(triangle, rim)) out.push(...p); });
     d.add(look.ends3p, color, (out) => { for (const p of grown(triangle, -rim)) out.push(...p); });
   }
 }
@@ -365,7 +381,7 @@ export function insertionLoop(place: HelixPlace, domain: Domain, offset: number,
   ];
 }
 
-function drawInsertion(d: D, { settings }: MainScene, place: HelixPlace, domain: Domain, offset: number, look: Look, color: RGB) {
+function drawInsertion(d: D, { settings }: MainScene, place: HelixPlace, domain: Domain, offset: number, look: LineLook, color: RGB) {
   const loop = insertionLoop(place, domain, offset, settings.displayReverseDnaRightSideUp);
   d.add(look.insertions, color, (out) => { for (const half of loop) pushCubic(out, half); });
   if (look !== NORMAL) return; // the number is drawn once, above the selected loop
@@ -374,7 +390,7 @@ function drawInsertion(d: D, { settings }: MainScene, place: HelixPlace, domain:
   textOnPath(d.items('insertionLengths'), String(length), path, { font: 'sansBold', size: 8, baseline: 'hanging' }, 0.2 * place.sizes.base);
 }
 
-function drawDeletion(d: D, place: HelixPlace, domain: Domain, offset: number, look: Look) {
+function drawDeletion(d: D, place: HelixPlace, domain: Domain, offset: number, look: LineLook) {
   const base = place.sizes.base, [x, y] = baseCenter(place.y, base, offset, domain.forward), r = 0.4 * base;
   d.add(look.deletions, look.color ?? RED, (out) => out.push(...toPage(place, [x - r, y - r]), ...toPage(place, [x + r, y + r]), ...toPage(place, [x - r, y + r]), ...toPage(place, [x + r, y - r])));
 }
@@ -568,8 +584,11 @@ export function drawUnpairedInsertionsDeletions(d: D, { design, places, settings
   }
 }
 
+/** How far a star reaches from its middle, in bases. */
+const STAR_RADIUS = 0.65;
+
 function star(d: D, place: HelixPlace, [x, y]: Point, forward: boolean, base: number, color: RGB) {
-  const inner = 0.4 * base, outer = 0.65 * base, sign = forward ? 1 : -1, cx = x, cy = y - sign * base;
+  const inner = 0.4 * base, outer = STAR_RADIUS * base, sign = forward ? 1 : -1, cx = x, cy = y - sign * base;
   const ring: Point[] = [];
   for (let i = 0; i < 12; i++) {
     const a = i * Math.PI / 6, b = a + Math.PI / 12;
@@ -599,19 +618,29 @@ export function drawMismatches(d: D, { design, places, settings }: MainScene) {
   }
 }
 
-/** Magenta stars on both domains, in the middle of where they overlap, where domain names don't match. */
-export function drawDomainNameMismatches(d: D, { design, places, settings }: MainScene) {
-  if (!settings.showDomainNameMismatches) return;
+/** A magenta star, by a domain whose name doesn't match that of `other`, across from it: its middle and radius, on the page. */
+export interface NameStar { readonly domain: Domain; readonly other: Domain; readonly place: HelixPlace; readonly base: Point; readonly middle: Point; readonly r: number }
+
+/** The stars where domain names don't match: on both domains, in the middle of where they overlap. */
+export function domainNameStars({ design, places, settings }: MainScene): NameStar[] {
+  if (!settings.showDomainNameMismatches) return [];
+  const stars: NameStar[] = [];
   for (const [helix, mismatches] of domainNameMismatches(design)) {
     const place = places.get(helix);
     if (!place) continue;
     for (const [f, r] of mismatches) {
       const mid = Math.trunc((Math.max(f.start, r.start) + Math.min(f.end, r.end)) / 2); // as Dart's ~/
-      for (const domain of [f, r]) {
-        star(d, place, baseCenter(place.y, place.sizes.base, mid, domain.forward), domain.forward, place.sizes.base, MAGENTA);
+      for (const [domain, other] of [[f, r], [r, f]] as const) {
+        const size = place.sizes.base, base = baseCenter(place.y, size, mid, domain.forward);
+        stars.push({ domain, other, place, base, middle: toPage(place, [base[0], base[1] + (domain.forward ? -size : size)]), r: STAR_RADIUS * size });
       }
     }
   }
+  return stars;
+}
+
+export function drawDomainNameMismatches(d: D, scene: MainScene) {
+  for (const { domain, place, base } of domainNameStars(scene)) star(d, place, base, domain.forward, place.sizes.base, MAGENTA);
 }
 
 // ---- Base pairs
@@ -766,7 +795,7 @@ export function drawSliceBar(d: D, scene: MainScene, groupName: string) {
 
 // ---- Selection
 
-/** The selected strands and parts of strands, drawn again over the others as the Dart version shows them. */
+/** The selected strands and parts of strands, drawn again over the others as the Dart version shows them, with a glow. */
 export function drawSelection(d: D, scene: MainScene, selection: ReadonlyMap<string, Part>) {
   if (selection.size === 0) return;
   const look = selectedLook(scene.settings.retainStrandColorOnSelection);
@@ -775,13 +804,15 @@ export function drawSelection(d: D, scene: MainScene, selection: ReadonlyMap<str
   }
 }
 
-function drawSelectedParts(d: D, scene: MainScene, strand: Strand, parts: readonly PartOfStrand[], look: Look) {
-  const showModifications = scene.settings.showModifications && look.color !== undefined;
+/** What is drawn for these parts of a strand. */
+interface Drawn extends Which {
+  readonly ends: readonly EndAt[];
+  readonly modification: (kind: Part['kind'], baseIdx?: number) => boolean;
+}
+
+function drawnFor(strand: Strand, parts: readonly PartOfStrand[]): Drawn {
   if (parts.some(({ part }) => part.kind === 'strand')) {
-    drawStrand(d, scene, strand, look, ALL);
-    if (!strand.circular) drawEnds(d, scene, strand, visibleEnds(strand), look);
-    if (showModifications) drawStrandModifications(d, scene, strand, () => true);
-    return;
+    return { ...ALL, ends: strand.circular ? [] : visibleEnds(strand), modification: () => true };
   }
   const substrands = new Set<number>(), crossovers = new Set<number>(), bases = new Set<string>(), ends: EndAt[] = [];
   const modifications = new Set<string>();
@@ -795,13 +826,58 @@ function drawSelectedParts(d: D, scene: MainScene, strand: Strand, parts: readon
       default: modifications.add(`${part.kind} ${part.baseIdx ?? ''}`);
     }
   }
-  drawStrand(d, scene, strand, look, {
+  return {
     substrand: (i) => substrands.has(i), crossover: (i) => crossovers.has(i),
     insertion: (i, offset) => bases.has(`insertion ${i} ${offset}`), deletion: (i, offset) => bases.has(`deletion ${i} ${offset}`),
-  });
-  // the Dart version draws no ends of a circular strand, selected or not
-  if (!strand.circular) drawEnds(d, scene, strand, ends, look);
-  if (showModifications && modifications.size > 0) drawStrandModifications(d, scene, strand, (kind, baseIdx) => modifications.has(`${kind} ${baseIdx ?? ''}`));
+    // the Dart version draws no ends of a circular strand, selected or not
+    ends: strand.circular ? [] : ends,
+    modification: (kind, baseIdx) => modifications.has(`${kind} ${baseIdx ?? ''}`),
+  };
+}
+
+function drawSelectedParts(d: D, scene: MainScene, strand: Strand, parts: readonly PartOfStrand[], look: Look) {
+  const drawn = drawnFor(strand, parts);
+  drawGlow(d, scene, strand, drawn, look.color);
+  drawStrand(d, scene, strand, look, drawn);
+  drawEnds(d, scene, strand, drawn.ends, look);
+  if (scene.settings.showModifications && look.color) drawStrandModifications(d, scene, strand, drawn.modification);
+}
+
+/** What a click would select: it glows, as in the Dart version, and an end also gets a black outline. */
+export function drawHovered(d: D, scene: MainScene, hovered: Part, selection: ReadonlyMap<string, Part> = new Map()) {
+  for (const [strand, parts] of findParts(scene.design, [hovered])) {
+    const drawn = drawnFor(strand, parts);
+    // what is selected stays pink
+    const isSelected = selection.has(partKey(hovered)) || selection.has(partKey(partsOf(strand, 'strand')[0]!.part));
+    const color = isSelected && !scene.settings.retainStrandColorOnSelection ? HOT_PINK : undefined;
+    drawGlow(d, scene, strand, drawn, color);
+    if (hovered.kind !== 'strand') drawEnds(d, scene, strand, drawn.ends, { ...HOVERED_ENDS, color });
+  }
+}
+
+/** A blurred copy of parts of a strand, in `color` or their own, as wide lines along the edges of its shapes. */
+function drawGlow(d: D, scene: MainScene, strand: Strand, drawn: Drawn, color?: RGB) {
+  drawStrand(d, scene, strand, glowLook(color), drawn);
+  const half = STRAND_WIDTH / 2;
+  const line = (c: RGB, a: Point, b: Point) => d.add('glowLines', c, (out) => out.push(...a, ...b));
+  for (const end of drawn.ends) {
+    const shape = endShape(scene, strand, end);
+    if (!shape) continue;
+    const { place, at: [x, y], rotation, substrand, triangle } = shape, r = END_SIZE / 2 - half;
+    const cos = Math.cos(rotation), sin = Math.sin(rotation);
+    const corners = end.is5p
+      ? ([[-r, -r], [r, -r], [r, r], [-r, r]] as const).map(([u, v]) => toPage(place, [x + u * cos - v * sin, y + u * sin + v * cos]))
+      : grown(triangle, -half);
+    corners.forEach((corner, k) => line(color ?? colorOf(substrand, strand), corner, corners[(k + 1) % corners.length]!));
+  }
+  if (!scene.settings.showModifications) return;
+  for (const m of modificationsOf(scene, strand)) {
+    if (!drawn.modification(m.kind, m.baseIdx)) continue;
+    // around the middle of the text
+    const { at, style, angle } = modificationText(m, scene.settings), b = textBox(m.modification.displayText, ...at, style, { angle });
+    const dx = b.halfWidth * Math.cos(b.angle), dy = b.halfWidth * Math.sin(b.angle);
+    line(color ?? BLACK, [b.x - dx, b.y - dy], [b.x + dx, b.y + dy]);
+  }
 }
 
 // ---- Dragging

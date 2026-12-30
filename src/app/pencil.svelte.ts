@@ -249,6 +249,9 @@ export function hoverSide(at: Point | undefined) {
   pencil.side = at;
 }
 
+export const isInCircle = ({ cx, cy, r }: { readonly cx: number; readonly cy: number; readonly r: number }, [x, y]: Point): boolean =>
+  Math.hypot(x - cx, y - cy) <= r;
+
 /**
  * A click with the pencil in the side view, showing `groupName`: on a helix, removes it, asking first if it has domains,
  * as the Dart version; elsewhere adds one there, at the free grid position nearest to the point in a group with a grid.
@@ -267,7 +270,7 @@ export function clickSide(groupName: string, at: Point) {
   }
   const spot = newHelixSpot(design, groupName, at);
   // only inside the circle shown, as in the Dart version
-  if (!spot || Math.hypot(at[0] - spot.cx, at[1] - spot.cy) > spot.r) return;
+  if (!spot || !isInCircle(spot, at)) return;
   if (spot.gridPosition) app.dispatch({ type: 'addHelix', group: groupName, gridPosition: spot.gridPosition });
   else app.dispatch({ type: 'addHelix', group: groupName, position: spot.position! });
 }

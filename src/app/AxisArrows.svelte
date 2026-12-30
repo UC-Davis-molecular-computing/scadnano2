@@ -34,6 +34,7 @@
 
 <style>
   svg { position: absolute; left: 0; bottom: 0; pointer-events: none; filter: drop-shadow(0 0 5px white); font: 16px sans-serif; }
+  g { pointer-events: bounding-box; cursor: default; }
   path, circle { stroke-width: 3; stroke-linecap: round; fill: none; }
   circle[fill='red'] { fill: red; }
 </style>

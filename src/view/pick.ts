@@ -43,14 +43,36 @@ export interface Hit {
   readonly offset?: number;
 }
 
+/** How far from the outlines of a strand it can be clicked, at most: the squares behind insertions and deletions. */
+const CLICKABLE = 30;
+
+type Known = Map<Strand, { readonly elements: readonly Element[]; readonly bounds: Box }>;
+/** The elements of the strands picked from so far, by the places of the helices. Finding them again at each move would be slow. */
+const knownByPlaces = new WeakMap<MainScene['places'], { readonly settings: string; readonly known: Known }>();
+function knownElements({ places, settings }: MainScene): Known {
+  // the settings can change without a new scene
+  const now = Object.values(settings).join();
+  let entry = knownByPlaces.get(places);
+  if (entry?.settings !== now) knownByPlaces.set(places, entry = { settings: now, known: new Map() });
+  return entry.known;
+}
+
 /**
  * Everything drawn under `p` (on the page), the top first. A line counts as wider by `slop` on each side, and a shape as
  * larger by it, to make small things easier to hit when zoomed out.
  */
 export function pick(scene: MainScene, strands: readonly Strand[], p: Point, slop: number): Hit[] {
   const found: { hit: Hit; layer: number; order: number }[] = [];
+  const known = knownElements(scene);
   strands.forEach((strand, order) => {
-    for (const element of elementsOf(scene, strand)) {
+    let entry = known.get(strand);
+    if (!entry) {
+      const elements = elementsOf(scene, strand);
+      known.set(strand, entry = { elements, bounds: boundsOf(elements.flatMap((e) => e.outline().flat())) });
+    }
+    const { elements, bounds: b } = entry, reach = slop + CLICKABLE;
+    if (p[0] < b.left - reach || p[0] > b.right + reach || p[1] < b.top - reach || p[1] > b.bottom + reach) return;
+    for (const element of elements) {
       if (element.distance(p) > slop) continue;
       const hit: Hit = { strand, parts: partsOfElement(strand, element, true) };
       const d = element.domain;

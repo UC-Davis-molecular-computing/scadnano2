@@ -1,15 +1,17 @@
 <script lang="ts" generics="Layer extends string">
   // A WebGL canvas showing the drawings that `draw` makes. Re-drawn when what they read changes.
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import { LayerCanvas, type PointerHandler } from '../view/canvas.svelte.ts';
   import type { Style } from '../view/gpu.ts';
 
-  let { styles, draw, fitWhen, pointer }: {
+  let { styles, draw, fitWhen, hoverWhen, pointer }: {
     styles: Record<Layer, Style>;
     /** Calls `show` once per drawing; each is re-drawn on its own. */
     draw: (canvas: LayerCanvas<Layer>) => void;
     /** Fits everything into the view whenever this changes. */
     fitWhen: unknown;
+    /** The pointer hovers again, where it is, whenever this changes. */
+    hoverWhen: unknown;
     /** What clicks and selection boxes do. */
     pointer?: PointerHandler;
   } = $props();
@@ -22,6 +24,10 @@
 
   $effect(() => { if (canvas) draw(canvas); });
   $effect(() => { if (canvas) canvas.pointer = pointer ?? {}; });
+  $effect(() => {
+    void hoverWhen;
+    if (canvas) untrack(canvas.rehover);
+  });
   $effect(() => {
     void fitWhen;
     // after the drawings of the same change are made

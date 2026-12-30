@@ -7,13 +7,14 @@ import { isStrandSelectable, modeOf, type Part, type SelectMode } from '../state
 import type { Box, PointerHandler } from '../view/canvas.svelte.ts';
 import { domainsBetween } from '../state/queries.ts';
 import { designBase, type MainScene } from '../view/drawMain.ts';
-import { sideCircles } from '../view/drawSide.ts';
+import { newHelixSpot, sideCircles } from '../view/drawSide.ts';
 import { addressUnder, partsInBox, partsInRope, pick, pickHelixCircle, type Hit } from '../view/pick.ts';
 import { dragDomains, dragEnds, dragExtensionEnds, dragGroup, dragSliceBar, dragStrands, isExtensionEnd, onSliceBar } from './drags.svelte.ts';
-import { clickEnd, clickSide, dragNewStrand, hoverPencil, hoverSide, joinByVerticalCrossover, pencil, verticalCrossoverAt } from './pencil.svelte.ts';
+import { clickEnd, clickSide, dragNewStrand, hoverPencil, hoverSide, isInCircle, joinByVerticalCrossover, pencil, verticalCrossoverAt } from './pencil.svelte.ts';
 import { contextMenu, type MenuItem } from './contextMenu.svelte.ts';
 import { helixMenu, menuForHit } from './menus.ts';
 import { finishRope, hoverRope, pressRope } from './rope.svelte.ts';
+import { helixTooltip, hitTooltip, hovering, nameStarTooltip } from './hover.svelte.ts';
 import { settings } from '../view/settings.svelte.ts';
 import { app } from './store.svelte.ts';
 
@@ -91,7 +92,21 @@ export function mainPointer(scene: () => MainScene | undefined, group: () => str
       return undefined;
     },
     click,
-    hover(at, slop) { hoverPencil(at, slop); hoverRope(at); },
+    /** As in the Dart version, the hand is only over empty space, where dragging pans; over anything else there is an arrow. */
+    hover(at, slop) {
+      hoverPencil(at, slop);
+      hoverRope(at);
+      const s = at && scene();
+      const onBar = s && onSliceBar(s, group(), at, slop), hits = s && !onBar ? pick(s, s.design.strands, at, slop) : [];
+      hovering.part = isSelecting(app.state.editModes) ? topSelectable(hits)?.part : undefined;
+      if (!s) return undefined;
+      if (onBar) return { cursor: 'move' };
+      if (verticalCrossoverAt(s, at, slop)) return { cursor: 'default', title: 'click to add a crossover' };
+      if (hits[0]) return { cursor: 'default', title: hitTooltip(hits[0]) };
+      const title = nameStarTooltip(s, at);
+      const isOnHelix = pickHelixCircle(s, at, slop) !== undefined || addressUnder(s.places.values(), designBase(s.design), at);
+      return title || isOnHelix ? { cursor: 'default', title } : undefined;
+    },
     box(box, keys) { selectFound(keys, (s, strands, modes) => partsInBox(s, strands, box, modes, settings.selectionBoxIntersection)); },
     /** Of what is on top, in every edit mode and whatever the select modes, as in the Dart version. */
     menu(event, at, slop) {
@@ -192,7 +207,17 @@ export function sidePointer(group: () => string): PointerHandler {
       const idx = helixAt(at, slop);
       return idx !== undefined && openMenu(event, helixMenu(idx));
     },
-    hover: hoverSide,
+    hover(at, slop) {
+      hoverSide(at);
+      const { design, editModes } = app.state;
+      if (!at || !design) return undefined;
+      const idx = helixAt(at, slop);
+      if (idx !== undefined) return { cursor: 'default', title: helixTooltip(design, design.helices.get(idx)!, settings) };
+      const spot = editModes.has('pencil') ? newHelixSpot(design, group(), at) : undefined;
+      if (!spot || !isInCircle(spot, at)) return undefined;
+      const { gridPosition: cell, position: p } = spot;
+      return { cursor: 'default', title: cell ? `${cell.h}, ${cell.v}` : `(x, y) = ${p!.x.toFixed(2)}, ${p!.y.toFixed(2)}` };
+    },
     box({ left, top, right, bottom }: Box, keys) {
       const inside = circles().filter(({ cx, cy, r }) => cx - r >= left && cx + r <= right && cy - r >= top && cy + r <= bottom);
       if (inside.length > 0) app.dispatch({ type: 'selectHelices', helices: inside.map((c) => c.helix.idx), how: toggles(keys) ? 'toggle' : 'add' });
