@@ -7,6 +7,7 @@ import { join, relative } from 'node:path';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import type { Action } from '../../src/actions.ts';
 import { appReducer } from '../../src/reducers/appReducer.ts';
+import { isSameModification } from '../../src/reducers/modifications.ts';
 import { INITIAL_STATE, type AppState } from '../../src/state/appState.ts';
 import { readCopiedStrands } from '../../src/state/copiedStrands.ts';
 import { IllegalDesignError, type Design, type Domain, type Strand } from '../../src/state/design.ts';
@@ -18,7 +19,7 @@ import {
 import { readDesign } from '../../src/state/readDesign.ts';
 import { writeDesign } from '../../src/state/writeDesign.ts';
 import { firstDifference, ignoreIntendedDifferences } from './intendedDifferences.ts';
-import { createRandom, randomAction, randomDnaEdit, randomDomainsEndsMove, randomLengthChange, randomMove, randomPartsDeletion, type PartsDeletion } from './randomActions.ts';
+import { createRandom, randomAction, randomDnaEdit, randomFieldEdit, randomModificationEdit, randomDomainsEndsMove, randomLengthChange, randomMove, randomPartsDeletion, type PartsDeletion } from './randomActions.ts';
 import { loadReference, type RunReference } from './reference.ts';
 
 interface Task { readonly path: string; readonly name: string; readonly edits: number; readonly seed: number; readonly kind: Kind }
@@ -208,7 +209,8 @@ function compare(task: Task, reference: RunReference): Result {
   let unevenHelices: ReadonlySet<number> = new Set();
   const random = createRandom(task.seed);
   for (let i = 0; i < task.edits; i++) {
-    const action = task.kind !== 'moves' && random(6) === 0 ? randomDnaEdit(state.design!, random)
+    const action = task.kind !== 'moves' && random(6) === 0
+      ? [randomDnaEdit, randomModificationEdit, randomFieldEdit][random(3)]!(state.design!, random)
       : task.kind === 'moves' ? (random(4) === 0 ? randomDomainsEndsMove(state.design!, random) : randomMove(state, random))
       : task.kind === 'parts' && i === task.edits - 1 ? { type: 'inlineInsertionsDeletions' } as const
       : task.kind === 'parts' && random(4) > 0
@@ -229,6 +231,41 @@ function compare(task: Task, reference: RunReference): Result {
     // from these edits on, the Dart version may have modifications on other bases, so it cannot find the same ones
     if (action.type === 'deleteParts' && action.modes.includes('modification') &&
       Math.min(firstCircleEdit, firstReversal, firstInsertionDeletionEdit, firstLengthEdit) < Infinity) continue;
+    if (action.type === 'addStrand') {
+      const { helix, forward, start, end } = action;
+      const isAt = (offset: number): boolean => domainsBetween(state.design!, helix, forward, offset, offset + 1).length > 0;
+      if (domainsBetween(state.design!, helix, forward, start, end).length > 0 && !isAt(start) && !isAt(end - 1)) {
+        result.intended.push('Dart adds a strand over another one if they overlap only between its ends (these edits are skipped)');
+        continue;
+      }
+    }
+    if (action.type === 'convertExtensionsToDomains') {
+      const extensions = [...findParts(state.design!, action.extensions)].flatMap(([strand, inStrand]) =>
+        inStrand.map(({ substrandIdx }) => ({ strand, substrand: strand.substrands[substrandIdx]! })));
+      if (new Set(extensions.map(({ strand }) => strand)).size < extensions.length) {
+        result.intended.push('Dart loses the first new domain when both extensions are on one strand (these edits are skipped)');
+        continue;
+      }
+      if (extensions.some(({ substrand: { name, label, color } }) => name !== undefined || label !== undefined || color !== undefined)) {
+        result.intended.push('Dart drops the names, labels and colors of extensions it converts to domains (these edits are skipped)');
+        continue;
+      }
+    }
+    if (action.type === 'assignDnaComplementsFromBoundStrands' && firstCircleEdit < Infinity) {
+      result.intended.push('Dart may have lost DNA when making a strand circular or linear, and copies that loss to bound strands (these edits are skipped)');
+      continue;
+    }
+    if (action.type === 'moveStrands' && action.to.offset === action.from.offset && action.to.forward === action.from.forward) {
+      const row = ({ helix }: Address): number => {
+        const { group } = state.design!.helices.get(helix)!;
+        return state.design!.groups.get(group)!.helicesViewOrder.indexOf(helix);
+      };
+      const groupOf = ({ helix }: Address): string | undefined => state.design!.helices.get(helix)?.group;
+      if (groupOf(action.to) !== groupOf(action.from) && row(action.to) === row(action.from)) {
+        result.intended.push('Dart ignores moving strands to the same row and offset of another group (these edits are skipped)');
+        continue;
+      }
+    }
     const lastTo = state.lastPaste?.to;
     if (action.type === 'pasteStrands' && !action.to && lastTo && state.lastPaste!.text === action.text && state.lastPaste!.step) {
       const order = state.design!.groups.get(state.design!.helices.get(lastTo.helix)!.group)!.helicesViewOrder;
@@ -249,6 +286,13 @@ function compare(task: Task, reference: RunReference): Result {
     if (action.type === 'deleteParts' && [...findParts(state.design!, action.parts)].some(([strand, parts]) =>
       parts.some(({ part, substrandIdx }) => part.kind.startsWith('strandEnd') && strand.substrands[substrandIdx]!.type === 'extension'))) {
       result.intended.push('Dart crashes when deleting the free end of an extension (these edits are skipped)');
+      continue;
+    }
+    if ((action.type === 'addModifications' || action.type === 'editModifications') && state.design!.strands.some((strand) =>
+      [strand.modification5p, strand.modification3p, ...strand.modificationsInt.values()].some((mod) =>
+        mod?.location === action.modification.location && mod.vendorCode === action.modification.vendorCode &&
+        !isSameModification(mod, action.modification)))) {
+      result.intended.push('Dart lets modifications with the same vendor code differ, though a file keeps only one of them; this changes them all (these edits are skipped)');
       continue;
     }
     const complements = dartAssignsComplementsDifferently(state.design!, action);

@@ -2,6 +2,7 @@ import type { Color, Design } from '../state/design.ts';
 import type { LastPaste } from '../state/appState.ts';
 import { readCopiedStrands, type CopiedStrands } from '../state/copiedStrands.ts';
 import { groupOfStrands, type Address, type AddressStep } from '../state/queries.ts';
+import { withModificationsOf } from './modifications.ts';
 import { isSameAddress, pasteStrands, placeStrands } from './moveStrands.ts';
 
 export interface PasteOptions {
@@ -16,8 +17,10 @@ export function paste(
   design: Design, lastPaste: LastPaste | null, { text, to: chosen, keepColor, extendHelices }: PasteOptions,
   nextStapleColor: () => Color,
 ): { readonly design: Design; readonly lastPaste: LastPaste } | undefined {
-  const copied = readCopiedStrands(text);
-  if (!copied) return undefined;
+  const read = readCopiedStrands(text);
+  if (!read) return undefined;
+  // the design's modifications win over pasted ones with the same vendor code, as saving would make them
+  const copied = { ...read, strands: withModificationsOf(design, read.strands) };
   const previous = !chosen && lastPaste?.text === text && lastPaste.step ? lastPaste : undefined;
   const step = chosen && isSameGroup(design, chosen, copied) && !isSameAddress(chosen, copied.from)
     ? stepBetween(copied.from, chosen, copied.helicesViewOrder)

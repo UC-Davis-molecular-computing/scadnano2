@@ -1,7 +1,9 @@
 // Everything the user can do, as plain objects. An action says what to do; the reducers do it.
 
 import type { DnaAssignment } from './reducers/dna.ts';
-import type { Design, GridPosition, Position3D } from './state/design.ts';
+import type { ModificationTarget } from './reducers/modifications.ts';
+import type { StrandFields, SubstrandFields, VendorFieldsChange } from './reducers/strandFields.ts';
+import type { Design, GridPosition, Modification, Position3D } from './state/design.ts';
 import type { Part, SelectMode } from './state/parts.ts';
 import type { Address, DomainEnd } from './state/queries.ts';
 import type { ExtensionFields } from './reducers/loopoutsExtensions.ts';
@@ -18,6 +20,10 @@ export type EditAction =
    * a scaffold, otherwise that of the strand with `firstEnd`.
    */
   | { readonly type: 'joinStrandsByCrossover'; readonly firstEnd: DomainEnd; readonly secondEnd: DomainEnd }
+  /** A new staple strand with one domain from `start` to `end` (exclusive). */
+  | { readonly type: 'addStrand'; readonly helix: number; readonly forward: boolean; readonly start: number; readonly end: number }
+  /** See `moveLinker`. `linker` only says what the Edit menu calls it. */
+  | { readonly type: 'moveLinker'; readonly fixedEnd: DomainEnd; readonly to: DomainEnd; readonly linker: 'crossover' | 'loopout' }
   /** `gridPosition` if the group has a grid, otherwise `position`. */
   | { readonly type: 'addHelix'; readonly group: string; readonly gridPosition: GridPosition }
   | { readonly type: 'addHelix'; readonly group: string; readonly position: Position3D }
@@ -92,6 +98,21 @@ export type EditAction =
   /** Names domains after the bound domains with the same start and end: `a*` after `a`, and `a` after `a*`. */
   | { readonly type: 'assignDomainNameComplementsFromBoundStrands'; readonly strands: readonly Address[] }
   | { readonly type: 'assignDomainNameComplementsFromBoundDomains'; readonly domains: readonly Address[] }
+  /** See `setModifications`. Adding and editing do the same; only the description in the Edit menu differs. */
+  | {
+    readonly type: 'addModifications' | 'editModifications'; readonly targets: readonly ModificationTarget[];
+    readonly modification: Modification;
+  }
+  | { readonly type: 'removeModifications'; readonly targets: readonly ModificationTarget[]; readonly location: Modification['location'] }
+  /** Strands are given by any of their bases. */
+  | { readonly type: 'setStrandFields'; readonly strands: readonly Address[]; readonly fields: StrandFields }
+  /** Domains, loopouts and extensions, given as parts. */
+  | { readonly type: 'setSubstrandFields'; readonly substrands: readonly Part[]; readonly fields: SubstrandFields }
+  | { readonly type: 'setScaffold'; readonly strands: readonly Address[]; readonly isScaffold: boolean }
+  | { readonly type: 'setVendorFields'; readonly strands: readonly Address[]; readonly change: VendorFieldsChange }
+  | { readonly type: 'removeVendorFields'; readonly strands: readonly Address[] }
+  /** One or two extensions, given as parts. */
+  | { readonly type: 'convertExtensionsToDomains'; readonly extensions: readonly Part[] }
   /** Several edits that are undone together. */
   | { readonly type: 'batch'; readonly description: string; readonly actions: readonly EditAction[] };
 
@@ -121,6 +142,8 @@ export function describeAction(action: EditAction): string {
     case 'nick': return 'nick';
     case 'ligate': return 'ligate';
     case 'joinStrandsByCrossover': return 'add crossover';
+    case 'moveLinker': return `move ${action.linker}`;
+    case 'addStrand': return 'create strand';
     case 'addHelix': return 'create helix';
     case 'removeHelix': return 'delete helix';
     case 'deleteSelectedHelices': return 'delete selected helices';
@@ -140,10 +163,32 @@ export function describeAction(action: EditAction): string {
     case 'addExtension': return 'add extension';
     case 'changeExtensions': return 'change extension';
     case 'assignDna': return 'assign DNA sequence';
+    case 'convertExtensionsToDomains': return action.extensions.length > 1
+      ? 'convert extensions to bound domains on new helix' : 'convert extension to domain on new helix';
+    case 'setStrandFields': return describeFields('strand', action.fields);
+    case 'setSubstrandFields': {
+      const kinds = new Set(action.substrands.map(({ kind }) => kind.startsWith('extension') ? 'extension' : kind));
+      return describeFields(kinds.size === 1 ? [...kinds][0]! : 'substrand', action.fields);
+    }
+    case 'setScaffold': return action.isScaffold ? 'set scaffold' : 'set staple';
+    case 'setVendorFields': return action.change.plate === null || action.change.well === null
+      ? 'remove plate/well vendor fields' : 'assign vendor fields';
+    case 'removeVendorFields': return 'remove vendor fields';
+    case 'addModifications': return action.targets.length === 1 ? 'add modification' : 'add modifications';
+    case 'editModifications': return action.targets.length === 1 ? 'edit modification' : 'edit modifications';
+    case 'removeModifications': return action.targets.length === 1 ? 'remove modification' : 'remove modifications';
     case 'assignDnaComplementsFromBoundStrands': return 'add DNA complement from bound strands';
     case 'removeDna': case 'removeAllDna': return 'remove DNA sequence';
     case 'assignDomainNameComplementsFromBoundStrands': return 'assign domain name complement from bound strands';
     case 'assignDomainNameComplementsFromBoundDomains': return 'assign domain name complement from bound domains';
     case 'batch': return action.description;
   }
+}
+
+/** For example 'set domain name and color', or 'remove strand label' if every value given is null. */
+function describeFields(what: string, fields: StrandFields | SubstrandFields): string {
+  const names = (['name', 'label', 'color'] as const).filter((key) => fields[key] !== undefined);
+  const verb = names.length > 0 && names.every((key) => fields[key] === null) ? 'remove' : 'set';
+  const list = names.length <= 1 ? names[0] ?? 'fields' : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+  return `${verb} ${what} ${list}`;
 }

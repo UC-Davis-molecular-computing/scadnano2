@@ -3,9 +3,11 @@
 import { assignSequence, createStrand } from '../state/createDesign.ts';
 import { WILDCARD, type Color, type Design, type Domain, type ModificationInternal, type Strand, type Substrand } from '../state/design.ts';
 import {
-  dnaLength, domainAt, domainWithStrandEnd, hasCrossover, startOfCircle, strandDnaLength, strandDnaSequence, totalLength, unreachable,
+  dnaLength, domainAt, domainsBetween, domainWithEnd, domainWithStrandEnd, hasCrossover, startOfCircle, strandDnaLength, strandDnaSequence, totalLength, unreachable,
   strandsAt, type Address, type DomainEnd,
 } from '../state/queries.ts';
+import { joinPieces, toPieces } from '../state/pieces.ts';
+import { removeSubstrands } from './removeSubstrands.ts';
 
 /** Deletes the strands that have a base at one of these addresses. */
 export function deleteStrands(design: Design, addresses: readonly Address[]): Design {
@@ -166,3 +168,46 @@ const createDomain = ({ helix, forward, start, end }: Domain, fields: Partial<Do
 /** The new strands go at the end of the list, so that they are drawn on top. */
 const replaceStrands = (design: Design, oldStrands: readonly Strand[], newStrands: readonly Strand[]): Design =>
   ({ ...design, strands: [...design.strands.filter((strand) => !oldStrands.includes(strand)), ...newStrands] });
+
+/**
+ * Moves the crossover or loopout at `fixedEnd` so that it joins `fixedEnd` to `to`, the end of another strand: the
+ * strand is cut at that crossover or loopout, and the part with `fixedEnd` is joined to the other strand, which gets
+ * the loopout if it was one. The joined strand takes the place of the cut strand in the list, and the part left over
+ * takes the place of the other strand. Does nothing if there is no crossover or loopout at `fixedEnd`, the strand is
+ * circular, `to` is not the end of another strand, or both ends are 5' or both 3' ends.
+ */
+export function moveLinker(design: Design, fixedEnd: DomainEnd, to: DomainEnd): Design {
+  const fixed = domainWithEnd(design, fixedEnd);
+  const target = domainWithStrandEnd(design, to)?.strand;
+  if (!fixed || !target || fixed.strand === target || fixed.strand.circular || fixedEnd.is5p === to.is5p) return design;
+  const { strand, substrandIdx } = fixed;
+  const next = fixedEnd.is5p ? substrandIdx - 1 : substrandIdx + 1;
+  const linker = strand.substrands[next];
+  if (!linker || linker.type === 'extension') return design;
+
+  const cut = removeSubstrands([strand], new Map([[strand, linker.type === 'loopout'
+    ? { substrands: new Set([next]) }
+    : { substrands: new Set<number>(), crossoversAfter: new Set([Math.min(substrandIdx, next)]) }]]));
+  const [kept, leftOver] = fixedEnd.is5p ? [cut[1]!, cut[0]!] : [cut[0]!, cut[1]!];
+  const [first, second] = fixedEnd.is5p ? [target, kept] : [kept, target];
+  let joined = joinStrands(first, second, [...first.substrands, ...second.substrands], !fixedEnd.is5p);
+  if (linker.type === 'loopout') {
+    const pieces = toPieces(joined);
+    pieces.splice(first.substrands.length, 0, toPieces(strand)[next]!);
+    joined = createStrand({ ...joined, ...joinPieces(pieces) }); // which fills in wildcards if the loopout has no DNA
+  }
+  return { ...design, strands: design.strands.map((s) => s === strand ? joined : s === target ? leftOver : s) };
+}
+
+/**
+ * Adds a staple strand with one domain from `start` to `end` (exclusive), with the next staple color. Does nothing if
+ * it would not be within the helix, or would overlap a domain going the same way.
+ */
+export function addStrand(
+  design: Design, { helix, forward, start, end }: Pick<Domain, 'helix' | 'forward' | 'start' | 'end'>, nextStapleColor: () => Color,
+): Design {
+  const { minOffset, maxOffset } = design.helices.get(helix) ?? { minOffset: 0, maxOffset: -1 };
+  if (start >= end || start < minOffset || end > maxOffset || domainsBetween(design, helix, forward, start, end).length > 0) return design;
+  const domain = createDomain({ helix, forward, start, end } as Domain, {});
+  return { ...design, strands: [...design.strands, createStrand({ substrands: [domain], color: nextStapleColor() })] };
+}

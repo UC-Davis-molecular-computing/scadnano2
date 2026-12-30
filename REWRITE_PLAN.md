@@ -257,9 +257,9 @@ Not tried yet: opening files from a menu, dialogs with many dependent fields, th
 
 **Done when** ported tests pass and comparison tests agree on all example designs.
 
-**So far:** design data, reading and writing `.sc` files, nick, ligate, crossovers, selecting, moving, copying, pasting and deleting strands, deleting parts of strands, insertions, deletions, loopouts and extensions, moving domains and their ends, assigning and removing DNA, naming domains after bound domains, adding and removing helices, undo and redo, with their tests. Loading, saving and random edits agree with the Dart version on all example designs, except where the Dart version has a bug; `test/compare/intendedDifferences.ts` lists these. Edits use readonly types and spread. Immer and Redux Toolkit are not added yet.
+**So far:** design data, reading and writing `.sc` files, nick, ligate, crossovers, moving crossovers and loopouts to other strands, selecting, moving, copying, pasting and deleting strands, deleting parts of strands, insertions, deletions, loopouts and extensions, moving domains and their ends, assigning and removing DNA, naming domains after bound domains, modifications, names, labels and colors, scaffolds, vendor fields, converting extensions to domains, adding and removing helices, undo and redo, with their tests. Loading, saving and random edits agree with the Dart version on all example designs, except where the Dart version has a bug; `test/compare/intendedDifferences.ts` lists these. Edits use readonly types and spread. Immer and Redux Toolkit are not added yet.
 
-**Next:** the other edits (modifications, names, labels and colors, converting extensions to domains).
+**Next:** the remaining edits (drawing new strands, helix and group edits, settings), then the first page with the WebGL view.
 
 ## Phase 2: usable editor
 

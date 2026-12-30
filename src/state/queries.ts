@@ -3,7 +3,7 @@
 
 import {
   DEFAULT_GROUP_NAME, DEFAULT_MAX_OFFSET, WILDCARD,
-  type Design, type Domain, type Grid, type Helix, type HelixGroup, type Strand, type Substrand,
+  type Design, type Domain, type Geometry, type Grid, type Helix, type HelixGroup, type Position3D, type Strand, type Substrand,
 } from './design.ts';
 
 /** Position of a base on a helix. */
@@ -239,4 +239,21 @@ export function defaultMinOffsets(strands: readonly Strand[]): ReadonlyMap<numbe
 
 export function unreachable(message: string): never {
   throw new Error(`should be impossible: ${message}`);
+}
+
+/**
+ * Where offset 0 of the helix is, in nanometers, within its group: its `position`, or else the place of its grid
+ * position, at the height of its smallest offset.
+ */
+export function helixPosition(helix: Helix, grid: Grid, geometry: Geometry): Position3D {
+  if (helix.position) return helix.position;
+  const { h, v } = helix.gridPosition!;
+  const odd = (n: number): boolean => Math.abs(n % 2) === 1;
+  const sin60 = Math.sin(Math.PI / 3), cos60 = Math.cos(Math.PI / 3);
+  const [x, y] =
+    grid === 'hex' ? [sin60 * h, v + (odd(h) ? cos60 : 0)]
+    : grid === 'honeycomb' ? [sin60 * h, 1.5 * v + (!odd(h) && odd(v) ? 0.5 : odd(h) && !odd(v) ? cos60 : 0)]
+    : [h, v];
+  const distance = 2 * geometry.helixRadius + geometry.interHelixGap;
+  return { x: x * distance, y: y * distance, z: helix.minOffset * geometry.risePerBasePair };
 }

@@ -170,6 +170,7 @@ export const DEFAULT_DISPLAY_LENGTH = 1.5;
 export const DEFAULT_DISPLAY_ANGLE = 35;
 export const DEFAULT_CONNECTOR_LENGTH = 4;
 export const DEFAULT_STRAND_COLOR: Color = '#000000';
+export const SCAFFOLD_COLOR: Color = '#0066cc';
 
 /** Stands for an unknown base in a DNA sequence. */
 export const WILDCARD = '?';

@@ -139,6 +139,66 @@ export function randomLengthChange(design: Design, random: Random): EditAction |
   return { type: 'addExtension', end, numBases: 1 + random(8) };
 }
 
+/** Adds, edits or removes modifications, sometimes with the vendor code of one the design has. */
+export function randomModificationEdit(design: Design, random: Random): EditAction | undefined {
+  const strands = Array.from({ length: 1 + random(3) }, () => pickFrom(design.strands, random)).filter((s) => s !== undefined);
+  if (strands.length === 0) return undefined;
+  const location = pickFrom(["5'", "3'", 'internal'] as const, random)!;
+  const targets = strands.flatMap((strand) => {
+    const at = { helix: firstDomain(strand).helix, forward: firstDomain(strand).forward, offset: firstDomain(strand).start };
+    if (location !== 'internal') return [{ strand: at }];
+    const existing = [...strand.modificationsInt.keys()];
+    const baseIdx = existing.length > 0 && random(2) === 0 ? pickFrom(existing, random)! : random(strandDnaLength(strand));
+    return [{ strand: at, baseIdx }];
+  });
+  if (random(4) === 0) return { type: 'removeModifications', targets: targets.slice(0, 1), location };
+  const codes = design.strands.flatMap((strand) => [strand.modification5p, strand.modification3p, ...strand.modificationsInt.values()])
+    .filter((mod) => mod?.location === location).map((mod) => mod!.vendorCode);
+  const vendorCode = codes.length > 0 && random(2) === 0 ? pickFrom(codes, random)! : `/m${random(5)}/`;
+  const common = { displayText: `M${random(3)}`, vendorCode, connectorLength: random(3) === 0 ? 2 : 4, unknownFields: {} };
+  const modification = location === 'internal'
+    ? { ...common, location, ...(random(2) === 0 ? { allowedBases: ['T'] } : {}) }
+    : { ...common, location };
+  return { type: random(2) === 0 ? 'addModifications' : 'editModifications', targets, modification };
+}
+
+/**
+ * Sets names, labels, colors, scaffolds or vendor fields of one or two strands or substrands, or converts one or two
+ * extensions to domains.
+ */
+export function randomFieldEdit(design: Design, random: Random): EditAction | undefined {
+  const strands = [pickFrom(design.strands, random), random(2) === 0 ? pickFrom(design.strands, random) : undefined]
+    .filter((s) => s !== undefined);
+  if (strands.length === 0) return undefined;
+  const at = strands.map((strand): Address => ({ helix: firstDomain(strand).helix, forward: firstDomain(strand).forward, offset: firstDomain(strand).start }));
+  const text = (): string | null => random(4) === 0 ? null : `t${random(4)}`;
+  const color = (): string => '#' + Array.from({ length: 6 }, () => '0123456789abcdef'[random(16)]).join('');
+  switch (random(8)) {
+    case 7: {
+      const extensions = design.strands.flatMap((strand) => partsOf(strand, 'extension').map(({ part }) => part));
+      const chosen = Array.from({ length: 1 + random(2) }, () => pickFrom(extensions, random)).filter((p) => p !== undefined);
+      return chosen.length === 0 ? undefined : { type: 'convertExtensionsToDomains', extensions: chosen };
+    }
+    case 0: return { type: 'setStrandFields', strands: at, fields: random(2) === 0 ? { name: text() } : { label: text() } };
+    case 1: return { type: 'setStrandFields', strands: at, fields: { color: color() } };
+    case 2: {
+      const kinds = new Set(['domain', 'loopout', 'extension5p', 'extension3p']);
+      const parts = strands.flatMap((strand) => (['domain', 'loopout', 'extension'] as const).flatMap((mode) => partsOf(strand, mode)))
+        .map(({ part }) => part).filter((part) => kinds.has(part.kind));
+      const chosen = Array.from({ length: 1 + random(2) }, () => pickFrom(parts, random)).filter((p) => p !== undefined);
+      const which = random(3);
+      const fields = which === 0 ? { name: text() } : which === 1 ? { label: text() } : { color: random(4) === 0 ? null : color() };
+      return chosen.length === 0 ? undefined : { type: 'setSubstrandFields', substrands: chosen, fields };
+    }
+    case 3: return { type: 'setScaffold', strands: at, isScaffold: random(2) === 0 };
+    case 4: return { type: 'setVendorFields', strands: at, change: { scale: pickFrom(['25nm', '100nm'], random)!, purification: pickFrom(['STD', 'HPLC'], random)! } };
+    case 5: return random(3) === 0
+      ? { type: 'setVendorFields', strands: at, change: { plate: null } }
+      : { type: 'setVendorFields', strands: at.slice(0, 1), change: { plate: `p${random(3)}`, well: `A${random(12) + 1}` } };
+    default: return { type: 'removeVendorFields', strands: at };
+  }
+}
+
 /** Assigns or removes DNA, or names domains after bound domains. */
 export function randomDnaEdit(design: Design, random: Random): EditAction | undefined {
   const strand = pickFrom(design.strands, random);
@@ -193,6 +253,25 @@ export function randomAction(state: AppState, random: (below: number) => number)
   if (kind < 90) {
     const end = pick(strandEnds(strand));
     return end && { type: 'ligate', end };
+  }
+  if (kind < 92) {
+    const helix = pick([...design.helices.values()])!;
+    const start = helix.minOffset + random(helix.maxOffset - helix.minOffset + 2) - 1;
+    return { type: 'addStrand', helix: helix.idx, forward: random(2) === 0, start, end: start + 1 + random(random(3) === 0 ? 60 : 12) };
+  }
+  if (kind < 95) {
+    // an end next to a crossover or loopout, and the end of another strand
+    const ends = strand.circular ? [] : strand.substrands.flatMap((ss, i) => {
+      if (ss.type !== 'domain') return [];
+      const before = strand.substrands[i - 1], after = strand.substrands[i + 1];
+      return [
+        ...(before && before.type !== 'extension' ? [{ end: end5p(ss), linker: before.type === 'loopout' ? 'loopout' : 'crossover' } as const] : []),
+        ...(after && after.type !== 'extension' ? [{ end: end3p(ss), linker: after.type === 'loopout' ? 'loopout' : 'crossover' } as const] : []),
+      ];
+    });
+    const fixed = pick(ends);
+    const to = fixed && strandEnds(pick(design.strands)!).find((end) => end.is5p !== fixed.end.is5p);
+    return fixed && to && { type: 'moveLinker', fixedEnd: fixed.end, to, linker: fixed.linker };
   }
   const firstEnd = pick(strandEnds(strand));
   const other = random(4) === 0 ? strand : pick(design.strands)!;

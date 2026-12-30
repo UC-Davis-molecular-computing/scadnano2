@@ -5,13 +5,18 @@
 //   {"ok": [the .sc file after loading, then after each action]}, with "crash": "..." if an action failed,
 //   or {"error": "..."} if the design cannot be loaded
 import 'dart:convert';
-import 'dart:math' show max, min;
+import 'dart:math' show max, min, Point;
 import 'dart:js' as js;
 
 import 'package:built_collection/built_collection.dart';
 import 'package:scadnano_reducers/src/reducers/app_state_reducer.dart';
 import 'package:scadnano_reducers/src/reducers/assign_or_remove_dna_reducer.dart';
 import 'package:scadnano_state_actions/src/state/dna_assign_options.dart';
+import 'package:scadnano_state_actions/src/state/modification.dart';
+import 'package:scadnano_state_actions/src/state/potential_crossover.dart';
+import 'package:scadnano_state_actions/src/state/substrand.dart';
+import 'package:scadnano_state_actions/src/state/vendor_fields.dart';
+import 'package:color/color.dart';
 import 'package:scadnano_reducers/src/reducers/domains_move_reducer.dart' as domains_move_reducer;
 import 'package:scadnano_reducers/src/reducers/strands_move_reducer.dart' show in_bounds_and_allowable;
 import 'package:scadnano_state_actions/src/actions/actions.dart' as actions;
@@ -378,6 +383,154 @@ AppState paste_strands(AppState state, Map<String, dynamic> map) {
 
 String? last_text = null;
 
+// Builds the actions as the Dart app's dialogs and context menus do, for each strand or substrand. Each is built from
+// the design as the ones before left it and applied in turn: in one BatchAction, later actions on the same strand would
+// start from the strand as it was. Undo still gets one step.
+AppState change_fields(AppState state, Map<String, dynamic> map) {
+  List<actions.UndoableAction? Function(Design)> steps = [];
+  switch (map['type']) {
+    case 'setStrandFields':
+      var fields = map['fields'] as Map<String, dynamic>;
+      for (var at in map['strands']) {
+        if (fields.containsKey('name')) steps.add((d) => actions.StrandNameSet(strand: strand_at(d, at), name: fields['name']));
+        if (fields.containsKey('label')) {
+          steps.add((d) => actions.StrandLabelSet(strand: strand_at(d, at), label: fields['label']));
+        }
+        if (fields.containsKey('color')) {
+          steps.add((d) => actions.StrandOrSubstrandColorSet(strand: strand_at(d, at), color: Color.hex(fields['color'])));
+        }
+      }
+    case 'setSubstrandFields':
+      var fields = map['fields'] as Map<String, dynamic>;
+      for (var part in map['substrands']) {
+        if (fields.containsKey('name')) {
+          steps.add((d) => actions.SubstrandNameSet(substrand: find_part(d, part) as Substrand, name: fields['name']));
+        }
+        if (fields.containsKey('label')) {
+          steps.add((d) => actions.SubstrandLabelSet(substrand: find_part(d, part) as Substrand, label: fields['label']));
+        }
+        if (fields.containsKey('color')) {
+          String? color = fields['color'];
+          steps.add(
+            (d) => actions.StrandOrSubstrandColorSet(
+              strand: strand_at(d, part),
+              substrand: find_part(d, part) as Substrand,
+              color: color == null ? null : Color.hex(color),
+            ),
+          );
+        }
+      }
+    case 'setScaffold':
+      // TypeScript gives staple colors in the order of the design
+      var strands = [...map['strands']]
+        ..sort((a, b) => state.design.strands.indexOf(strand_at(state.design, a)) - state.design.strands.indexOf(strand_at(state.design, b)));
+      for (var at in strands) {
+        // the Dart app recolors strands that already are so; TypeScript leaves them
+        steps.add(
+          (d) => strand_at(d, at).is_scaffold == map['isScaffold']
+              ? null
+              : actions.ScaffoldSet(strand: strand_at(d, at), is_scaffold: map['isScaffold']),
+        );
+      }
+    case 'setVendorFields':
+      var change = map['change'] as Map<String, dynamic>;
+      for (var at in map['strands']) {
+        steps.add((d) {
+          var strand = strand_at(d, at);
+          var old = strand.vendor_fields;
+          if (change.containsKey('scale')) {
+            var fields = VendorFields(
+              scale: change['scale'],
+              purification: change['purification'],
+              plate: old?.plate,
+              well: old?.well,
+            );
+            return actions.ScalePurificationVendorFieldsAssign(strand: strand, vendor_fields: fields);
+          } else if (change['plate'] == null) {
+            return actions.PlateWellVendorFieldsRemove(strand: strand);
+          } else if (old != null) {
+            var fields = VendorFields(
+              scale: old.scale,
+              purification: old.purification,
+              plate: change['plate'],
+              well: change['well'],
+            );
+            return actions.PlateWellVendorFieldsAssign(strand: strand, vendor_fields: fields);
+          }
+          return null;
+        });
+      }
+    case 'removeVendorFields':
+      for (var at in map['strands']) {
+        steps.add((d) => actions.VendorFieldsRemove(strand: strand_at(d, at)));
+      }
+  }
+  var undo_redo = app_state_reducer(state, actions.BatchAction([], '')).undo_redo;
+  for (var step in steps) {
+    var action = step(state.design);
+    if (action != null) state = app_state_reducer(state, action);
+  }
+  return state.rebuild((b) => b..undo_redo.replace(undo_redo));
+}
+
+Modification parse_modification(Map<String, dynamic> map) {
+  String display_text = map['displayText'];
+  String vendor_code = map['vendorCode'];
+  int connector_length = map['connectorLength'];
+  switch (map['location']) {
+    case "5'":
+      return Modification5Prime(display_text: display_text, vendor_code: vendor_code, connector_length: connector_length);
+    case "3'":
+      return Modification3Prime(display_text: display_text, vendor_code: vendor_code, connector_length: connector_length);
+    default:
+      List? allowed = map['allowedBases'];
+      return ModificationInternal(
+        display_text: display_text,
+        vendor_code: vendor_code,
+        connector_length: connector_length,
+        allowed_bases: allowed == null ? null : BuiltSet<String>.from(allowed.cast<String>()),
+      );
+  }
+}
+
+// Batches of actions for one strand would each start from the strand as it was, so internal modifications are set with
+// ModificationsInternalEdit, as the Dart app does for several selected ones, and only one is removed at a time.
+AppState change_modifications(AppState state, Map<String, dynamic> map) {
+  var design = state.design;
+  if (map['type'] != 'removeModifications' && map['modification']['location'] == 'internal') {
+    var mod = parse_modification(map['modification']) as ModificationInternal;
+    var selectables = [
+      for (var target in map['targets'])
+        SelectableModificationInternal(
+          modification: mod,
+          strand: strand_at(design, target['strand']),
+          domain: strand_at(design, target['strand']).first_domain,
+          dna_idx: target['baseIdx'],
+        ),
+    ];
+    return app_state_reducer(state, actions.ModificationsInternalEdit(modifications: selectables, new_modification: mod));
+  }
+  if (map['type'] == 'removeModifications' && map['targets'].length != 1) {
+    throw ArgumentError('the Dart version removes one modification at a time');
+  }
+  List<actions.UndoableAction> all = [];
+  for (var target in map['targets']) {
+    var strand = strand_at(design, target['strand']);
+    int? idx = target['baseIdx'];
+    if (map['type'] == 'removeModifications') {
+      var mod = switch (map['location']) {
+        "5'" => Modification5Prime(display_text: '', vendor_code: ''),
+        "3'" => Modification3Prime(display_text: '', vendor_code: ''),
+        _ => ModificationInternal(display_text: '', vendor_code: ''),
+      } as Modification;
+      all.add(actions.ModificationRemove(strand: strand, modification: mod, strand_dna_idx: idx));
+    } else {
+      all.add(actions.ModificationAdd(strand: strand, modification: parse_modification(map['modification']), strand_dna_idx: idx));
+    }
+  }
+  return app_state_reducer(state, actions.BatchAction(all, ''));
+}
+
 // The Dart app shows ArgumentErrors of these reducers as messages, and changes nothing.
 AppState change_dna(AppState state, Map<String, dynamic> map) {
   var design = state.design;
@@ -444,6 +597,25 @@ AppState apply(AppState state, Map<String, dynamic> map) {
       return move_ends(state, map);
     case 'pasteStrands':
       return paste_strands(state, map);
+    case 'addModifications':
+    case 'editModifications':
+    case 'removeModifications':
+      return change_modifications(state, map);
+    case 'convertExtensionsToDomains':
+      var extensions = [for (var part in map['extensions']) find_part(state.design, part) as Extension].toSet().toList();
+      return app_state_reducer(
+        state,
+        actions.ConvertExtensionsToBoundDomains(
+          extension1: extensions.first,
+          extension2: extensions.length > 1 ? extensions[1] : null,
+        ),
+      );
+    case 'setStrandFields':
+    case 'setSubstrandFields':
+    case 'setScaffold':
+    case 'setVendorFields':
+    case 'removeVendorFields':
+      return change_fields(state, map);
     case 'assignDna':
     case 'assignDnaComplementsFromBoundStrands':
     case 'removeDna':
@@ -465,6 +637,28 @@ actions.Action parse_action(Design design, Map<String, dynamic> map) {
       return actions.Nick(domain: domain, offset: map['offset']);
     case 'ligate':
       return actions.Ligate(dna_end: find_end(design, map['end']));
+    case 'addStrand':
+      return actions.StrandCreateCommit(
+        helix_idx: map['helix'],
+        forward: map['forward'],
+        start: map['start'],
+        end: map['end'],
+        color: util.color_cycler.next(),
+      );
+    case 'moveLinker':
+      var fixed = find_end(design, map['fixedEnd']);
+      var strand = design.end_to_strand(fixed);
+      int idx = strand.substrands.indexOf(design.end_to_domain[fixed]!);
+      var linker = strand.linkers.firstWhere((l) => fixed.is_5p ? l.next_domain_idx == idx : l.prev_domain_idx == idx);
+      var potential_crossover = PotentialCrossover(
+        address: parse_address(map['fixedEnd']),
+        color: '#000000',
+        dna_end_first_click: fixed,
+        start_point: Point<double>(0, 0),
+        current_point: Point<double>(0, 0),
+        linker: linker,
+      );
+      return actions.MoveLinker(potential_crossover: potential_crossover, dna_end_second_click: find_end(design, map['to']));
     case 'joinStrandsByCrossover':
       return actions.JoinStrandsByCrossover(
         dna_end_first_click: find_end(design, map['firstEnd']),

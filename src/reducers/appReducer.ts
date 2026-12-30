@@ -10,6 +10,9 @@ import {
   assignDna, assignDnaComplementsFromBoundStrands, assignDomainNameComplementsFromBoundDomains,
   assignDomainNameComplementsFromBoundStrands, removeAllDna, removeDna,
 } from './dna.ts';
+import { removeModifications, setModifications } from './modifications.ts';
+import { convertExtensionsToDomains } from './convertExtensions.ts';
+import { removeVendorFields, setScaffold, setStrandFields, setSubstrandFields, setVendorFields } from './strandFields.ts';
 import { moveDomains, moveEnds } from './moveDomainsEnds.ts';
 import { moveStrands } from './moveStrands.ts';
 import { paste } from './paste.ts';
@@ -17,7 +20,7 @@ import {
   addSelectModes, clearSelection, select, selectAll, selectHelices, selectSimilarStrands, selectStrands, toggleSelectMode,
   withDesign,
 } from './selection.ts';
-import { deleteStrands, joinStrandsByCrossover, ligate, nick } from './strands.ts';
+import { addStrand, deleteStrands, joinStrandsByCrossover, ligate, moveLinker, nick } from './strands.ts';
 
 /** Returns the state after the action. If the action changes nothing, returns the same state. */
 export function appReducer(state: AppState = INITIAL_STATE, action: Action): AppState {
@@ -78,6 +81,8 @@ function editDesign(
     case 'nick': return nick(design, action, takeStapleColor);
     case 'ligate': return ligate(design, action.end);
     case 'joinStrandsByCrossover': return joinStrandsByCrossover(design, action.firstEnd, action.secondEnd);
+    case 'moveLinker': return moveLinker(design, action.fixedEnd, action.to);
+    case 'addStrand': return addStrand(design, action, takeStapleColor);
     case 'addHelix': return addHelix(design, action);
     case 'removeHelix': return removeHelices(design, [action.helix]);
     case 'deleteSelectedHelices': return removeHelices(design, state.selectedHelices);
@@ -96,6 +101,14 @@ function editDesign(
     case 'addExtension': return addExtension(design, action.end, action.numBases);
     case 'changeExtensions': return changeExtensions(design, action.extensions, action.fields);
     case 'assignDna': return assignDna(design, action);
+    case 'convertExtensionsToDomains': return convertExtensionsToDomains(design, action.extensions);
+    case 'setStrandFields': return setStrandFields(design, action.strands, action.fields);
+    case 'setSubstrandFields': return setSubstrandFields(design, action.substrands, action.fields);
+    case 'setScaffold': return setScaffold(design, action.strands, action.isScaffold, takeStapleColor);
+    case 'setVendorFields': return setVendorFields(design, action.strands, action.change);
+    case 'removeVendorFields': return removeVendorFields(design, action.strands);
+    case 'addModifications': case 'editModifications': return setModifications(design, action.targets, action.modification);
+    case 'removeModifications': return removeModifications(design, action.targets, action.location);
     case 'assignDnaComplementsFromBoundStrands': return assignDnaComplementsFromBoundStrands(design, action.strands);
     case 'removeDna': return removeDna(design, action.strands, action.alsoBound);
     case 'removeAllDna': return removeAllDna(design);

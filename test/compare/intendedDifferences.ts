@@ -35,6 +35,13 @@ export function ignoreIntendedDifferences(
     delete theirs.geometry;
     found('Dart keeps writing a geometry with only default values');
   }
+  for (const [name, group] of Object.entries(ours.groups ?? {}) as [string, Json][]) {
+    const other = theirs.groups?.[name];
+    if (!group.geometry && other?.geometry && JSON.stringify(other.geometry) === JSON.stringify(ours.geometry ?? {})) {
+      delete other.geometry;
+      found("Dart writes the design's geometry again in the group of a converted extension");
+    }
+  }
   if (had.inlined) {
     for (const [i, helix] of ours.helices.entries()) {
       const other = theirs.helices[i];
@@ -60,6 +67,10 @@ export function ignoreIntendedDifferences(
     if (strand.label !== undefined && other.label === undefined) {
       delete strand.label;
       found('Dart loses the labels of strands');
+    }
+    if (strand.sequence === undefined && typeof other.sequence === 'string' && /^\?+$/.test(other.sequence)) {
+      delete other.sequence;
+      found('Dart gives wildcards to a strand without DNA when it moves a crossover or loopout onto it');
     }
     if (had.insertionDeletionEdit && strand.sequence !== other.sequence && strand.sequence?.length === other.sequence?.length) {
       delete strand.sequence;
