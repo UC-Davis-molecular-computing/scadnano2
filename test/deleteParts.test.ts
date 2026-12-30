@@ -167,12 +167,12 @@ describe('insertions and deletions', () => {
   });
 
   test('deleting several on one strand keeps the DNA and modifications of other bases', () => {
-    // offsets 7 to 0: A, C, deletion, G and its insertion TT, A, C, G and its insertion T, A
+    // offsets 7 to 0: A, C, deletion, GTT at the insertion (the leftmost base is the last T), A, C, G and its insertion T, A
     const state = stateWith(1, drawStrand(0, 8).to(0).deletions(5).insertions({ offset: 4, length: 2 }, { offset: 1, length: 1 })
       .sequence('ACGTTACGTA').modificationInt(cy3, 2).modificationInt(biotin, 4).modificationInt(cy3, 6));
     expectStrands(state, deleteSelected(state, ['insertion', 'deletion'], part('deletion', 0, false, 5), part('insertion', 0, false, 4)),
       drawStrand(0, 8).to(0).insertions({ offset: 1, length: 1 })
-        .sequence('AC?GACGTA').modificationInt(cy3, 3).modificationInt(cy3, 5));
+        .sequence('AC?TACGTA').modificationInt(biotin, 3).modificationInt(cy3, 5));
   });
 });
 
@@ -219,9 +219,9 @@ test.for([true, false])('an insertion and a deletion at the same offset can be d
     { type: 'select', parts: kinds.map((kind) => ({ kind, helix: 0, forward, offset })), how: 'only' },
     { type: 'deleteSelected' },
   ] satisfies Action[]).reduce(appReducer, state).design!.strands[0]!);
-  expect(sequenceWithout('deletion')).toBe('ACG?TA');
+  expect(sequenceWithout('deletion')).toBe(forward ? 'ACG?TA' : 'A?CGTA');
   expect(sequenceWithout('insertion')).toBe('ATA');
-  expect(sequenceWithout('insertion', 'deletion')).toBe('ACTA');
+  expect(sequenceWithout('insertion', 'deletion')).toBe(forward ? 'ACTA' : 'AGTA');
 });
 
 test('a circular strand that is opened by deleting its crossover keeps its label', () => {

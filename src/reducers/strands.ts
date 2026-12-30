@@ -3,7 +3,7 @@
 import { assignSequence, createStrand } from '../state/createDesign.ts';
 import { WILDCARD, type Color, type Design, type Domain, type ModificationInternal, type Strand, type Substrand } from '../state/design.ts';
 import {
-  dnaLength, domainAt, domainWithStrandEnd, hasCrossover, strandDnaLength, strandDnaSequence, totalLength, unreachable,
+  dnaLength, domainAt, domainWithStrandEnd, hasCrossover, startOfCircle, strandDnaLength, strandDnaSequence, totalLength, unreachable,
   strandsAt, type Address, type DomainEnd,
 } from '../state/queries.ts';
 
@@ -83,14 +83,11 @@ export function ligate(design: Design, end: DomainEnd): Design {
     if (first.domain === second.domain || !hasCrossover(strand)) return design;
     const circle: Substrand[] = [merged, ...strand.substrands.slice(1, -1)];
     let start = strandDnaLength(strand) - dnaLength(first.domain);
-    if (circle.at(-1)!.type === 'loopout') {
-      // the list of substrands cannot end with a loopout, so start it after a crossover instead
-      const idx = circle.findLastIndex((ss, i) => i > 0 && ss.type === 'domain' && circle[i - 1]!.type === 'domain');
-      if (idx < 0) return design;
-      const moved = circle.splice(0, idx);
-      circle.push(...moved);
-      start += totalLength(moved);
-    }
+    const idx = startOfCircle(circle);
+    if (idx === undefined) return design;
+    const moved = circle.splice(0, idx);
+    circle.push(...moved);
+    start += totalLength(moved);
     const circular = rotate({ ...strand, circular: true }, circle, start % strandDnaLength(strand));
     return { ...design, strands: design.strands.map((s) => s === strand ? circular : s) };
   }

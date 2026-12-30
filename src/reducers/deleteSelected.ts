@@ -1,7 +1,6 @@
 import type { Design, Strand } from '../state/design.ts';
 import { findParts, type Part, type PartOfStrand } from '../state/parts.ts';
-import { changeInsertionsDeletions } from './insertionsDeletions.ts';
-import { joinPieces, toPieces } from '../state/pieces.ts';
+import { changeInStrand, without } from './insertionsDeletions.ts';
 import { removeSubstrands, type Removal } from './removeSubstrands.ts';
 
 /**
@@ -38,22 +37,15 @@ function deleteModifications(strand: Strand, parts: readonly PartOfStrand[]): St
 }
 
 function deleteInsertionsDeletions(strand: Strand, parts: readonly PartOfStrand[]): Strand {
-  const offsets = (kind: 'insertion' | 'deletion'): ReadonlyMap<number, ReadonlySet<number>> => new Map(
-    [...Map.groupBy(parts.filter(({ part }) => part.kind === kind), ({ substrandIdx }) => substrandIdx)]
-      .map(([idx, inDomain]) => [idx, new Set(inDomain.map(({ part }) => part.offset))]));
-  const [insertions, deletions] = [offsets('insertion'), offsets('deletion')];
-  if (insertions.size === 0 && deletions.size === 0) return strand;
-  return {
-    ...strand,
-    ...joinPieces(toPieces(strand).map((piece, i) => {
-      const { substrand } = piece;
-      if (substrand.type !== 'domain' || (!insertions.has(i) && !deletions.has(i))) return piece;
-      return changeInsertionsDeletions({ ...piece, substrand }, {
-        insertions: substrand.insertions.filter(({ offset }) => !insertions.get(i)?.has(offset)),
-        deletions: substrand.deletions.filter((offset) => !deletions.get(i)?.has(offset)),
-      });
-    })),
-  };
+  const isKind = ({ part: { kind } }: PartOfStrand): boolean => kind === 'insertion' || kind === 'deletion';
+  const byDomain = Map.groupBy(parts.filter(isKind), ({ substrandIdx }) => substrandIdx);
+  if (byDomain.size === 0) return strand;
+  return changeInStrand(strand, (domain, i) => {
+    if (!byDomain.has(i)) return undefined;
+    const offsets = (kind: 'insertion' | 'deletion') =>
+      new Set(byDomain.get(i)!.filter(({ part }) => part.kind === kind).map(({ part }) => part.offset));
+    return { ...without(domain, 'insertion', offsets('insertion')), ...without(domain, 'deletion', offsets('deletion')) };
+  });
 }
 
 /** Undefined if no whole substrands or crossovers are removed. */

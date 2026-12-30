@@ -2,7 +2,7 @@
 
 A rewrite of [scadnano](https://github.com/UC-Davis-molecular-computing/scadnano) in TypeScript with a WebGL main view.
 
-The app cannot be used yet; see [the plan](REWRITE_PLAN.md). So far, `src` has the design data, reading and writing `.sc` files, and the first edits: nick, ligate, crossovers, selecting, moving, copying, pasting and deleting strands, deleting parts of strands, adding and removing helices, undo and redo. There is nothing to see on the screen.
+The app cannot be used yet; see [the plan](REWRITE_PLAN.md). So far, `src` has the design data, reading and writing `.sc` files, and the first edits: nick, ligate, crossovers, selecting, moving, copying, pasting and deleting strands, deleting parts of strands, insertions, deletions, loopouts and extensions, adding and removing helices, undo and redo. There is nothing to see on the screen.
 
 ```
 npm install

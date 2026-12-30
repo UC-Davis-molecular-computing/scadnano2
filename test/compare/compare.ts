@@ -11,21 +11,20 @@ import { INITIAL_STATE, type AppState } from '../../src/state/appState.ts';
 import { readCopiedStrands } from '../../src/state/copiedStrands.ts';
 import { IllegalDesignError, type Design, type Strand } from '../../src/state/design.ts';
 import { findParts } from '../../src/state/parts.ts';
-import { domainAt, domainWithStrandEnd, end3p, end5p, firstDomain, lastDomain, type DomainEnd } from '../../src/state/queries.ts';
+import { domainAt, domainsByHelix, domainWithStrandEnd, end3p, end5p, firstDomain, lastDomain, type DomainEnd } from '../../src/state/queries.ts';
 import { readDesign } from '../../src/state/readDesign.ts';
 import { writeDesign } from '../../src/state/writeDesign.ts';
 import { firstDifference, ignoreIntendedDifferences } from './intendedDifferences.ts';
-import { createRandom, randomAction, randomMove, randomPartsDeletion, type PartsDeletion } from './randomActions.ts';
+import { createRandom, randomAction, randomLengthChange, randomMove, randomPartsDeletion, type PartsDeletion } from './randomActions.ts';
 import { loadReference, type RunReference } from './reference.ts';
 
 interface Task { readonly path: string; readonly name: string; readonly edits: number; readonly seed: number; readonly kind: Kind }
 
 /**
  * Which edits are chosen: those that leave circular strands alone, all of them, mostly moving and pasting, also to
- * places where the strands do not fit, or mostly deleting parts of strands.
+ * places where the strands do not fit, or mostly changing and deleting parts of strands.
  */
-const KINDS = ['no circles', 'all', 'moves', 'parts'] as const;
-type Kind = typeof KINDS[number];
+type Kind = 'no circles' | 'all' | 'moves' | 'parts';
 interface Result {
   readonly name: string;
   readonly outcome: 'loaded' | 'refused by both' | 'failed';
@@ -102,10 +101,15 @@ function compare(task: Task, reference: RunReference): Result {
   let firstCircleEdit = Infinity;
   let firstReversal = Infinity;
   let firstInsertionDeletionEdit = Infinity;
+  let firstLengthEdit = Infinity;
+  let inlined = Infinity;
+  let unevenHelices: ReadonlySet<number> = new Set();
   const random = createRandom(task.seed);
   for (let i = 0; i < task.edits; i++) {
     const action = task.kind === 'moves' ? randomMove(state, random)
-      : task.kind === 'parts' && random(3) > 0 ? randomPartsDeletion(state.design!, random)
+      : task.kind === 'parts' && i === task.edits - 1 ? { type: 'inlineInsertionsDeletions' } as const
+      : task.kind === 'parts' && random(4) > 0
+        ? (random(3) === 0 ? randomPartsDeletion(state.design!, random) : randomLengthChange(state.design!, random))
       : randomAction(state, random);
     if (!action) continue;
     const next = action.type === 'deleteParts' ? deletePartsOf(state, action) : appReducer(state, action);
@@ -119,11 +123,20 @@ function compare(task: Task, reference: RunReference): Result {
     }
     // from these edits on, the Dart version may have modifications on other bases, so it cannot find the same ones
     if (action.type === 'deleteParts' && action.modes.includes('modification') &&
-      Math.min(firstCircleEdit, firstReversal, firstInsertionDeletionEdit) < Infinity) continue;
+      Math.min(firstCircleEdit, firstReversal, firstInsertionDeletionEdit, firstLengthEdit) < Infinity) continue;
     const lastTo = state.lastPaste?.to;
     if (action.type === 'pasteStrands' && !action.to && lastTo &&
       !readCopiedStrands(action.text)!.helicesViewOrder.includes(lastTo.helix)) {
       result.intended.push('Dart cannot paste again after pasting in another group (these edits are skipped)');
+      continue;
+    }
+    if (action.type === 'inlineInsertionsDeletions' && [...state.design!.helices.keys()].some((idx) => idx >= state.design!.helices.size)) {
+      result.intended.push('Dart crashes when inlining if the helices are not numbered 0, 1, 2, … (these edits are skipped)');
+      continue;
+    }
+    if (action.type === 'deleteParts' && [...findParts(state.design!, action.parts)].some(([strand, parts]) =>
+      parts.some(({ part, substrandIdx }) => part.kind.startsWith('strandEnd') && strand.substrands[substrandIdx]!.type === 'extension'))) {
+      result.intended.push('Dart crashes when deleting the free end of an extension (these edits are skipped)');
       continue;
     }
     if (dartJoinsUnrelatedParts(state.design!, action)) {
@@ -134,8 +147,18 @@ function compare(task: Task, reference: RunReference): Result {
       if (task.kind === 'no circles') continue;
       firstCircleEdit = Math.min(firstCircleEdit, saved.length);
     }
-    if (action.type === 'deleteParts' && action.modes.includes('insertion')) {
+    const isInsertionDeletionEdit = action.type === 'deleteParts' ? action.modes.includes('insertion')
+      : ['addInsertion', 'addDeletion', 'removeInsertion', 'removeDeletion', 'setInsertionLengths'].includes(action.type);
+    if (isInsertionDeletionEdit || (action.type === 'changeExtensions' && action.fields.numBases !== undefined)) {
       firstInsertionDeletionEdit = Math.min(firstInsertionDeletionEdit, saved.length);
+    }
+    if (action.type === 'setLoopoutLengths' || action.type === 'addExtension' ||
+      (action.type === 'deleteParts' && action.modes.includes('extension'))) {
+      firstLengthEdit = Math.min(firstLengthEdit, saved.length);
+    }
+    if (action.type === 'inlineInsertionsDeletions') {
+      inlined = saved.length;
+      unevenHelices = helicesWithUnevenInsertions(state.design!);
     }
     if (action.type === 'moveStrands' || action.type === 'pasteStrands') {
       const from = action.type === 'moveStrands' ? action.from : readCopiedStrands(action.text)!.from;
@@ -157,6 +180,7 @@ function compare(task: Task, reference: RunReference): Result {
     if (ours === other) continue;
     const [a, b] = ignoreIntendedDifferences(JSON.parse(ours), JSON.parse(other), {
       circleEdit: i >= firstCircleEdit, reversal: i >= firstReversal, insertionDeletionEdit: i >= firstInsertionDeletionEdit,
+      lengthEdit: i >= firstLengthEdit, inlined: i >= inlined, unevenHelices,
     }, (what) => result.intended.push(what));
     const difference = firstDifference(a, b);
     if (difference) {
@@ -179,9 +203,14 @@ async function main(): Promise<void> {
   const [referencePath, dartFolder, edits = '40', seed = '1'] = process.argv.slice(2);
   if (!referencePath || !dartFolder) throw new Error('Give the compiled reference and the folder of the Dart repository');
   const paths = ['example_designs', 'tutorial', 'test', 'web'].flatMap((folder) => findDesigns(join(dartFolder, folder)));
-  // the largest first, so that no thread is left with a long task at the end
-  const tasks = paths.sort((a, b) => statSync(b).size - statSync(a).size).flatMap((path, i) => KINDS.map((kind): Task =>
-    ({ path, name: `${relative(dartFolder, path)}${` (${kind})`}`, edits: Number(edits), seed: Number(seed) * 1000 + i, kind })));
+  // the slowest first, so that no thread is left with a long task at the end; those with moves are the slowest, so do
+  // them in two halves that can run at the same time
+  const tasks = paths.sort((a, b) => statSync(b).size - statSync(a).size).flatMap((path, i) =>
+    (['moves', 'moves', 'no circles', 'all', 'parts'] as const).map((kind, run): Task => ({
+      path, name: `${relative(dartFolder, path)} (${kind})`, kind,
+      edits: kind === 'moves' ? Math.ceil(Number(edits) / 2) : Number(edits),
+      seed: Number(seed) * 1000 + i + (run === 1 ? 500 : 0),
+    })));
 
   const results: Result[] = [];
   const count = Math.ceil(availableParallelism() / 2);
@@ -215,4 +244,17 @@ if (isMainThread) {
   console.warn = () => {};
   const reference = loadReference(workerData as string);
   parentPort!.on('message', (task: Task) => parentPort!.postMessage(compare(task, reference)));
+}
+
+/** The helices where the insertions and deletions in the two directions do not match. */
+function helicesWithUnevenInsertions(design: Design): ReadonlySet<number> {
+  const uneven = new Set<number>();
+  for (const [idx, domains] of domainsByHelix(design)) {
+    const [forward, reverse] = [true, false].map((isForward) => JSON.stringify(domains
+      .filter(({ domain }) => domain.forward === isForward)
+      .flatMap(({ domain }) => [...domain.deletions.map((offset) => [offset, -1]), ...domain.insertions.map(({ offset, length }) => [offset, length])])
+      .sort((a, b) => a[0]! - b[0]! || a[1]! - b[1]!)));
+    if (forward !== reverse) uneven.add(idx);
+  }
+  return uneven;
 }

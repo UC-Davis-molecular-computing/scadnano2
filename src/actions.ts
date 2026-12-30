@@ -3,6 +3,7 @@
 import type { Design, GridPosition, Position3D } from './state/design.ts';
 import type { Part, SelectMode } from './state/parts.ts';
 import type { Address, DomainEnd } from './state/queries.ts';
+import type { ExtensionFields } from './reducers/loopoutsExtensions.ts';
 import type { SelectHow, StrandTrait } from './reducers/selection.ts';
 
 /** An action that edits the design, and that can be undone. */
@@ -43,6 +44,34 @@ export type EditAction =
     readonly type: 'pasteStrands'; readonly text: string; readonly to?: Address;
     readonly keepColor: boolean; readonly extendHelices: boolean;
   }
+  /**
+   * Adds an insertion of 1 base, or a deletion, also in the other direction. With `allHelices`, also on the other
+   * helices in the group.
+   */
+  | {
+    readonly type: 'addInsertion' | 'addDeletion';
+    readonly helix: number; readonly forward: boolean; readonly offset: number; readonly allHelices: boolean;
+  }
+  /** Removes an insertion or deletion, also in the other direction. */
+  | {
+    readonly type: 'removeInsertion' | 'removeDeletion';
+    readonly helix: number; readonly forward: boolean; readonly offset: number;
+  }
+  /** `length` is the number of extra bases. `alsoOpposite` also changes the insertions in the other direction. */
+  | {
+    readonly type: 'setInsertionLengths'; readonly insertions: readonly Address[]; readonly length: number;
+    readonly alsoOpposite: boolean;
+  }
+  /** Replaces insertions and deletions by longer and shorter domains. */
+  | { readonly type: 'inlineInsertionsDeletions' }
+  /**
+   * Changes loopouts, or crossovers into loopouts, or with length 0, loopouts into crossovers. Each is given by the 3'
+   * end of the domain before it.
+   */
+  | { readonly type: 'setLoopoutLengths'; readonly loopouts: readonly Address[]; readonly length: number }
+  | { readonly type: 'addExtension'; readonly end: DomainEnd; readonly numBases: number }
+  /** Each extension is given by the end of the domain next to it. */
+  | { readonly type: 'changeExtensions'; readonly extensions: readonly DomainEnd[]; readonly fields: ExtensionFields }
   /** Several edits that are undone together. */
   | { readonly type: 'batch'; readonly description: string; readonly actions: readonly EditAction[] };
 
@@ -79,6 +108,15 @@ export function describeAction(action: EditAction): string {
     case 'deleteStrands': return 'delete strands';
     case 'moveStrands': return 'move strands';
     case 'pasteStrands': return 'paste strands';
+    case 'addInsertion': return 'add insertion';
+    case 'addDeletion': return 'add deletion';
+    case 'removeInsertion': return 'remove insertion';
+    case 'removeDeletion': return 'remove deletion';
+    case 'setInsertionLengths': return 'change insertion length';
+    case 'inlineInsertionsDeletions': return 'inline insertions/deletions';
+    case 'setLoopoutLengths': return 'change loopout length';
+    case 'addExtension': return 'add extension';
+    case 'changeExtensions': return 'change extension';
     case 'batch': return action.description;
   }
 }

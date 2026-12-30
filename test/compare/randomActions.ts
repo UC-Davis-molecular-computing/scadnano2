@@ -3,7 +3,7 @@ import type { AppState } from '../../src/state/appState.ts';
 import type { Design } from '../../src/state/design.ts';
 import { writeCopiedStrands } from '../../src/state/copiedStrands.ts';
 import { END_MODES, partsOf, type Part, type SelectMode } from '../../src/state/parts.ts';
-import { domainsOf, end3p, end5p, firstDomain, type Address, type DomainEnd } from '../../src/state/queries.ts';
+import { domainsOf, end3p, end5p, firstDomain, lastDomain, type Address, type DomainEnd } from '../../src/state/queries.ts';
 
 /** Random numbers that are the same every time for the same seed. */
 export function createRandom(seed: number): (below: number) => number {
@@ -60,6 +60,51 @@ export function randomPartsDeletion(design: Design, random: Random): PartsDeleti
   const picked = [...Array.from({ length: 1 + random(4) }, () => pickFrom(all[0]!, random)), random(2) === 0 ? pickFrom(all[1]!, random) : undefined];
   const parts = new Set(picked.filter((found) => found !== undefined).map(({ part }) => part));
   return parts.size === 0 ? undefined : { type: 'deleteParts', modes, parts: [...parts] };
+}
+
+/** Adds, changes or removes insertions, deletions, loopouts or extensions. */
+export function randomLengthChange(design: Design, random: Random): EditAction | undefined {
+  const strand = pickFrom(design.strands, random);
+  if (!strand) return undefined;
+  const some = (mode: SelectMode): readonly Part[] => {
+    const all = partsOf(strand, mode).map(({ part }) => part);
+    return all.length === 0 ? [] : [...new Set(Array.from({ length: 1 + random(3) }, () => pickFrom(all, random)!))];
+  };
+  const toAddress = ({ helix, forward, offset }: Address): Address => ({ helix, forward, offset });
+  const kind = random(9);
+  if (kind < 3) {
+    const domain = pickFrom(domainsOf(strand), random)!;
+    if (domain.end - domain.start < 3) return undefined;
+    // Dart also allows the last base of the domain that was clicked, but not the first
+    const offset = domain.start + 1 + random(domain.end - domain.start - 2);
+    const allHelices = random(6) === 0;
+    // Dart lets an insertion and a deletion be at the same offset
+    const isUsed = design.strands.some((other) => domainsOf(other).some(({ helix, deletions, insertions }) =>
+      (allHelices || helix === domain.helix) && (deletions.includes(offset) || insertions.some((insertion) => insertion.offset === offset))));
+    return isUsed ? undefined : { type: random(2) === 0 ? 'addInsertion' : 'addDeletion', helix: domain.helix, forward: domain.forward, offset, allHelices };
+  }
+  if (kind === 3) {
+    const [part] = some(random(2) === 0 ? 'insertion' : 'deletion');
+    return part && { type: part.kind === 'insertion' ? 'removeInsertion' : 'removeDeletion', ...toAddress(part) };
+  }
+  if (kind === 4) {
+    const insertions = some('insertion').map(toAddress);
+    return insertions.length === 0 ? undefined : { type: 'setInsertionLengths', insertions, length: 1 + random(4), alsoOpposite: false };
+  }
+  if (kind < 7) {
+    const isCrossover = random(2) === 0;
+    const loopouts = some(isCrossover ? 'crossover' : 'loopout').map(toAddress);
+    // if several are changed, Dart makes an illegal strand if one of them closes a circle
+    if (loopouts.length === 0 || (strand.circular && loopouts.length > 1)) return undefined;
+    return { type: 'setLoopoutLengths', loopouts, length: random(6) + (isCrossover ? 1 : 0) };
+  }
+  const extensions = some('extension').map((part): DomainEnd => ({ ...toAddress(part), is5p: part.kind === 'extension5p' }));
+  if (extensions.length > 0) {
+    return { type: 'changeExtensions', extensions, fields: random(2) === 0 ? { numBases: 1 + random(8) } : { displayLength: 1 + random(4), displayAngle: random(90) } };
+  }
+  if (strand.circular) return undefined;
+  const end = random(2) === 0 ? end5p(firstDomain(strand)) : end3p(lastDomain(strand));
+  return { type: 'addExtension', end, numBases: 1 + random(8) };
 }
 
 /** An action that makes sense for the current design, or undefined if this kind of action is not possible. */

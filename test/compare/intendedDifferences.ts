@@ -16,8 +16,14 @@ export interface EarlierEdits {
   readonly circleEdit: boolean;
   /** Changed the direction of strands. After either of these, internal modifications can differ. */
   readonly reversal: boolean;
-  /** Deleted insertions or deletions. After this, DNA sequences and internal modifications can differ. */
+  /** Changed insertions, deletions, or the length of extensions. After this, DNA and internal modifications can differ. */
   readonly insertionDeletionEdit: boolean;
+  /** Changed loopouts, or added or deleted extensions. After this, internal modifications can differ. */
+  readonly lengthEdit: boolean;
+  /** Inlined insertions and deletions. */
+  readonly inlined: boolean;
+  /** The helices where the two directions had different insertions and deletions when they were inlined. */
+  readonly unevenHelices: ReadonlySet<number>;
 }
 
 /** Returns copies of both saved designs without the intended differences, and reports the ones it finds. */
@@ -29,6 +35,25 @@ export function ignoreIntendedDifferences(
     delete theirs.geometry;
     found('Dart keeps writing a geometry with only default values');
   }
+  if (had.inlined) {
+    for (const [i, helix] of ours.helices.entries()) {
+      const other = theirs.helices[i];
+      if (!helix.major_ticks && other?.major_ticks) {
+        delete other.major_ticks;
+        found('Dart also writes the major ticks of helices without insertions and deletions when inlining them');
+      }
+      if (other && had.unevenHelices.has(helix.idx ?? i) && JSON.stringify(helix.major_ticks) !== JSON.stringify(other.major_ticks)) {
+        delete helix.major_ticks;
+        delete other.major_ticks;
+        found('Dart moves major ticks by only one of two different insertions at the same offset when inlining them');
+      }
+      if (other && helix.max_offset !== other.max_offset) {
+        delete helix.max_offset;
+        delete other.max_offset;
+        found('Dart counts insertions and deletions twice for the length of a helix when inlining them');
+      }
+    }
+  }
   for (const [i, strand] of ours.strands.entries()) {
     const other = theirs.strands[i];
     if (!other) continue;
@@ -39,15 +64,15 @@ export function ignoreIntendedDifferences(
     if (had.insertionDeletionEdit && strand.sequence !== other.sequence && strand.sequence?.length === other.sequence?.length) {
       delete strand.sequence;
       delete other.sequence;
-      found('Dart moves DNA to other bases when an insertion or deletion is deleted');
+      found('Dart moves DNA to other bases when an insertion or deletion changes, or the length of an extension');
     }
     // later edits can then put the modification on another strand, or delete it; basesStayInPlace.test.ts checks these
-    if ((had.circleEdit || had.reversal || had.insertionDeletionEdit) && firstDifference(strand.internal_modifications, other.internal_modifications)) {
+    if ((had.circleEdit || had.reversal || had.insertionDeletionEdit || had.lengthEdit) && firstDifference(strand.internal_modifications, other.internal_modifications)) {
       delete strand.internal_modifications;
       delete other.internal_modifications;
       delete ours.modifications_int_in_design;
       delete theirs.modifications_int_in_design;
-      found('Dart leaves internal modifications on the wrong bases when a circle is made or opened, a strand reversed, or an insertion or deletion deleted');
+      found('Dart leaves internal modifications on the wrong bases when a circle is made or opened, a strand reversed, or the number of bases changes');
     }
     if (!had.circleEdit) continue;
     if (!strand.circular && other.circular) {

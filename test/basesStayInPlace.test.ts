@@ -41,7 +41,7 @@ function basesOf(strand: Strand): Base[] {
       const offset = ss.forward ? ss.start + k : ss.end - 1 - k;
       if (ss.deletions.includes(offset)) continue;
       const extra = ss.insertions.find((insertion) => insertion.offset === offset)?.length ?? 0;
-      for (let j = 0; j <= extra; j++) add(`${placeOf({ ...ss, offset })}: ${j}`);
+      for (let j = 0; j <= extra; j++) add(`${placeOf({ ...ss, offset })}: ${ss.forward ? j : extra - j}`); // numbered from the left
     }
   });
   for (const at of strand.modificationsInt.keys()) if (at >= bases.length) throw new Error('modification beyond the end of its strand');

@@ -3,6 +3,9 @@ import { EMPTY_UNDO_REDO, INITIAL_STATE, type AppState, type UndoItem } from '..
 import { STAPLE_COLORS, type Color, type Design } from '../state/design.ts';
 import { deleteParts } from './deleteSelected.ts';
 import { addHelix, removeHelices } from './helices.ts';
+import { inlineInsertionsDeletions } from './inlineInsertionsDeletions.ts';
+import { addInsertionOrDeletion, removeInsertionOrDeletion, setInsertionLengths } from './insertionsDeletions.ts';
+import { addExtension, changeExtensions, setLoopoutLengths } from './loopoutsExtensions.ts';
 import { moveStrands } from './moveStrands.ts';
 import { paste } from './paste.ts';
 import {
@@ -76,6 +79,15 @@ function editDesign(
     case 'deleteSelected': return deleteParts(design, state.selection.values());
     case 'deleteStrands': return deleteStrands(design, action.strands);
     case 'moveStrands': return moveStrands(design, action);
+    case 'addInsertion': return addInsertionOrDeletion(design, 'insertion', action, action.allHelices);
+    case 'addDeletion': return addInsertionOrDeletion(design, 'deletion', action, action.allHelices);
+    case 'removeInsertion': return removeInsertionOrDeletion(design, 'insertion', action);
+    case 'removeDeletion': return removeInsertionOrDeletion(design, 'deletion', action);
+    case 'setInsertionLengths': return setInsertionLengths(design, action.insertions, action.length, action.alsoOpposite);
+    case 'inlineInsertionsDeletions': return inlineInsertionsDeletions(design);
+    case 'setLoopoutLengths': return setLoopoutLengths(design, action.loopouts, action.length);
+    case 'addExtension': return addExtension(design, action.end, action.numBases);
+    case 'changeExtensions': return changeExtensions(design, action.extensions, action.fields);
   }
 }
 

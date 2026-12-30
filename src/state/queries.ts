@@ -3,7 +3,7 @@
 
 import {
   DEFAULT_GROUP_NAME, DEFAULT_MAX_OFFSET, WILDCARD,
-  type Design, type Domain, type HelixGroup, type Strand, type Substrand,
+  type Design, type Domain, type Grid, type Helix, type HelixGroup, type Strand, type Substrand,
 } from './design.ts';
 
 /** Position of a base on a helix. */
@@ -162,6 +162,34 @@ export function domainWithStrandEnd(design: Design, end: DomainEnd): DomainInDes
   const found = domainWithEnd(design, end);
   if (!found || found.strand.circular) return undefined;
   return found.substrandIdx === (end.is5p ? 0 : found.strand.substrands.length - 1) ? found : undefined;
+}
+
+/**
+ * Where to start the list of substrands of a circle instead, because it cannot end with a loopout: at a domain right
+ * after a crossover. 0 if it is fine as it is, and undefined if there is no such domain.
+ */
+export function startOfCircle(substrands: readonly Substrand[]): number | undefined {
+  if (substrands.at(-1)!.type !== 'loopout') return 0;
+  const start = substrands.findLastIndex((ss, i) => i > 0 && ss.type === 'domain' && substrands[i - 1]!.type === 'domain');
+  return start < 0 ? undefined : start;
+}
+
+/** Returns the same design if no strand changes. */
+export function mapStrands(design: Design, change: (strand: Strand) => Strand): Design {
+  const strands = design.strands.map(change);
+  return strands.every((strand, i) => strand === design.strands[i]) ? design : { ...design, strands };
+}
+
+const DEFAULT_TICK_DISTANCES: Readonly<Record<Grid, number>> = { square: 8, hex: 7, honeycomb: 7, none: 8 };
+
+/** The offsets of the major ticks of a helix in a group with this grid, from left to right. */
+export function majorTicks(helix: Helix, grid: Grid): readonly number[] {
+  if (helix.majorTicks) return [...helix.majorTicks].sort((a, b) => a - b);
+  const distances = helix.majorTickPeriodicDistances.length > 0 ? helix.majorTickPeriodicDistances : [DEFAULT_TICK_DISTANCES[grid]];
+  const ticks: number[] = [];
+  if (distances.some((distance) => distance <= 0)) return ticks;
+  for (let tick = helix.majorTickStart, i = 0; tick <= helix.maxOffset; tick += distances[i++ % distances.length]!) ticks.push(tick);
+  return ticks;
 }
 
 /** The idx of every helix in each group, in the order of `design.helices`. */

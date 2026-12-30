@@ -16,9 +16,12 @@ import 'package:scadnano_state_actions/src/state/address.dart';
 import 'package:scadnano_state_actions/src/state/app_state.dart';
 import 'package:scadnano_state_actions/src/state/app_ui_state.dart';
 import 'package:scadnano_state_actions/src/state/design.dart';
+import 'package:scadnano_state_actions/src/state/crossover.dart';
 import 'package:scadnano_state_actions/src/state/dna_end.dart';
 import 'package:scadnano_state_actions/src/state/domain.dart';
+import 'package:scadnano_state_actions/src/state/extension.dart';
 import 'package:scadnano_state_actions/src/state/grid_position.dart';
+import 'package:scadnano_state_actions/src/state/loopout.dart';
 import 'package:scadnano_state_actions/src/state/position3d.dart';
 import 'package:scadnano_state_actions/src/state/select_mode.dart';
 import 'package:scadnano_state_actions/src/state/selectable.dart';
@@ -117,6 +120,110 @@ AppState delete_parts(AppState state, Map<String, dynamic> map) {
   return app_state_reducer(state, actions.DeleteAllSelected());
 }
 
+// What insertion_deletion_batching.dart does, which cannot run outside of a browser.
+AppState change_insertion_deletion(AppState state, Map<String, dynamic> map) {
+  var design = state.design;
+  var address = parse_address(map);
+  Domain domain = domain_at(design, map);
+  Insertion insertion_of(Domain domain) =>
+      domain.insertions.firstWhere((insertion) => insertion.offset == address.offset);
+  actions.InsertionOrDeletionAction action;
+  bool all_helices = map['allHelices'] ?? false;
+  switch (map['type']) {
+    case 'addInsertion':
+      action = actions.InsertionAdd(domain: domain, offset: address.offset, all_helices: all_helices);
+      break;
+    case 'addDeletion':
+      action = actions.DeletionAdd(domain: domain, offset: address.offset, all_helices: all_helices);
+      break;
+    case 'removeInsertion':
+      action = actions.InsertionRemove(domain: domain, insertion: insertion_of(domain));
+      break;
+    default:
+      action = actions.DeletionRemove(domain: domain, offset: address.offset);
+  }
+  var helices = all_helices ? design.helix_idxs_in_group[design.group_name_of_domain(domain)]! : [address.helix_idx];
+  var others = [
+    for (int helix in helices)
+      for (var other in design.domains_on_helix_at_offset_internal(helix, address.offset))
+        if (other != domain) other,
+  ];
+  // cannot clone the action for a domain without an insertion there
+  if (map['type'] == 'removeInsertion') others.removeWhere((d) => !d.insertions.any((i) => i.offset == address.offset));
+  if (others.isEmpty) return app_state_reducer(state, action);
+  return app_state_reducer(
+    state,
+    actions.BatchAction([action, for (var other in others) action.clone_for_other_domain(other)], ''),
+  );
+}
+
+Domain domain_at(Design design, Map<String, dynamic> map) => design
+    .domains_on_helix(map['helix'])
+    .firstWhere((d) => d.forward == map['forward'] && d.start <= map['offset'] && map['offset'] < d.end);
+
+actions.Action parse_length_change(Design design, Map<String, dynamic> map) {
+  int? length = map['length'];
+  switch (map['type']) {
+    case 'setInsertionLengths':
+      var domains = [for (var address in map['insertions']) domain_at(design, address)];
+      return actions.InsertionsLengthChange(
+        insertions: [
+          for (int i = 0; i < domains.length; i++)
+            domains[i].insertions.firstWhere((insertion) => insertion.offset == map['insertions'][i]['offset']),
+        ],
+        domains: domains,
+        length: length!,
+      );
+    case 'setLoopoutLengths':
+      var found = [
+        for (var address in map['loopouts'])
+          () {
+            var strand = strand_at(design, address);
+            int idx = strand.substrands.indexOf(domain_at(design, address));
+            for (var loopout in strand.loopouts) if (loopout.prev_domain_idx == idx) return loopout;
+            return strand.crossovers.firstWhere((crossover) => crossover.prev_domain_idx == idx);
+          }(),
+      ];
+      if (found.first is Loopout) {
+        return actions.LoopoutsLengthChange(BuiltSet<Loopout>(found.whereType<Loopout>()), length!);
+      }
+      if (found.length == 1) return actions.ConvertCrossoverToLoopout(found.first as Crossover, length!);
+      return actions.ConvertCrossoversToLoopouts(BuiltSet<Crossover>(found.whereType<Crossover>()), length!);
+    case 'addExtension':
+      return actions.ExtensionAdd(
+        strand: strand_at(design, map['end']),
+        is_5p: map['end']['is5p'],
+        num_bases: map['numBases'],
+      );
+    default:
+      throw ArgumentError('unknown action ${map['type']}');
+  }
+}
+
+AppState change_extensions(AppState state, Map<String, dynamic> map) {
+  Extension find(Design design, Map<String, dynamic> end) {
+    var strand = strand_at(design, end);
+    return (end['is5p'] ? strand.substrands.first : strand.substrands.last) as Extension;
+  }
+
+  int? num_bases = map['fields']['numBases'];
+  if (num_bases != null) {
+    var extensions = [for (var end in map['extensions']) find(state.design, end)];
+    return app_state_reducer(state, actions.ExtensionsNumBasesChange(BuiltSet<Extension>(extensions), num_bases));
+  }
+  for (var end in map['extensions']) {
+    state = app_state_reducer(
+      state,
+      actions.ExtensionDisplayLengthAngleSet(
+        ext: find(state.design, end),
+        display_length: (map['fields']['displayLength'] as num).toDouble(),
+        display_angle: (map['fields']['displayAngle'] as num).toDouble(),
+      ),
+    );
+  }
+  return state;
+}
+
 AppState move_strands(AppState state, Map<String, dynamic> map) {
   var design = state.design;
   var strands = {for (var address in map['strands']) strand_at(design, address)};
@@ -176,6 +283,19 @@ AppState apply(AppState state, Map<String, dynamic> map) {
   switch (map['type']) {
     case 'deleteStrands':
       return delete_strands(state, map);
+    case 'addInsertion':
+    case 'addDeletion':
+    case 'removeInsertion':
+    case 'removeDeletion':
+      return change_insertion_deletion(state, map);
+    case 'setInsertionLengths':
+    case 'setLoopoutLengths':
+    case 'addExtension':
+      return app_state_reducer(state, parse_length_change(state.design, map));
+    case 'changeExtensions':
+      return change_extensions(state, map);
+    case 'inlineInsertionsDeletions':
+      return app_state_reducer(state, actions.InlineInsertionsDeletions());
     case 'deleteParts':
       return delete_parts(state, map);
     case 'moveStrands':
