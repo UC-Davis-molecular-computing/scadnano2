@@ -32,7 +32,13 @@ export const toPage = (place: HelixPlace, [x, y]: Point): Point => place.placeme
 
 // ---- Helices
 
-export function drawHelices(d: D, { design, places, settings }: MainScene, selected: ReadonlySet<number>) {
+type HelixLayers = Readonly<Record<'rims' | 'circles' | 'idxs' | 'lines' | 'ticks', MainLayer>>;
+const HELIX_LAYERS: HelixLayers = { rims: 'helixCircleRims', circles: 'helixCircles', idxs: 'helixIdxs', lines: 'helixLines', ticks: 'helixMajorTicks' };
+const MOVING_HELIX_LAYERS: HelixLayers = {
+  rims: 'movingHelixRims', circles: 'movingHelixCircles', idxs: 'movingHelixIdxs', lines: 'movingHelixLines', ticks: 'movingHelixTicks',
+};
+
+export function drawHelices(d: D, { design, places, settings }: MainScene, selected: ReadonlySet<number>, layers = HELIX_LAYERS) {
   // The Dart version labels the major ticks of the first helix of each group in its view order, and of no other helix
   // when that one is not shown.
   const firsts = new Set([...design.groups.values()].map((g) => g.helicesViewOrder.find((idx) => design.helices.has(idx))));
@@ -41,10 +47,10 @@ export function drawHelices(d: D, { design, places, settings }: MainScene, selec
     const line = (layer: MainLayer, x1: number, y1: number, x2: number, y2: number) =>
       d.items(layer).push(...toPage(place, [x1, y1]), ...toPage(place, [x2, y2]));
     const left = helix.minOffset * base, right = helix.maxOffset * base;
-    for (const dy of [0, height / 2, height]) line('helixLines', left, y + dy, right, y + dy);
+    for (const dy of [0, height / 2, height]) line(layers.lines, left, y + dy, right, y + dy);
     const ticks = majorTicks(helix, group.grid), major = new Set(ticks);
     for (let offset = helix.minOffset; offset <= helix.maxOffset; offset++) {
-      line(major.has(offset) ? 'helixMajorTicks' : 'helixLines', offset * base, y, offset * base, y + height);
+      line(major.has(offset) ? layers.ticks : layers.lines, offset * base, y, offset * base, y + height);
     }
     const angle = place.placement.angle, first = firsts.has(helix.idx);
     if (settings.displayMajorTickOffsets && (first || !settings.displayMajorTickOffsetsOnlyFirstHelix)) {
@@ -67,10 +73,10 @@ export function drawHelices(d: D, { design, places, settings }: MainScene, selec
     if (settings.showHelixCircles) {
       const center = toPage(place, [-(2 * base + helixDistance / 2), y + height / 2]), isSelected = selected.has(helix.idx);
       // a red outline of 1 unit, as the Dart version's stroke, half outside the circle
-      if (isSelected) d.items('helixCircleRims').push(...center, 2 * helixRadius + 1, 2 * helixRadius + 1, angle, helixRadius + 0.5);
+      if (isSelected) d.items(layers.rims).push(...center, 2 * helixRadius + 1, 2 * helixRadius + 1, angle, helixRadius + 0.5);
       const r = isSelected ? helixRadius - 0.5 : helixRadius;
-      d.add('helixCircles', isSelected ? HOT_PINK : GOLDENROD, (out) => out.push(...center, 2 * r, 2 * r, angle, r));
-      text(d.items('helixIdxs'), String(helix.idx), ...center, { font: 'helvetica', size: 32 * 4 / 3, baseline: 'central' }, { angle });
+      d.add(layers.circles, isSelected ? HOT_PINK : GOLDENROD, (out) => out.push(...center, 2 * r, 2 * r, angle, r));
+      text(d.items(layers.idxs), String(helix.idx), ...center, { font: 'helvetica', size: 32 * 4 / 3, baseline: 'central' }, { angle });
     }
   }
 }
@@ -811,6 +817,8 @@ export interface Preview {
   readonly lines?: readonly { readonly from: Point; readonly to: Point; readonly color: RGB }[];
   /** Faint curves on the page, as of a crossover that a click would add. */
   readonly curves?: readonly { readonly curve: Cubic; readonly color: RGB }[];
+  /** The helices of a moved group, at their new places, without the numbers at their ticks, as in the Dart version. */
+  readonly helices?: { readonly places: MainScene['places']; readonly selected: ReadonlySet<number> };
   /** If not, it is gray, as in the Dart version, and dropping it there does nothing. */
   readonly allowed: boolean;
 }
@@ -819,7 +827,7 @@ const LIGHT_GRAY: RGB = [211, 211, 211];
 const NOTHING_BUT_LINES: Which = { substrand: () => true, crossover: () => true, insertion: () => false, deletion: () => false };
 
 export function drawPreview(
-  d: D, scene: MainScene, { strands = [], domains = [], ends = [], extensions = [], lines = [], curves = [], allowed }: Preview,
+  d: D, scene: MainScene, { strands = [], domains = [], ends = [], extensions = [], lines = [], curves = [], helices, allowed }: Preview,
 ) {
   const base = designBase(scene.design), gray = allowed ? undefined : LIGHT_GRAY;
   for (const strand of strands) {
@@ -841,4 +849,8 @@ export function drawPreview(
   }
   for (const { from, to, color } of lines) d.add('faintLines', color, (out) => out.push(...from, ...to));
   for (const { curve, color } of curves) d.add('faintCurves', color, (out) => pushCubic(out, curve));
+  if (helices) {
+    const settings = { ...scene.settings, displayMajorTickOffsets: false, displayMajorTickWidths: false };
+    drawHelices(d, { ...scene, places: helices.places, settings }, helices.selected, MOVING_HELIX_LAYERS);
+  }
 }

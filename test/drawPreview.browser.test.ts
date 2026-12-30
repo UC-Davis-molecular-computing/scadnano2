@@ -1,11 +1,11 @@
 // What drawPreview appends to a Drawing while something is dragged: moved strands, domains, ends and extensions.
 
 import { describe, expect, test } from 'vitest';
-import { baseCenter, placeHelices, type Point } from '../src/geometry/layout.ts';
+import { baseCenter, NM_TO_SVG, Placement, placeHelices, type Point } from '../src/geometry/layout.ts';
 import { createDesign, createHelices } from '../src/state/createDesign.ts';
 import type { Design, Domain, Strand } from '../src/state/design.ts';
 import { Drawing } from '../src/view/canvas.svelte.ts';
-import { drawPreview, endShape, extensionEnds, type MainScene, type Preview } from '../src/view/drawMain.ts';
+import { drawHelices, drawPreview, endShape, extensionEnds, type MainScene, type Preview } from '../src/view/drawMain.ts';
 import { MAIN_LAYERS, rgb, type MainLayer } from '../src/view/style.ts';
 import { DEFAULT_VIEW_SETTINGS } from '../src/view/viewSettings.ts';
 import { colorsOf, expectNear, itemsOf, pointOf } from './drawItems.ts';
@@ -209,4 +209,22 @@ describe('extensions', () => {
     expectNear(pointOf(items(d, 'movingEnds5p')[0]!, 0), after.free);
     expect(Math.hypot(after.free[0] - before.free[0], after.free[1] - before.free[1])).toBeGreaterThan(1);
   });
+});
+
+test('the helices of a moved group go to layers above the strands, at their new places, without numbers at the ticks', () => {
+  const scene = sceneOf(designOf(2)), selected = new Set([1]);
+  const placement = new Placement({ position: { x: 0, y: 5, z: 7 }, pitch: 0 });
+  const places = new Map([...scene.places].map(([idx, place]) => [idx, { ...place, placement }]));
+  const d = preview(scene, { helices: { places, selected }, allowed: true });
+  expect(layersOf(d)).toEqual(new Set(['movingHelixRims', 'movingHelixCircles', 'movingHelixIdxs', 'movingHelixLines', 'movingHelixTicks']));
+  const names = Object.keys(MAIN_LAYERS);
+  for (const layer of layersOf(d)) expect(names.indexOf(layer)).toBeGreaterThan(names.indexOf('lengths'));
+  expect(items(d, 'movingHelixCircles')).toHaveLength(2);
+  expect(items(d, 'movingHelixRims')).toHaveLength(1);
+  // the same as the helices themselves, moved
+  const still = new Drawing(MAIN_LAYERS);
+  drawHelices(still, scene, selected);
+  const [a, b] = [items(still, 'helixLines')[0]!, items(d, 'movingHelixLines')[0]!];
+  expect(items(d, 'movingHelixLines')).toHaveLength(items(still, 'helixLines').length);
+  expectNear(pointOf(b, 0), [pointOf(a, 0)[0] + 7 * NM_TO_SVG, pointOf(a, 0)[1] + 5 * NM_TO_SVG]);
 });

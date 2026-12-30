@@ -71,6 +71,12 @@ export const MAIN_LAYERS = {
   nextRope: { kind: 'triangles', opacity: 0.25 },
   ropeEdges: { kind: 'lines', width: 2, widthOnScreen: true, cap: 'round' },
   // what is being dragged, over everything else, as in the Dart version
+  // the helices of a group being moved
+  movingHelixRims: { kind: 'boxes', color: RED },
+  movingHelixCircles: { kind: 'boxes' },
+  movingHelixIdxs: { kind: 'glyphs', color: DARK_BLUE },
+  movingHelixLines: { kind: 'lines', width: 0.5, color: HELIX_LINES },
+  movingHelixTicks: { kind: 'lines', width: 3, color: HELIX_LINES },
   // faint: the line to the free end of an extension being dragged, or of a crossover being drawn, and a crossover that a
   // click would add
   faintLines: { kind: 'lines', width: STRAND_WIDTH, opacity: 0.3 },

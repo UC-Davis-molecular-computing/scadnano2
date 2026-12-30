@@ -9,7 +9,7 @@ import { domainsBetween } from '../state/queries.ts';
 import { designBase, type MainScene } from '../view/drawMain.ts';
 import { sideCircles } from '../view/drawSide.ts';
 import { addressUnder, partsInBox, partsInRope, pick, pickHelixCircle, type Hit } from '../view/pick.ts';
-import { dragDomains, dragEnds, dragExtensionEnds, dragSliceBar, dragStrands, isExtensionEnd, onSliceBar } from './drags.svelte.ts';
+import { dragDomains, dragEnds, dragExtensionEnds, dragGroup, dragSliceBar, dragStrands, isExtensionEnd, onSliceBar } from './drags.svelte.ts';
 import { clickEnd, clickSide, dragNewStrand, hoverPencil, hoverSide, joinByVerticalCrossover, pencil, verticalCrossoverAt } from './pencil.svelte.ts';
 import { finishRope, hoverRope, pressRope } from './rope.svelte.ts';
 import { settings } from '../view/settings.svelte.ts';
@@ -25,6 +25,9 @@ const boxes = (keys: Keys): boolean => app.state.editModes.has('select') && hasM
 
 /** A rope is drawn with the same keys, in the rope select mode. */
 const ropes = (keys: Keys): boolean => app.state.editModes.has('ropeSelect') && hasModifier(keys);
+
+/** Dragging with the same keys moves the group shown in the side view, in the move group mode, wherever the press is. */
+const movesGroup = (keys: Keys): boolean => app.state.editModes.has('moveGroup') && hasModifier(keys);
 
 /**
  * Shift+click on a helix circle adds the helix to the selected ones, and Ctrl+click toggles it, in every edit mode. (In
@@ -59,11 +62,12 @@ export function mainPointer(scene: () => MainScene | undefined, group: () => str
   };
   return {
     boxes,
-    crosshair: ropes,
+    crosshair: (keys) => ropes(keys) || movesGroup(keys),
     press(event, at, slop) {
       const s = scene();
       if (!s) return undefined;
       if (ropes(event)) return pressRope(at, slop, event);
+      if (movesGroup(event)) return dragGroup(scene, group(), at);
       // the slice bar is over everything, and can be dragged in every edit mode, as in the Dart version
       if (onSliceBar(s, group(), at, slop)) return dragSliceBar(scene, group());
       const { design, editModes } = app.state;

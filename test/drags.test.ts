@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { dragging } from '../src/app/drags.svelte.ts';
 import { mainPointer } from '../src/app/mouse.ts';
 import { app } from '../src/app/store.svelte.ts';
-import { baseCenter, placeHelices, type Point } from '../src/geometry/layout.ts';
+import { baseCenter, NM_TO_SVG, placeHelices, type Point } from '../src/geometry/layout.ts';
 import { INITIAL_STATE } from '../src/state/appState.ts';
 import { createDesign, createGroup, createHelices } from '../src/state/createDesign.ts';
 import type { Design, Domain, Extension, Strand } from '../src/state/design.ts';
@@ -68,7 +68,9 @@ const pitched: Design = createDesign({
 
 /** The scene of the design in the store, as the main view draws it, with the settings that the drags read. */
 const current = (): MainScene => ({ design: app.state.design!, places: placeHelices(app.state.design!), settings });
-const main = mainPointer(() => app.state.design ? current() : undefined, () => 'default_group');
+/** The group shown in the side view. */
+let shownGroup = 'default_group';
+const main = mainPointer(() => app.state.design ? current() : undefined, () => shownGroup);
 
 interface Keys { readonly ctrl?: boolean; readonly shift?: boolean }
 const event = ({ ctrl = false, shift = false }: Keys = {}) =>
@@ -818,5 +820,103 @@ describe('closestAddress', () => {
     const only = [current().places.get(2)!];
     expect(closestAddress(only, base(), at(0, 5, false))).toEqual({ helix: 2, forward: true, offset: 5 });
     expect(closestAddress([], base(), at(0, 5, false))).toBeUndefined();
+  });
+});
+
+describe('moving a helix group', () => {
+  /** twoGroups with Group 2 turned and moved in x too, which moving it in the main view keeps. */
+  const design: Design = {
+    ...twoGroups,
+    groups: new Map([...twoGroups.groups].map(([name, g]) => [name, name === 'Group 2' ? { ...g, pitch: 30, position: { x: 3, y: 10, z: -1 } } : g])),
+  };
+  const group = (name = 'Group 2') => app.state.design!.groups.get(name)!;
+  beforeEach(() => { start(design, undefined, ['moveGroup']); shownGroup = 'Group 2'; });
+  afterEach(() => { shownGroup = 'default_group'; });
+  const by = ([x, y]: Point, dx: number, dy: number): Point => [x + dx, y + dy];
+
+  test.each<Keys>([{ shift: true }, { ctrl: true }])('with %o held, a drag from anywhere moves the group shown in the side view by as much as the pointer', (keys) => {
+    // over a strand of the other group
+    const from = at(0, 5, true), before = at(1, 5, true), d = press(from, keys)!;
+    d.move(by(from, 9, 9));
+    d.move(by(from, 2 * NM_TO_SVG, -3 * NM_TO_SVG));
+    expect(group()).toBe(design.groups.get('Group 2'));
+    d.drop();
+    expect(dragging.preview).toBeUndefined();
+    const { x, y, z } = group().position;
+    expect([x, y, z].map((v) => +v.toFixed(9))).toEqual([3, 7, 1]);
+    expect(group().pitch).toBe(30);
+    expect(group('default_group')).toEqual(design.groups.get('default_group'));
+    const after = at(1, 5, true);
+    expect(after[0] - before[0]).toBeCloseTo(2 * NM_TO_SVG, 6);
+    expect(after[1] - before[1]).toBeCloseTo(-3 * NM_TO_SVG, 6);
+    expect(undoCount()).toBe(1);
+    app.dispatch({ type: 'undo', times: 1 });
+    expect(group().position).toEqual({ x: 3, y: 10, z: -1 });
+  });
+
+  test('the preview has the helices of that group only, at the place where the drop puts them, and which are selected', () => {
+    app.dispatch({ type: 'selectHelices', helices: [1], how: 'add' });
+    const from: Point = [0, 0], d = press(from, { shift: true })!;
+    expect(dragging.preview).toBeUndefined();
+    d.move([50, 70]);
+    const { helices, allowed } = dragging.preview!;
+    expect(allowed).toBe(true);
+    expect([...helices!.places.keys()]).toEqual([1]);
+    expect(helices!.selected).toEqual(new Set([1]));
+    const shown = helices!.places.get(1)!;
+    d.drop();
+    const placed = current().places.get(1)!;
+    expect(shown.y).toBe(placed.y);
+    for (const [x, y] of [[0, 0], [100, 20]] as const) {
+      const a = shown.placement.apply(x, y), b = placed.placement.apply(x, y);
+      expect(a[0]).toBeCloseTo(b[0], 6);
+      expect(a[1]).toBeCloseTo(b[1], 6);
+    }
+  });
+
+  test('without a key held, or in another mode, nothing moves', () => {
+    expect(press(at(1, 5, true))).toBeUndefined();
+    start(design, undefined, ['select']);
+    expect(press(at(1, 5, true), { shift: true })).toBeUndefined();
+  });
+
+  test('a drop where it started, Escape, and an edit during the drag change nothing', () => {
+    let d = press([0, 0], { shift: true })!;
+    d.move([50, 0]);
+    d.move([0, 0]);
+    d.drop();
+    expect(undoCount()).toBe(0);
+    d = press([0, 0], { shift: true })!;
+    d.move([50, 0]);
+    d.cancel();
+    expect(dragging.preview).toBeUndefined();
+    expect(undoCount()).toBe(0);
+    d = press([0, 0], { shift: true })!;
+    d.move([50, 0]);
+    app.dispatch({ type: 'nick', helix: 0, forward: true, offset: 5 });
+    d.move([60, 0]);
+    expect(dragging.preview).toBeUndefined();
+    d.drop();
+    expect(group().position).toEqual({ x: 3, y: 10, z: -1 });
+  });
+
+  test('a group without helices only gives an alert, when the button is released', () => {
+    const alert = vi.fn();
+    vi.stubGlobal('alert', alert);
+    start({ ...design, groups: new Map([...design.groups, ['empty', createGroup({ grid: 'square', helicesViewOrder: [] })]]) }, undefined, ['moveGroup']);
+    shownGroup = 'empty';
+    const d = press([0, 0], { shift: true })!;
+    d.move([50, 0]);
+    d.move([60, 0]);
+    expect(alert).not.toHaveBeenCalled();
+    expect(dragging.preview).toBeUndefined();
+    d.drop();
+    expect(alert).toHaveBeenCalledOnce();
+    expect(undoCount()).toBe(0);
+  });
+
+  test('the cursor is a crosshair with a key held', () => {
+    expect(main.crosshair!(event({ shift: true }))).toBe(true);
+    expect(main.crosshair!(event())).toBe(false);
   });
 });

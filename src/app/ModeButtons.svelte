@@ -33,7 +33,7 @@
     ligate: ['ligate', 'l', 'ligate: click an end of a strand to join it to the strand whose end is next to it.'],
     insertion: ['insertion', 'i', 'insertion: click a domain to add an insertion, Ctrl+click to add one on all helices of the group, and click an insertion to remove it.'],
     deletion: ['deletion', 'd', 'deletion: click a domain to add a deletion, Ctrl+click to add one on all helices of the group, and click a deletion to remove it.'],
-    moveGroup: ['move_group', 'm', 'move group: not yet available.'],
+    moveGroup: ['move_group', 'm', 'move group: Shift+drag or Ctrl+drag in the main view to move the helix group shown in the side view.'],
   };
 
   let shown = $state(true);

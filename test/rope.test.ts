@@ -483,7 +483,8 @@ test.each<EditMode>(['select', 'nick', 'pencil', 'moveGroup'])('in the %s mode, 
   start(plain, undefined, [mode]);
   for (const held of [SHIFT, CTRL, META]) {
     expect(main.boxes!(event(held))).toBe(mode === 'select');
-    expect(main.crosshair!(event(held))).toBe(false);
+    // there it is for moving the group
+    expect(main.crosshair!(event(held))).toBe(mode === 'moveGroup');
     for (const corner of around(0, 0, 6)) expect(main.press!(event(held), corner, 0)?.clicks).not.toBe(false);
     main.hover!(at(0, 3), 0);
     expectNoRope();

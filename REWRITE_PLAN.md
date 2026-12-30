@@ -304,7 +304,9 @@ Picking tests every shape of every strand, which takes well under a millisecond 
 
 - rope select: with Shift or Ctrl held, clicks add the corners of a polygon, and releasing the key selects what is inside. "Selection box intersection" in the Edit menu makes boxes and ropes select also what is only partly inside. The differences from the Dart version are listed at the top of src/app/rope.svelte.ts.
 
-Next: moving groups, context menus, copy and paste, and saving the modes and settings.
+- moving helix groups: Shift or Ctrl and a drag in the main view moves the group shown in the side view.
+
+Next: context menus, copy and paste, and saving the modes and settings.
 
 ## Phase 3: remaining features
 

@@ -1,5 +1,5 @@
-// Dragging strands, domains, ends of domains, free ends of extensions, and the slice bar in the main view, as in the
-// Dart version, with these differences:
+// Dragging strands, domains, ends of domains, free ends of extensions, helix groups and the slice bar in the main view, as
+// in the Dart version, with these differences:
 // - Pressing a part that is not selected selects only it, and then it moves alone, as in most editors. The Dart version
 //   adds it to the selection, so it moves with the others.
 // - A drag starts once the pointer is 4 pixels from the press, as a selection box does. In the Dart version any motion
@@ -17,9 +17,11 @@
 // - Strands or domains in several helix groups can't be moved: the Dart version says so at every move of the pointer,
 //   this says so once, when the button is released.
 // - With Shift, Ctrl or Cmd held nothing is dragged, also in the rope select mode, where the Dart version moves.
+// - A helix group being moved follows the pointer until the button is released, also if the key is released before it, and
+//   the wheel zooms meanwhile. In the Dart version releasing the key freezes it, and the next release anywhere drops it.
 // - An undo or other edit during a drag stops it, so that the drop doesn't edit a design that the preview didn't show.
 
-import { NM_TO_SVG, sliceBarOffset, type Point } from '../geometry/layout.ts';
+import { NM_TO_SVG, Placement, sliceBarOffset, type Point } from '../geometry/layout.ts';
 import { movedEnds, placeDomains, type MovedEnd } from '../reducers/moveDomainsEnds.ts';
 import { isSameAddress, placeStrands, type StrandsMove } from '../reducers/moveStrands.ts';
 import type { Design, Domain, Extension, Strand } from '../state/design.ts';
@@ -291,5 +293,34 @@ export function dragSliceBar(scene: Scene, groupName: string): Drag {
     },
     drop() {},
     cancel() { settings.sliceBarOffset = original; },
+  };
+}
+
+/**
+ * A helix group, up, down, left or right in the main view, by as much as the pointer moves from the press. Only a copy of
+ * its helices moves until it is dropped, as in the Dart version.
+ */
+export function dragGroup(scene: Scene, name: string, pressed: Point): Drag {
+  const { design, selectedHelices } = app.state, group = design?.groups.get(name);
+  const isEmpty = !design || ![...design.helices.values()].some((helix) => helix.group === name);
+  let position = group?.position;
+  return {
+    move([x, y]) {
+      const s = scene();
+      if (!s || !design || !group || isEmpty || edited(design)) return;
+      // the main view shows z from left to right, and y down
+      const { position: from } = group;
+      position = { x: from.x, y: from.y + (y - pressed[1]) / NM_TO_SVG, z: from.z + (x - pressed[0]) / NM_TO_SVG };
+      const placement = new Placement({ ...group, position });
+      const places = new Map([...s.places].filter(([, place]) => place.helix.group === name).map(([idx, place]) => [idx, { ...place, placement }]));
+      dragging.preview = { helices: { places, selected: selectedHelices }, allowed: true };
+    },
+    drop() {
+      dragging.preview = undefined;
+      if (isEmpty) return alert('Cannot move a helix group that has no helices in it.');
+      if (!design || !group || !position || edited(design)) return;
+      app.dispatch({ type: 'changeGroup', name, what: 'move', fields: { position } });
+    },
+    cancel() { dragging.preview = undefined; },
   };
 }
