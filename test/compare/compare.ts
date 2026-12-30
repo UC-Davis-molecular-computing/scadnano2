@@ -7,6 +7,7 @@ import { join, relative } from 'node:path';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import type { Action } from '../../src/actions.ts';
 import { appReducer } from '../../src/reducers/appReducer.ts';
+import { removeHelices } from '../../src/reducers/helices.ts';
 import { isSameModification } from '../../src/reducers/modifications.ts';
 import { INITIAL_STATE, type AppState } from '../../src/state/appState.ts';
 import { readCopiedStrands } from '../../src/state/copiedStrands.ts';
@@ -19,7 +20,7 @@ import {
 import { readDesign } from '../../src/state/readDesign.ts';
 import { writeDesign } from '../../src/state/writeDesign.ts';
 import { firstDifference, ignoreIntendedDifferences } from './intendedDifferences.ts';
-import { createRandom, randomAction, randomDnaEdit, randomFieldEdit, randomModificationEdit, randomDomainsEndsMove, randomLengthChange, randomMove, randomPartsDeletion, type PartsDeletion } from './randomActions.ts';
+import { createRandom, randomAction, randomDnaEdit, randomFieldEdit, randomHelixEdit, randomModificationEdit, randomDomainsEndsMove, randomLengthChange, randomMove, randomPartsDeletion, type PartsDeletion } from './randomActions.ts';
 import { loadReference, type RunReference } from './reference.ts';
 
 interface Task { readonly path: string; readonly name: string; readonly edits: number; readonly seed: number; readonly kind: Kind }
@@ -68,6 +69,11 @@ function dartLigatesWrongDomain(design: Design, end: DomainEnd): boolean {
  * several parts, it joins the last to the first even if a deleted domain was between them.
  */
 function dartJoinsUnrelatedParts(design: Design, action: Action | PartsDeletion): boolean {
+  if (action.type === 'removeGroup') {
+    // Dart removes the helices of the group one at a time
+    return [...design.helices.values()].filter((helix) => helix.group === action.name).some((helix, i, all) =>
+      dartJoinsUnrelatedParts(removeHelices(design, all.slice(0, i).map((h) => h.idx)), { type: 'removeHelix', helix: helix.idx }));
+  }
   if (action.type !== 'removeHelix' && action.type !== 'deleteParts') return false;
   const found = action.type === 'deleteParts' ? findParts(design, action.parts) : undefined;
   return design.strands.some((strand) => {
@@ -205,12 +211,16 @@ function compare(task: Task, reference: RunReference): Result {
   let firstReversal = Infinity;
   let firstInsertionDeletionEdit = Infinity;
   let firstLengthEdit = Infinity;
+  let firstRollEdit = Infinity;
+  let viewOrderChangedSincePaste = false;
+  // Dart keeps a copy of the grid in each helix, and does not change it when the helix moves to a group with another grid
+  let staleHelixGrid = false;
   let inlined = Infinity;
   let unevenHelices: ReadonlySet<number> = new Set();
   const random = createRandom(task.seed);
   for (let i = 0; i < task.edits; i++) {
     const action = task.kind !== 'moves' && random(6) === 0
-      ? [randomDnaEdit, randomModificationEdit, randomFieldEdit][random(3)]!(state.design!, random)
+      ? [randomDnaEdit, randomModificationEdit, randomFieldEdit, randomHelixEdit][random(4)]!(state.design!, random)
       : task.kind === 'moves' ? (random(4) === 0 ? randomDomainsEndsMove(state.design!, random) : randomMove(state, random))
       : task.kind === 'parts' && i === task.edits - 1 ? { type: 'inlineInsertionsDeletions' } as const
       : task.kind === 'parts' && random(4) > 0
@@ -251,22 +261,55 @@ function compare(task: Task, reference: RunReference): Result {
         continue;
       }
     }
+    if (action.type === 'setGrid' && state.design!.groups.get(action.group)?.grid === 'none' && action.grid !== 'none') {
+      result.intended.push('Dart uses z in place of x for the grid position nearest to a position (these edits are skipped)');
+      continue;
+    }
+    if (action.type === 'joinEndsByCrossovers' && [...state.design!.groups.keys()].some((name) =>
+      !action.ends.some((end) => state.design!.helices.get(end.helix)!.group === name))) {
+      result.intended.push('Dart crashes joining ends by crossovers unless every group has a selected end (these edits are skipped)');
+      continue;
+    }
+    if ((action.type === 'relaxRolls' || action.type === 'unstrainCrossover') && staleHelixGrid) {
+      result.intended.push('Dart places a helix moved to a group with another grid by its old grid (these edits are skipped)');
+      continue;
+    }
+    if (action.type === 'relaxRolls' && state.design!.strands.some((strand) => strand.circular)) {
+      result.intended.push('Dart leaves out the crossover that closes a circular strand when relaxing rolls (these edits are skipped)');
+      continue;
+    }
+    if (action.type === 'fitHelicesToDomains') {
+      const idxs = action.helices === 'all' || action.sameMax ? [...state.design!.helices.keys()] : action.helices;
+      if (idxs.some((idx) => (domainsByHelix(state.design!).get(idx) ?? []).length === 0)) {
+        result.intended.push('Dart crashes fitting the smallest offset of a helix without domains, and makes the largest 10 (these edits are skipped)');
+        continue;
+      }
+    }
     if (action.type === 'assignDnaComplementsFromBoundStrands' && firstCircleEdit < Infinity) {
       result.intended.push('Dart may have lost DNA when making a strand circular or linear, and copies that loss to bound strands (these edits are skipped)');
       continue;
     }
-    if (action.type === 'moveStrands' && action.to.offset === action.from.offset && action.to.forward === action.from.forward) {
+    // Dart sees no move when only the group changes
+    const copied = action.type === 'pasteStrands' && action.to ? readCopiedStrands(action.text) : undefined;
+    const move = action.type === 'moveStrands' ? { from: action.from, to: action.to }
+      : action.type === 'pasteStrands' && action.to && copied ? { from: copied.from, to: action.to } : undefined;
+    if (move && move.to.offset === move.from.offset && move.to.forward === move.from.forward) {
       const row = ({ helix }: Address): number => {
-        const { group } = state.design!.helices.get(helix)!;
-        return state.design!.groups.get(group)!.helicesViewOrder.indexOf(helix);
+        const group = state.design!.helices.get(helix)?.group;
+        return group ? state.design!.groups.get(group)!.helicesViewOrder.indexOf(helix) : -1;
       };
       const groupOf = ({ helix }: Address): string | undefined => state.design!.helices.get(helix)?.group;
-      if (groupOf(action.to) !== groupOf(action.from) && row(action.to) === row(action.from)) {
-        result.intended.push('Dart ignores moving strands to the same row and offset of another group (these edits are skipped)');
+      const fromRow = copied ? copied.helicesViewOrder.indexOf(move.from.helix) : row(move.from);
+      if (groupOf(move.to) !== groupOf(move.from) && row(move.to) === fromRow) {
+        result.intended.push('Dart ignores moving or pasting strands to the same row and offset of another group (these edits are skipped)');
         continue;
       }
     }
     const lastTo = state.lastPaste?.to;
+    if (action.type === 'pasteStrands' && !action.to && lastTo && state.lastPaste!.text === action.text && viewOrderChangedSincePaste) {
+      result.intended.push('Dart pastes again with the order of helices from before helices were added, removed or reordered (these edits are skipped)');
+      continue;
+    }
     if (action.type === 'pasteStrands' && !action.to && lastTo && state.lastPaste!.text === action.text && state.lastPaste!.step) {
       const order = state.design!.groups.get(state.design!.helices.get(lastTo.helix)!.group)!.helicesViewOrder;
       if (order.indexOf(lastTo.helix) + state.lastPaste!.step.rowsDown >= order.length) {
@@ -328,6 +371,14 @@ function compare(task: Task, reference: RunReference): Result {
       (action.type === 'deleteParts' && action.modes.includes('extension'))) {
       firstLengthEdit = Math.min(firstLengthEdit, saved.length);
     }
+    if (action.type === 'pasteStrands') viewOrderChangedSincePaste = false;
+    if (action.type === 'moveHelicesToGroup' && next.design !== state.design && action.helices.some((idx) =>
+      state.design!.groups.get(state.design!.helices.get(idx)?.group ?? action.group)!.grid !== state.design!.groups.get(action.group)!.grid)) {
+      staleHelixGrid = true;
+    }
+    const viewOrders = (design: Design | null): string => JSON.stringify([...design?.groups ?? []].map(([name, g]) => [name, g.helicesViewOrder]));
+    if (viewOrders(state.design) !== viewOrders(next.design)) viewOrderChangedSincePaste = true;
+    if (action.type === 'relaxRolls' || action.type === 'unstrainCrossover') firstRollEdit = Math.min(firstRollEdit, saved.length);
     if (action.type === 'inlineInsertionsDeletions') {
       inlined = saved.length;
       unevenHelices = helicesWithUnevenInsertions(state.design!);
@@ -360,7 +411,7 @@ function compare(task: Task, reference: RunReference): Result {
     if (ours === other) continue;
     const [a, b] = ignoreIntendedDifferences(JSON.parse(ours), JSON.parse(other), {
       circleEdit: i >= firstCircleEdit, reversal: i >= firstReversal, insertionDeletionEdit: i >= firstInsertionDeletionEdit,
-      lengthEdit: i >= firstLengthEdit, inlined: i >= inlined, unevenHelices,
+      lengthEdit: i >= firstLengthEdit, inlined: i >= inlined, unevenHelices, rollEdit: i >= firstRollEdit, staleHelixGrid,
     }, (what) => result.intended.push(what));
     const difference = firstDifference(a, b);
     if (difference) {

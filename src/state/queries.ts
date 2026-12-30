@@ -3,7 +3,7 @@
 
 import {
   DEFAULT_GROUP_NAME, DEFAULT_MAX_OFFSET, WILDCARD,
-  type Design, type Domain, type Geometry, type Grid, type Helix, type HelixGroup, type Position3D, type Strand, type Substrand,
+  type Design, type Domain, type Geometry, type Grid, type GridPosition, type Helix, type HelixGroup, type Position3D, type Strand, type Substrand,
 } from './design.ts';
 
 /** Position of a base on a helix. */
@@ -245,7 +245,7 @@ export function unreachable(message: string): never {
  * Where offset 0 of the helix is, in nanometers, within its group: its `position`, or else the place of its grid
  * position, at the height of its smallest offset.
  */
-export function helixPosition(helix: Helix, grid: Grid, geometry: Geometry): Position3D {
+export function helixPosition(helix: Pick<Helix, 'position' | 'gridPosition' | 'minOffset'>, grid: Grid, geometry: Geometry): Position3D {
   if (helix.position) return helix.position;
   const { h, v } = helix.gridPosition!;
   const odd = (n: number): boolean => Math.abs(n % 2) === 1;
@@ -256,4 +256,21 @@ export function helixPosition(helix: Helix, grid: Grid, geometry: Geometry): Pos
     : [h, v];
   const distance = 2 * geometry.helixRadius + geometry.interHelixGap;
   return { x: x * distance, y: y * distance, z: helix.minOffset * geometry.risePerBasePair };
+}
+
+/** The grid position nearest to a place within a group, in nanometers. The inverse of `helixPosition` for grids. */
+export function nearestGridPosition({ x, y }: Position3D, grid: Exclude<Grid, 'none'>, geometry: Geometry): GridPosition {
+  const distance = 2 * geometry.helixRadius + geometry.interHelixGap;
+  let [px, py] = [x / distance, y / distance];
+  // halves away from zero, as in Dart, so that the grid is the same on both sides of 0
+  const round = (n: number): number => Math.sign(n) * Math.round(Math.abs(n)) || 0;
+  const odd = (n: number): boolean => Math.abs(n % 2) === 1;
+  const mod3 = (n: number): number => ((Math.floor(n) % 3) + 3) % 3;
+  const sin60 = Math.sin(Math.PI / 3), cos60 = Math.cos(Math.PI / 3);
+  if (grid === 'square') return { h: round(px), v: round(py) };
+  const h = round(px / sin60);
+  if (grid === 'hex') return { h, v: round(odd(h) ? py - cos60 : py) };
+  if (!odd(h) && mod3(py) === 2) py -= 0.5;
+  if (odd(h) && mod3(py - cos60) === 1) py -= cos60;
+  return { h, v: round(py / 1.5) };
 }

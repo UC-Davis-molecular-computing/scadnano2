@@ -3,7 +3,8 @@
 import type { DnaAssignment } from './reducers/dna.ts';
 import type { ModificationTarget } from './reducers/modifications.ts';
 import type { StrandFields, SubstrandFields, VendorFieldsChange } from './reducers/strandFields.ts';
-import type { Design, GridPosition, Modification, Position3D } from './state/design.ts';
+import type { Design, Geometry, Grid, GridPosition, HelixGroup, Modification, Position3D } from './state/design.ts';
+import type { GroupFields, Helices, MajorTicksChange } from './reducers/helices.ts';
 import type { Part, SelectMode } from './state/parts.ts';
 import type { Address, DomainEnd } from './state/queries.ts';
 import type { ExtensionFields } from './reducers/loopoutsExtensions.ts';
@@ -20,6 +21,34 @@ export type EditAction =
    * a scaffold, otherwise that of the strand with `firstEnd`.
    */
   | { readonly type: 'joinStrandsByCrossover'; readonly firstEnd: DomainEnd; readonly secondEnd: DomainEnd }
+  /** See `joinEndsByCrossovers`. */
+  | { readonly type: 'joinEndsByCrossovers'; readonly ends: readonly DomainEnd[] }
+  | { readonly type: 'setHelixOffsets'; readonly helices: Helices; readonly minOffset?: number; readonly maxOffset?: number }
+  | { readonly type: 'fitHelicesToDomains'; readonly helices: Helices; readonly side: 'min' | 'max'; readonly sameMax?: boolean }
+  | { readonly type: 'setMajorTicks'; readonly helices: Helices; readonly change: MajorTicksChange }
+  | { readonly type: 'setHelixRoll'; readonly helix: number; readonly roll: number }
+  | { readonly type: 'relaxRolls'; readonly helices: Helices }
+  /**
+   * At a crossover, turns each of its two helices so that the backbone points at the other one. `anchor` is the offset of
+   * the end of the domain on `helix` at the crossover.
+   */
+  | {
+    readonly type: 'unstrainCrossover';
+    readonly rolls: readonly { readonly helix: number; readonly other: number; readonly forward: boolean; readonly anchor: number }[];
+  }
+  /** Pairs of old and new idx. */
+  | { readonly type: 'changeHelixIdxs'; readonly replacements: readonly (readonly [number, number])[] }
+  | ({ readonly type: 'setHelixPosition'; readonly helix: number } & ({ readonly gridPosition: GridPosition } | { readonly position: Position3D }))
+  | { readonly type: 'addGroup'; readonly name: string; readonly fields: Partial<Omit<HelixGroup, 'helicesViewOrder'>> }
+  | { readonly type: 'removeGroup'; readonly name: string }
+  /** See `changeGroup`. `what` only says what the Edit menu calls it. */
+  | {
+    readonly type: 'changeGroup'; readonly name: string; readonly what?: 'move' | 'geometry';
+    readonly fields: GroupFields & { readonly newName?: string; readonly geometry?: Geometry | null };
+  }
+  | { readonly type: 'setGrid'; readonly group: string; readonly grid: Grid }
+  | { readonly type: 'moveHelicesToGroup'; readonly helices: readonly number[]; readonly group: string }
+  | { readonly type: 'setGeometry'; readonly geometry: Geometry }
   /** A new staple strand with one domain from `start` to `end` (exclusive). */
   | { readonly type: 'addStrand'; readonly helix: number; readonly forward: boolean; readonly start: number; readonly end: number }
   /** See `moveLinker`. `linker` only says what the Edit menu calls it. */
@@ -142,8 +171,25 @@ export function describeAction(action: EditAction): string {
     case 'nick': return 'nick';
     case 'ligate': return 'ligate';
     case 'joinStrandsByCrossover': return 'add crossover';
+    case 'joinEndsByCrossovers': return 'join strands by multiple crossovers';
     case 'moveLinker': return `move ${action.linker}`;
     case 'addStrand': return 'create strand';
+    case 'setHelixOffsets': return action.helices === 'all' ? 'change all helix offsets' : 'change helix offset';
+    case 'fitHelicesToDomains': return `set helix ${action.side} offset`;
+    case 'setMajorTicks': return action.change.ticks ? 'change helix major ticks'
+      : action.change.distance !== undefined || action.change.periodicDistances ? 'change helix major tick distance' : 'change helix major tick start';
+    case 'setHelixRoll': return 'set helix roll';
+    case 'relaxRolls': return 'set helix rolls to unstrain crossovers';
+    case 'unstrainCrossover': return 'unstrain backbone at crossover';
+    case 'changeHelixIdxs': return 'set helix idx';
+    case 'setHelixPosition': return 'gridPosition' in action ? 'set helix grid position' : 'set helix position';
+    case 'addGroup': return 'create new helix group';
+    case 'removeGroup': return 'remove group';
+    case 'changeGroup': return action.what === 'move' ? 'move helix group'
+      : action.what === 'geometry' ? 'set helix group geometric parameters' : 'adjust helix group';
+    case 'setGrid': return 'change grid';
+    case 'moveHelicesToGroup': return 'move helices to group';
+    case 'setGeometry': return 'set geometric parameters';
     case 'addHelix': return 'create helix';
     case 'removeHelix': return 'delete helix';
     case 'deleteSelectedHelices': return 'delete selected helices';

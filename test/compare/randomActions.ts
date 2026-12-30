@@ -1,6 +1,6 @@
 import type { Action, EditAction } from '../../src/actions.ts';
 import type { AppState } from '../../src/state/appState.ts';
-import type { Design, Domain } from '../../src/state/design.ts';
+import type { Design, Domain, Geometry } from '../../src/state/design.ts';
 import { writeCopiedStrands } from '../../src/state/copiedStrands.ts';
 import { END_MODES, partsOf, type Part, type SelectMode } from '../../src/state/parts.ts';
 import { domainsOf, end3p, end5p, firstDomain, lastDomain, strandDnaLength, type Address, type DomainEnd } from '../../src/state/queries.ts';
@@ -148,6 +148,7 @@ export function randomModificationEdit(design: Design, random: Random): EditActi
     const at = { helix: firstDomain(strand).helix, forward: firstDomain(strand).forward, offset: firstDomain(strand).start };
     if (location !== 'internal') return [{ strand: at }];
     const existing = [...strand.modificationsInt.keys()];
+    if (existing.length === 0 && strandDnaLength(strand) === 0) return []; // every base deleted
     const baseIdx = existing.length > 0 && random(2) === 0 ? pickFrom(existing, random)! : random(strandDnaLength(strand));
     return [{ strand: at, baseIdx }];
   });
@@ -200,6 +201,87 @@ export function randomFieldEdit(design: Design, random: Random): EditAction | un
 }
 
 /** Assigns or removes DNA, or names domains after bound domains. */
+/** Helix and group edits, as the side menu and helix context menu make them. */
+export function randomHelixEdit(design: Design, random: Random): EditAction | undefined {
+  const helices = [...design.helices.values()];
+  const helix = pickFrom(helices, random);
+  const groupNames = [...design.groups.keys()];
+  const groupName = helix?.group ?? groupNames[0]!;
+  const group = design.groups.get(groupName)!;
+  const which = (): readonly number[] | 'all' => random(3) === 0 ? 'all' : helix ? [helix.idx] : [];
+  switch (random(15)) {
+    case 13: return { type: 'relaxRolls', helices: which() };
+    case 14: {
+      const crossovers = design.strands.flatMap((strand) => strand.substrands.flatMap((ss, i) => {
+        const next = strand.substrands[i + 1];
+        return ss.type === 'domain' && next?.type === 'domain' ? [[ss, next] as const] : [];
+      }));
+      const picked = pickFrom(crossovers, random);
+      if (!picked) return undefined;
+      const [before, after] = picked;
+      return {
+        type: 'unstrainCrossover', rolls: [
+          { helix: before.helix, other: after.helix, forward: before.forward, anchor: end3p(before).offset },
+          { helix: after.helix, other: before.helix, forward: after.forward, anchor: end5p(after).offset },
+        ],
+      };
+    }
+    case 0: {
+      const min = random(2) === 0 ? random(3) * 8 - 8 : undefined;
+      return { type: 'setHelixOffsets', helices: which(), minOffset: min, maxOffset: min === undefined || random(2) === 0 ? 8 * (1 + random(12)) : undefined };
+    }
+    case 1: {
+      const side = random(2) === 0 ? 'min' : 'max';
+      return { type: 'fitHelicesToDomains', helices: which(), side, sameMax: side === 'max' && random(4) === 0 };
+    }
+    case 2: {
+      const change = random(4) === 0 ? { start: random(16) } : random(3) === 0 ? { ticks: [random(4), 10 + random(10)] }
+        : random(2) === 0 ? { distance: 5 + random(10) } : { periodicDistances: [7, 7, 8] };
+      return helix && { type: 'setMajorTicks', helices: [helix.idx], change };
+    }
+    case 3: return helix && { type: 'setHelixRoll', helix: helix.idx, roll: random(360) };
+    case 4: {
+      if (helices.length === 0) return undefined;
+      const chosen = [...new Set(Array.from({ length: 1 + random(3) }, () => pickFrom(helices, random)!.idx))];
+      const replacements = random(3) === 0 && chosen.length > 1
+        ? chosen.map((idx, i) => [idx, chosen[(i + 1) % chosen.length]!] as const)
+        : chosen.map((idx) => [idx, random(4) === 0 ? pickFrom(helices, random)!.idx : 20 + random(30)] as const);
+      return { type: 'changeHelixIdxs', replacements };
+    }
+    case 5:
+      if (!helix) return undefined;
+      return group.grid === 'none'
+        ? { type: 'setHelixPosition', helix: helix.idx, position: { x: random(20) - 10, y: random(20) - 10, z: random(5) } }
+        : { type: 'setHelixPosition', helix: helix.idx, gridPosition: { h: random(6) - 1, v: random(6) - 1 } };
+    case 6: return {
+      type: 'addGroup', name: random(3) === 0 ? groupName : `g${random(5)}`,
+      fields: { grid: pickFrom(['square', 'honeycomb', 'hex', 'none'] as const, random)!, position: { x: random(30), y: random(30), z: 0 }, pitch: random(4) * 45 },
+    };
+    case 7: return { type: 'removeGroup', name: groupName };
+    case 8: {
+      const fields = random(3) === 0 ? { newName: random(3) === 0 ? pickFrom(groupNames, random)! : `r${random(5)}` }
+        : random(2) === 0 ? { position: { x: random(30), y: random(30), z: random(3) }, pitch: random(4) * 90, yaw: random(2) * 30, roll: random(2) * 15 }
+        : { helicesViewOrder: [...group.helicesViewOrder].sort(() => random(3) - 1) };
+      return { type: 'changeGroup', name: groupName, fields };
+    }
+    case 9: return { type: 'changeGroup', name: groupName, what: 'geometry', fields: { geometry: randomGeometry(random) } };
+    case 10: return { type: 'setGrid', group: groupName, grid: pickFrom(['square', 'honeycomb', 'hex', 'none'] as const, random)! };
+    case 11: {
+      if (helices.length === 0) return undefined;
+      const chosen = [...new Set(Array.from({ length: 1 + random(3) }, () => pickFrom(helices, random)!.idx))];
+      return { type: 'moveHelicesToGroup', helices: chosen, group: pickFrom(groupNames, random)! };
+    }
+    default: return { type: 'setGeometry', geometry: randomGeometry(random) };
+  }
+}
+
+function randomGeometry(random: Random): Geometry {
+  return {
+    risePerBasePair: pickFrom([0.332, 0.34], random)!, helixRadius: pickFrom([1, 1.2], random)!, interHelixGap: pickFrom([1, 0.5], random)!,
+    basesPerTurn: pickFrom([10.5, 10.4], random)!, minorGrooveAngle: pickFrom([150, 140], random)!, unknownFields: {},
+  };
+}
+
 export function randomDnaEdit(design: Design, random: Random): EditAction | undefined {
   const strand = pickFrom(design.strands, random);
   if (!strand) return undefined;
@@ -272,6 +354,14 @@ export function randomAction(state: AppState, random: (below: number) => number)
     const fixed = pick(ends);
     const to = fixed && strandEnds(pick(design.strands)!).find((end) => end.is5p !== fixed.end.is5p);
     return fixed && to && { type: 'moveLinker', fixedEnd: fixed.end, to, linker: fixed.linker };
+  }
+  if (kind < 97) {
+    // ends at an offset where several strands end, and maybe a few others
+    const all = design.strands.flatMap(strandEnds);
+    const byOffset = Map.groupBy(all, (end) => end.offset);
+    const atOffset = pick([...byOffset.values()].filter((ends) => ends.length > 1)) ?? [];
+    const ends = [...new Set([...atOffset.filter(() => random(4) > 0), ...Array.from({ length: random(3) }, () => pick(all)!)])].filter(Boolean);
+    return ends.length === 0 ? undefined : { type: 'joinEndsByCrossovers', ends };
   }
   const firstEnd = pick(strandEnds(strand));
   const other = random(4) === 0 ? strand : pick(design.strands)!;

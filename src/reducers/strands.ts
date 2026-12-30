@@ -116,6 +116,35 @@ export function joinStrandsByCrossover(design: Design, firstEnd: DomainEnd, seco
   return replaceStrands(design, [first, second], [joined]);
 }
 
+/**
+ * Joins strand ends by crossovers, in pairs: in each group, a 5' end and a 3' end at the same offset, on helices in
+ * opposite directions, as https://github.com/UC-Davis-molecular-computing/scadnano/issues/581 describes. Ends are taken
+ * in the order of helices in the group, then forward before reverse; each pairs with the first later end that fits.
+ * Ends that are not the end of a strand, or find no pair, are left alone.
+ */
+export function joinEndsByCrossovers(design: Design, ends: readonly DomainEnd[]): Design {
+  const pairs: [DomainEnd, DomainEnd][] = [];
+  for (const [name, group] of design.groups) {
+    const row = (end: DomainEnd): number => group.helicesViewOrder.indexOf(end.helix);
+    const inGroup = ends.filter((end) => design.helices.get(end.helix)?.group === name)
+      .sort((a, b) => row(a) - row(b) || Number(b.forward) - Number(a.forward) || a.offset - b.offset);
+    const byOffset = new Map<number, DomainEnd[]>();
+    for (const end of inGroup) byOffset.set(end.offset, [...byOffset.get(end.offset) ?? [], end]);
+    for (const atOffset of byOffset.values()) {
+      const chosen = new Set<DomainEnd>();
+      atOffset.forEach((end, i) => {
+        if (chosen.has(end)) return;
+        const other = atOffset.slice(i + 1).find((o) => !chosen.has(o) && o.is5p !== end.is5p && o.forward !== end.forward && o.helix !== end.helix);
+        if (!other) return;
+        pairs.push([end, other]);
+        chosen.add(end).add(other);
+      });
+    }
+  }
+  // the 3' end first, so that the joined strand keeps the fields of the strand with the 3' end, as in the Dart version
+  return pairs.reduce((d, [a, b]) => a.is5p ? joinStrandsByCrossover(d, b, a) : joinStrandsByCrossover(d, a, b), design);
+}
+
 /** Joins the 3' end of `first` to the 5' end of `second`. `substrands` are those of the new strand. */
 function joinStrands(
   first: Strand, second: Strand, substrands: readonly Substrand[], preferFirst: boolean,

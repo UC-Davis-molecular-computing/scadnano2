@@ -2,7 +2,11 @@ import { describeAction, type Action, type EditAction } from '../actions.ts';
 import { EMPTY_UNDO_REDO, INITIAL_STATE, type AppState, type UndoItem } from '../state/appState.ts';
 import { STAPLE_COLORS, type Color, type Design } from '../state/design.ts';
 import { deleteParts } from './deleteSelected.ts';
-import { addHelix, removeHelices } from './helices.ts';
+import {
+  addGroup, addHelix, changeGroup, changeHelixIdxs, fitHelicesToDomains, moveHelicesToGroup, removeGroup, removeHelices, setGeometry, setGrid,
+  setHelixOffsets, setHelixPosition, setHelixRoll, setMajorTicks,
+} from './helices.ts';
+import { relaxRolls, rollTowards } from './rolls.ts';
 import { inlineInsertionsDeletions } from './inlineInsertionsDeletions.ts';
 import { addInsertionOrDeletion, removeInsertionOrDeletion, setInsertionLengths } from './insertionsDeletions.ts';
 import { addExtension, changeExtensions, setLoopoutLengths } from './loopoutsExtensions.ts';
@@ -20,7 +24,7 @@ import {
   addSelectModes, clearSelection, select, selectAll, selectHelices, selectSimilarStrands, selectStrands, toggleSelectMode,
   withDesign,
 } from './selection.ts';
-import { addStrand, deleteStrands, joinStrandsByCrossover, ligate, moveLinker, nick } from './strands.ts';
+import { addStrand, deleteStrands, joinEndsByCrossovers, joinStrandsByCrossover, ligate, moveLinker, nick } from './strands.ts';
 
 /** Returns the state after the action. If the action changes nothing, returns the same state. */
 export function appReducer(state: AppState = INITIAL_STATE, action: Action): AppState {
@@ -63,7 +67,11 @@ function edit(state: AppState, action: EditAction): AppState {
   }
   const design = editDesign(state, state.design, action, takeStapleColor);
   if (design === state.design) return state;
-  const edited = { ...withDesign(state, design), nextStapleColor };
+  // the selected helices keep being selected under their new idxs
+  const selectedHelices = action.type === 'changeHelixIdxs'
+    ? new Set([...state.selectedHelices].map((idx) => new Map(action.replacements).get(idx) ?? idx))
+    : state.selectedHelices;
+  const edited = { ...withDesign({ ...state, selectedHelices }, design), nextStapleColor };
   // One moved strand is not selected. Otherwise, dragging one strand after another would select more and more of them.
   return action.type === 'moveStrands' && action.strands.length > 1 ? selectNewStrands(state, edited) : edited;
 }
@@ -81,8 +89,24 @@ function editDesign(
     case 'nick': return nick(design, action, takeStapleColor);
     case 'ligate': return ligate(design, action.end);
     case 'joinStrandsByCrossover': return joinStrandsByCrossover(design, action.firstEnd, action.secondEnd);
+    case 'joinEndsByCrossovers': return joinEndsByCrossovers(design, action.ends);
     case 'moveLinker': return moveLinker(design, action.fixedEnd, action.to);
     case 'addStrand': return addStrand(design, action, takeStapleColor);
+    case 'setHelixOffsets': return setHelixOffsets(design, action.helices, action);
+    case 'fitHelicesToDomains': return fitHelicesToDomains(design, action.helices, action.side, action.sameMax);
+    case 'setMajorTicks': return setMajorTicks(design, action.helices, action.change);
+    case 'setHelixRoll': return setHelixRoll(design, action.helix, action.roll);
+    case 'relaxRolls': return relaxRolls(design, action.helices);
+    case 'unstrainCrossover':
+      return action.rolls.reduce((d, { helix, other, forward, anchor }) => rollTowards(d, helix, other, forward, anchor), design);
+    case 'changeHelixIdxs': return changeHelixIdxs(design, new Map(action.replacements));
+    case 'setHelixPosition': return setHelixPosition(design, action.helix, action);
+    case 'addGroup': return addGroup(design, action.name, action.fields);
+    case 'removeGroup': return removeGroup(design, action.name);
+    case 'changeGroup': return changeGroup(design, action.name, action.fields);
+    case 'setGrid': return setGrid(design, action.group, action.grid);
+    case 'moveHelicesToGroup': return moveHelicesToGroup(design, action.helices, action.group);
+    case 'setGeometry': return setGeometry(design, action.geometry);
     case 'addHelix': return addHelix(design, action);
     case 'removeHelix': return removeHelices(design, [action.helix]);
     case 'deleteSelectedHelices': return removeHelices(design, state.selectedHelices);

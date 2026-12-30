@@ -14,6 +14,9 @@ import 'package:scadnano_reducers/src/reducers/assign_or_remove_dna_reducer.dart
 import 'package:scadnano_state_actions/src/state/dna_assign_options.dart';
 import 'package:scadnano_state_actions/src/state/modification.dart';
 import 'package:scadnano_state_actions/src/state/potential_crossover.dart';
+import 'package:scadnano_state_actions/src/state/geometry.dart';
+import 'package:scadnano_state_actions/src/state/grid.dart';
+import 'package:scadnano_state_actions/src/state/group.dart';
 import 'package:scadnano_state_actions/src/state/substrand.dart';
 import 'package:scadnano_state_actions/src/state/vendor_fields.dart';
 import 'package:color/color.dart';
@@ -383,6 +386,149 @@ AppState paste_strands(AppState state, Map<String, dynamic> map) {
 
 String? last_text = null;
 
+Geometry parse_geometry(Map<String, dynamic> g) => Geometry(
+  rise_per_base_pair: g['risePerBasePair'].toDouble(),
+  helix_radius: g['helixRadius'].toDouble(),
+  inter_helix_gap: g['interHelixGap'].toDouble(),
+  bases_per_turn: g['basesPerTurn'].toDouble(),
+  minor_groove_angle: g['minorGrooveAngle'].toDouble(),
+);
+
+Position3D parse_position(Map<String, dynamic> p) =>
+    Position3D(x: p['x'].toDouble(), y: p['y'].toDouble(), z: p['z'].toDouble());
+
+// Helix and group edits as the Dart app's menus and dialogs make them, with the checks of its middleware.
+AppState change_helices(AppState state, Map<String, dynamic> map) {
+  var design = state.design;
+  List<int> idxs(dynamic which) => which == 'all' ? design.helices.keys.toList() : [for (var i in which) i as int];
+  actions.UndoableAction batch(List<actions.UndoableAction> all) => actions.BatchAction(all, '');
+  AppState apply(actions.UndoableAction action) => app_state_reducer(state, action);
+  switch (map['type']) {
+    case 'setHelixOffsets':
+      int? min_offset = map['minOffset'], max_offset = map['maxOffset'];
+      for (int idx in idxs(map['helices'])) {
+        var helix = design.helices[idx]!;
+        if ((min_offset ?? helix.min_offset) >= (max_offset ?? helix.max_offset)) return state; // the dialog's bounds
+        if (design.domains_on_helix(idx).isEmpty) continue;
+        if (min_offset != null && min_offset > design.min_offset_of_strands_at(idx)) return state;
+        if (max_offset != null && max_offset < design.max_offset_of_strands_at(idx)) return state;
+      }
+      return apply(
+        map['helices'] == 'all'
+            ? actions.HelixOffsetChangeAll(min_offset: min_offset, max_offset: max_offset)
+            : batch([
+                for (int idx in idxs(map['helices']))
+                  actions.HelixOffsetChange(helix_idx: idx, min_offset: min_offset, max_offset: max_offset),
+              ]),
+      );
+    case 'fitHelicesToDomains':
+      bool all = map['helices'] == 'all';
+      if (map['sameMax'] == true) return apply(actions.HelixMaxOffsetSetByDomainsAllSameMax());
+      if (map['side'] == 'min') {
+        return apply(
+          all
+              ? actions.HelixMinOffsetSetByDomainsAll()
+              : batch([for (int idx in idxs(map['helices'])) actions.HelixMinOffsetSetByDomains(helix_idx: idx)]),
+        );
+      }
+      return apply(
+        all
+            ? actions.HelixMaxOffsetSetByDomainsAll()
+            : batch([for (int idx in idxs(map['helices'])) actions.HelixMaxOffsetSetByDomains(helix_idx: idx)]),
+      );
+    case 'setMajorTicks':
+      var change = map['change'] as Map<String, dynamic>;
+      return apply(
+        batch([
+          for (int idx in idxs(map['helices'])) ...[
+            if (change['start'] != null) actions.HelixMajorTickStartChange(helix_idx: idx, major_tick_start: change['start']),
+            if (change['distance'] != null)
+              actions.HelixMajorTickDistanceChange(helix_idx: idx, major_tick_distance: change['distance']),
+            if (change['periodicDistances'] != null)
+              actions.HelixMajorTickPeriodicDistancesChange(
+                helix_idx: idx,
+                major_tick_periodic_distances: BuiltList<int>.from(change['periodicDistances']),
+              ),
+            if (change['ticks'] != null)
+              actions.HelixMajorTicksChange(helix_idx: idx, major_ticks: BuiltList<int>.from(change['ticks'])),
+          ],
+        ]),
+      );
+    case 'setHelixRoll':
+      return apply(actions.HelixRollSet(helix_idx: map['helix'], roll: map['roll'].toDouble()));
+    case 'relaxRolls':
+      if (map['helices'] == 'all') return apply(actions.RelaxHelixRolls(only_selected: false));
+      state = state.rebuild((b) => b..ui_state.storables.side_selected_helix_idxs.replace(idxs(map['helices'])));
+      return apply(actions.RelaxHelixRolls(only_selected: true));
+    case 'unstrainCrossover':
+      return apply(
+        actions.BatchAction([
+          for (var roll in map['rolls']) actions.HelixRollSetAtOther(roll['helix'], roll['other'], roll['forward'], roll['anchor']),
+        ], 'unstrain backbone at crossover'),
+      );
+    case 'changeHelixIdxs':
+      Map<int, int> replacements = {for (var pair in map['replacements']) pair[0] as int: pair[1] as int};
+      var remaining = design.helices.keys.toSet().difference(replacements.keys.toSet());
+      var new_idxs = replacements.values.toSet();
+      if (new_idxs.length != replacements.length || new_idxs.intersection(remaining).isNotEmpty) return state;
+      return apply(actions.HelixIdxsChange(idx_replacements: replacements));
+    case 'setHelixPosition':
+      if (map['gridPosition'] != null) {
+        var gp = GridPosition(map['gridPosition']['h'], map['gridPosition']['v']);
+        var helix = design.helices[map['helix']]!;
+        if (design.helices.values.any((h) => h.group == helix.group && h.grid_position == gp)) return state;
+        return apply(actions.HelixGridPositionSet(helix: helix, grid_position: gp));
+      }
+      return apply(actions.HelixPositionSet(helix_idx: map['helix'], position: parse_position(map['position'])));
+    case 'addGroup':
+      var fields = map['fields'] as Map<String, dynamic>;
+      if (design.groups.containsKey(map['name'])) return state;
+      var group = HelixGroup(
+        helices_view_order: [],
+        grid: Grid.valueOf(fields['grid'] ?? 'none'),
+        position: fields['position'] == null ? null : parse_position(fields['position']),
+        pitch: (fields['pitch'] ?? 0).toDouble(),
+      );
+      return apply(actions.GroupAdd(name: map['name'], group: group));
+    case 'removeGroup':
+      String name = map['name'];
+      if (design.groups.length == 1) return state;
+      state = state.rebuild((b) => b..ui_state.storables.displayed_group_name = name);
+      return apply(
+        actions.BatchAction([
+          for (int idx in design.helix_idxs_in_group[name]!) actions.HelixRemove(idx),
+          actions.GroupRemove(name: name),
+        ], 'remove group'),
+      );
+    case 'changeGroup':
+      String name = map['name'];
+      var fields = map['fields'] as Map<String, dynamic>;
+      var group = design.groups[name]!;
+      if (fields.containsKey('geometry')) {
+        return apply(actions.GeometryHelixGroupSet(group_name: name, geometry: parse_geometry(fields['geometry'])));
+      }
+      String new_name = fields['newName'] ?? name;
+      if (new_name != name && design.groups.containsKey(new_name)) return state;
+      var new_group = group.rebuild((b) {
+        if (fields['position'] != null) b.position.replace(parse_position(fields['position']));
+        if (fields['pitch'] != null) b.pitch = fields['pitch'].toDouble();
+        if (fields['yaw'] != null) b.yaw = fields['yaw'].toDouble();
+        if (fields['roll'] != null) b.roll = fields['roll'].toDouble();
+        if (fields['helicesViewOrder'] != null) b.helices_view_order.replace(List<int>.from(fields['helicesViewOrder']));
+      });
+      return apply(actions.GroupChange(old_name: name, new_name: new_name, new_group: new_group));
+    case 'setGrid':
+      return apply(actions.GridChange(grid: Grid.valueOf(map['grid']), group_name: map['group']));
+    case 'moveHelicesToGroup':
+      return apply(
+        actions.MoveHelicesToGroup(helix_idxs: BuiltList<int>.from(map['helices']), group_name: map['group']),
+      );
+    case 'setGeometry':
+      return apply(actions.GeometrySet(geometry: parse_geometry(map['geometry'])));
+  }
+  throw ArgumentError('unknown helix edit ${map['type']}');
+}
+
 // Builds the actions as the Dart app's dialogs and context menus do, for each strand or substrand. Each is built from
 // the design as the ones before left it and applied in turn: in one BatchAction, later actions on the same strand would
 // start from the strand as it was. Undo still gets one step.
@@ -601,6 +747,10 @@ AppState apply(AppState state, Map<String, dynamic> map) {
     case 'editModifications':
     case 'removeModifications':
       return change_modifications(state, map);
+    case 'joinEndsByCrossovers':
+      var ends = [for (var end in map['ends']) find_end(state.design, end)];
+      state = state.rebuild((b) => b..ui_state.selectables_store.selected_items.replace(ends));
+      return app_state_reducer(state, actions.JoinStrandsByMultipleCrossovers());
     case 'convertExtensionsToDomains':
       var extensions = [for (var part in map['extensions']) find_part(state.design, part) as Extension].toSet().toList();
       return app_state_reducer(
@@ -610,6 +760,21 @@ AppState apply(AppState state, Map<String, dynamic> map) {
           extension2: extensions.length > 1 ? extensions[1] : null,
         ),
       );
+    case 'setHelixOffsets':
+    case 'fitHelicesToDomains':
+    case 'setMajorTicks':
+    case 'setHelixRoll':
+    case 'relaxRolls':
+    case 'unstrainCrossover':
+    case 'changeHelixIdxs':
+    case 'setHelixPosition':
+    case 'addGroup':
+    case 'removeGroup':
+    case 'changeGroup':
+    case 'setGrid':
+    case 'moveHelicesToGroup':
+    case 'setGeometry':
+      return change_helices(state, map);
     case 'setStrandFields':
     case 'setSubstrandFields':
     case 'setScaffold':

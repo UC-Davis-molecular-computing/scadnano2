@@ -1,7 +1,9 @@
 // Differences from the Dart version that are on purpose, because the Dart version has a bug.
 //
 // The example designs and random edits do not reach these other ones:
-// - Dart loses the position, rotation and geometry of a group named "default_group" if there are no other groups.
+// - Dart does not let a helix take a grid position used by a helix of another group.
+// - Dart drops the geometry of a group when its position, rotation or order of helices is adjusted.
+// - Dart leaves helices selected by idx when their idxs change, so another helix becomes selected.
 // - Dart does not read vendor fields written by the Python package.
 // - Dart ligates through an extension, and adds a helix where there already is one. These make illegal designs.
 // - Dart accepts domains with start >= end, circular strands with extensions, and extensions with a negative length.
@@ -20,6 +22,10 @@ export interface EarlierEdits {
   readonly insertionDeletionEdit: boolean;
   /** Changed loopouts, or added or deleted extensions. After this, internal modifications can differ. */
   readonly lengthEdit: boolean;
+  /** Moved helices to a group with another grid. */
+  readonly staleHelixGrid: boolean;
+  /** Relaxed rolls or unstrained a crossover. */
+  readonly rollEdit: boolean;
   /** Inlined insertions and deletions. */
   readonly inlined: boolean;
   /** The helices where the two directions had different insertions and deletions when they were inlined. */
@@ -31,13 +37,35 @@ export function ignoreIntendedDifferences(
   ours: Json, theirs: Json, had: EarlierEdits, found: (what: string) => void,
 ): [Json, Json] {
   [ours, theirs] = [structuredClone(ours), structuredClone(theirs)];
+  const groupNames = Object.keys(ours.groups ?? {});
+  if (!theirs.groups && groupNames.length === 1 && groupNames[0] === 'default_group') {
+    const { grid, helices_view_order } = ours.groups.default_group;
+    delete ours.groups;
+    Object.assign(ours, { grid, ...(helices_view_order && { helices_view_order }) });
+    for (const helix of ours.helices) delete helix.group;
+    found('Dart loses the position, rotation and geometry of a group named "default_group" if there are no other groups');
+  }
+  // the order of helices in the file does not matter; Dart puts helices with a new idx last
+  for (const design of [ours, theirs]) {
+    design.helices = design.helices.map((helix: Json, i: number) => ({ idx: i, ...helix }))
+      .sort((a: Json, b: Json) => a.idx - b.idx);
+  }
+  for (const [i, helix] of ours.helices.entries()) {
+    const other = theirs.helices[i];
+    const [a, b] = [helix.roll ?? 0, other?.roll ?? 0];
+    if (had.rollEdit && other && a !== b && Math.abs((((a - b) % 360) + 540) % 360 - 180) < 1e-6) {
+      helix.roll = other.roll;
+      found('Dart lets a relaxed roll go past 360 degrees, or rounds it differently in the last digits');
+    }
+  }
   if (!ours.geometry && theirs.geometry && isDefaultGeometry(theirs.geometry)) {
     delete theirs.geometry;
     found('Dart keeps writing a geometry with only default values');
   }
   for (const [name, group] of Object.entries(ours.groups ?? {}) as [string, Json][]) {
     const other = theirs.groups?.[name];
-    if (!group.geometry && other?.geometry && JSON.stringify(other.geometry) === JSON.stringify(ours.geometry ?? {})) {
+    // the group keeps that geometry if the design's changes later
+    if (!group.geometry && other?.geometry && (JSON.stringify(other.geometry) === JSON.stringify(ours.geometry ?? {}) || isDefaultGeometry(other.geometry))) {
       delete other.geometry;
       found("Dart writes the design's geometry again in the group of a converted extension");
     }
@@ -53,6 +81,11 @@ export function ignoreIntendedDifferences(
         delete helix.major_ticks;
         delete other.major_ticks;
         found('Dart moves major ticks by only one of two different insertions at the same offset when inlining them');
+      }
+      if (other && had.staleHelixGrid && JSON.stringify(helix.major_ticks) !== JSON.stringify(other.major_ticks)) {
+        delete helix.major_ticks;
+        delete other.major_ticks;
+        found('Dart spaces major ticks by the old grid of a helix moved to a group with another grid when inlining');
       }
       if (other && helix.max_offset !== other.max_offset) {
         delete helix.max_offset;
