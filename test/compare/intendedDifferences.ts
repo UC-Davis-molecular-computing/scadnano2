@@ -8,7 +8,6 @@
 // - Dart ligates through an extension, and adds a helix where there already is one. These make illegal designs.
 // - Dart accepts domains with start >= end, circular strands with extensions, and extensions with a negative length.
 // - Dart keeps internal modifications beyond the end of their strand.
-// - Dart cannot paste strands if two of their modifications have the same code but are at different ends.
 // - Dart ignores modifications of strands if the design has no list of modifications. This refuses the file instead.
 
 type Json = Record<string, any>;
@@ -100,6 +99,10 @@ export function ignoreIntendedDifferences(
     if (strand.label !== undefined && other.label === undefined) {
       delete strand.label;
       found('Dart loses the labels of strands');
+    }
+    if (strand.sequence === undefined && other.sequence === '') {
+      delete other.sequence;
+      found('Dart writes an empty DNA sequence for a strand whose bases are all deleted');
     }
     if (strand.sequence === undefined && typeof other.sequence === 'string' && /^\?+$/.test(other.sequence)) {
       delete other.sequence;

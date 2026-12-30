@@ -6,6 +6,7 @@ import {
   addGroup, addHelix, changeGroup, changeHelixIdxs, fitHelicesToDomains, moveHelicesToGroup, removeGroup, removeHelices, setGeometry, setGrid,
   setHelixOffsets, setHelixPosition, setHelixRoll, setMajorTicks,
 } from './helices.ts';
+import { reflectStrands } from './reflect.ts';
 import { relaxRolls, rollTowards } from './rolls.ts';
 import { inlineInsertionsDeletions } from './inlineInsertionsDeletions.ts';
 import { addInsertionOrDeletion, removeInsertionOrDeletion, setInsertionLengths } from './insertionsDeletions.ts';
@@ -90,6 +91,7 @@ function editDesign(
     case 'ligate': return ligate(design, action.end);
     case 'joinStrandsByCrossover': return joinStrandsByCrossover(design, action.firstEnd, action.secondEnd);
     case 'joinEndsByCrossovers': return joinEndsByCrossovers(design, action.ends);
+    case 'reflectStrands': return reflectStrands(design, action.strands, action.horizontal, action.reversePolarity);
     case 'moveLinker': return moveLinker(design, action.fixedEnd, action.to);
     case 'addStrand': return addStrand(design, action, takeStapleColor);
     case 'setHelixOffsets': return setHelixOffsets(design, action.helices, action);

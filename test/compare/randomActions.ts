@@ -363,6 +363,13 @@ export function randomAction(state: AppState, random: (below: number) => number)
     const ends = [...new Set([...atOffset.filter(() => random(4) > 0), ...Array.from({ length: random(3) }, () => pick(all)!)])].filter(Boolean);
     return ends.length === 0 ? undefined : { type: 'joinEndsByCrossovers', ends };
   }
+  if (kind < 98) {
+    const strands = [...new Set([strand, ...Array.from({ length: random(3) }, () => pick(design.strands)!)])];
+    return {
+      type: 'reflectStrands', strands: strands.map((s) => ({ helix: firstDomain(s).helix, forward: firstDomain(s).forward, offset: firstDomain(s).start })),
+      horizontal: random(2) === 0, reversePolarity: random(2) === 0,
+    };
+  }
   const firstEnd = pick(strandEnds(strand));
   const other = random(4) === 0 ? strand : pick(design.strands)!;
   const secondEnd = firstEnd && strandEnds(other).find((end) => end.is5p !== firstEnd.is5p);

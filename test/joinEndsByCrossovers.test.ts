@@ -46,6 +46,19 @@ test('each end is used once; the first later end that fits is taken', () => {
   expect(helicesOf(named(after, 'r2'))).toEqual([2]);
 });
 
+test('ends that are not strand ends, and repeated ends, take no partner', () => {
+  const withCrossover = createDesign({
+    helices: createHelices(4, 'square'), grid: 'square',
+    strands: [drawStrand(0, 0).to(8).build(), drawStrand(2, 0).to(8).cross(1).to(0).build(), drawStrand(3, 8).to(0).build()],
+  });
+  const [f0, x, r3] = withCrossover.strands as [Strand, Strand, Strand];
+  // the 5' end of x's domain on helix 1 is at its crossover; f0's 3' end joins r3's 5' end instead
+  const crossoverEnd = end5p(lastDomain(x));
+  const after = join(withCrossover, [finish(f0), crossoverEnd, start(r3), { ...finish(f0) }]);
+  expect(after.strands.map(helicesOf)).toEqual(expect.arrayContaining([[0, 3], [2, 1]]));
+  expect(after.strands.length).toBe(2);
+});
+
 test('the two ends of one strand make it circular', () => {
   const hairpin = createDesign({ helices: createHelices(2, 'square'), grid: 'square', strands: [drawStrand(0, 0).to(8).cross(1).to(0).build()] });
   // 5' end at offset 0 on helix 0, 3' end at offset 0 on helix 1

@@ -21,6 +21,8 @@ export type EditAction =
    * a scaffold, otherwise that of the strand with `firstEnd`.
    */
   | { readonly type: 'joinStrandsByCrossover'; readonly firstEnd: DomainEnd; readonly secondEnd: DomainEnd }
+  /** See `reflectStrands`. */
+  | { readonly type: 'reflectStrands'; readonly strands: readonly Address[]; readonly horizontal: boolean; readonly reversePolarity: boolean }
   /** See `joinEndsByCrossovers`. */
   | { readonly type: 'joinEndsByCrossovers'; readonly ends: readonly DomainEnd[] }
   | { readonly type: 'setHelixOffsets'; readonly helices: Helices; readonly minOffset?: number; readonly maxOffset?: number }
@@ -172,6 +174,7 @@ export function describeAction(action: EditAction): string {
     case 'ligate': return 'ligate';
     case 'joinStrandsByCrossover': return 'add crossover';
     case 'joinEndsByCrossovers': return 'join strands by multiple crossovers';
+    case 'reflectStrands': return `reflect strand${action.strands.length === 1 ? '' : 's'} ${action.horizontal ? 'horizontally' : 'vertically'}`;
     case 'moveLinker': return `move ${action.linker}`;
     case 'addStrand': return 'create strand';
     case 'setHelixOffsets': return action.helices === 'all' ? 'change all helix offsets' : 'change helix offset';

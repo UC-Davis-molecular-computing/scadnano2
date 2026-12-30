@@ -15,7 +15,7 @@ import { IllegalDesignError, type Design, type Domain, type Strand } from '../..
 import { findParts } from '../../src/state/parts.ts';
 import {
   domainAt, domainsBetween, domainsByHelix, domainsOf, domainWithEnd, domainWithStrandEnd, end3p, end5p, firstDomain, lastDomain,
-  strandDnaSequence, type Address, type DomainEnd,
+  strandDnaSequence, strandsAt, type Address, type DomainEnd,
 } from '../../src/state/queries.ts';
 import { readDesign } from '../../src/state/readDesign.ts';
 import { writeDesign } from '../../src/state/writeDesign.ts';
@@ -263,6 +263,30 @@ function compare(task: Task, reference: RunReference): Result {
     }
     if (action.type === 'setGrid' && state.design!.groups.get(action.group)?.grid === 'none' && action.grid !== 'none') {
       result.intended.push('Dart uses z in place of x for the grid position nearest to a position (these edits are skipped)');
+      continue;
+    }
+    if (action.type === 'pasteStrands') {
+      const mods = readCopiedStrands(action.text)?.strands.flatMap((s) => [s.modification5p, s.modification3p, ...s.modificationsInt.values()]) ?? [];
+      const locations = new Map<string, Set<string>>();
+      for (const mod of mods) if (mod) locations.set(mod.vendorCode, (locations.get(mod.vendorCode) ?? new Set()).add(mod.location));
+      if ([...locations.values()].some((at) => at.size > 1)) {
+        result.intended.push('Dart cannot paste strands if two of their modifications have the same code but are at different ends (these edits are skipped)');
+        continue;
+      }
+    }
+    if (action.type === 'removeInsertion' || action.type === 'removeDeletion') {
+      const { helix, forward, offset } = action;
+      const atEnd = domainsBetween(state.design!, helix, !forward, offset, offset + 1).some(({ domain }) =>
+        (domain.start === offset || domain.end - 1 === offset) &&
+        (action.type === 'removeInsertion' ? domain.insertions.some((i) => i.offset === offset) : domain.deletions.includes(offset)));
+      if (atEnd) {
+        result.intended.push('Dart leaves the insertion or deletion in the other direction when it is at the end of a domain (these edits are skipped)');
+        continue;
+      }
+    }
+    if (action.type === 'reflectStrands' && action.horizontal &&
+      [...strandsAt(state.design!, action.strands)].flatMap(domainsOf).some((d) => d.deletions.length > 0 || d.insertions.length > 0)) {
+      result.intended.push('Dart moves insertions and deletions one offset too far when mirroring strands left to right (these edits are skipped)');
       continue;
     }
     if (action.type === 'joinEndsByCrossovers' && [...state.design!.groups.keys()].some((name) =>

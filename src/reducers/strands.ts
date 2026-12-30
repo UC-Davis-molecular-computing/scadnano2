@@ -122,7 +122,11 @@ export function joinStrandsByCrossover(design: Design, firstEnd: DomainEnd, seco
  * in the order of helices in the group, then forward before reverse; each pairs with the first later end that fits.
  * Ends that are not the end of a strand, or find no pair, are left alone.
  */
-export function joinEndsByCrossovers(design: Design, ends: readonly DomainEnd[]): Design {
+export function joinEndsByCrossovers(design: Design, given: readonly DomainEnd[]): Design {
+  // strand ends only, each once
+  const byKey = new Map(given.filter((end) => domainWithStrandEnd(design, end))
+    .map((end) => [`${end.helix} ${end.forward} ${end.offset} ${end.is5p}`, end]));
+  const ends = [...byKey.values()];
   const pairs: [DomainEnd, DomainEnd][] = [];
   for (const [name, group] of design.groups) {
     const row = (end: DomainEnd): number => group.helicesViewOrder.indexOf(end.helix);
