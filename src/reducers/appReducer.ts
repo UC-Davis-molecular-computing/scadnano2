@@ -6,6 +6,10 @@ import { addHelix, removeHelices } from './helices.ts';
 import { inlineInsertionsDeletions } from './inlineInsertionsDeletions.ts';
 import { addInsertionOrDeletion, removeInsertionOrDeletion, setInsertionLengths } from './insertionsDeletions.ts';
 import { addExtension, changeExtensions, setLoopoutLengths } from './loopoutsExtensions.ts';
+import {
+  assignDna, assignDnaComplementsFromBoundStrands, assignDomainNameComplementsFromBoundDomains,
+  assignDomainNameComplementsFromBoundStrands, removeAllDna, removeDna,
+} from './dna.ts';
 import { moveDomains, moveEnds } from './moveDomainsEnds.ts';
 import { moveStrands } from './moveStrands.ts';
 import { paste } from './paste.ts';
@@ -91,6 +95,12 @@ function editDesign(
     case 'setLoopoutLengths': return setLoopoutLengths(design, action.loopouts, action.length);
     case 'addExtension': return addExtension(design, action.end, action.numBases);
     case 'changeExtensions': return changeExtensions(design, action.extensions, action.fields);
+    case 'assignDna': return assignDna(design, action);
+    case 'assignDnaComplementsFromBoundStrands': return assignDnaComplementsFromBoundStrands(design, action.strands);
+    case 'removeDna': return removeDna(design, action.strands, action.alsoBound);
+    case 'removeAllDna': return removeAllDna(design);
+    case 'assignDomainNameComplementsFromBoundStrands': return assignDomainNameComplementsFromBoundStrands(design, action.strands);
+    case 'assignDomainNameComplementsFromBoundDomains': return assignDomainNameComplementsFromBoundDomains(design, action.domains);
   }
 }
 

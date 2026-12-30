@@ -9,13 +9,16 @@ import type { Action } from '../../src/actions.ts';
 import { appReducer } from '../../src/reducers/appReducer.ts';
 import { INITIAL_STATE, type AppState } from '../../src/state/appState.ts';
 import { readCopiedStrands } from '../../src/state/copiedStrands.ts';
-import { IllegalDesignError, type Design, type Strand } from '../../src/state/design.ts';
+import { IllegalDesignError, type Design, type Domain, type Strand } from '../../src/state/design.ts';
 import { findParts } from '../../src/state/parts.ts';
-import { domainAt, domainsBetween, domainsByHelix, domainWithEnd, domainWithStrandEnd, end3p, end5p, firstDomain, lastDomain, type DomainEnd } from '../../src/state/queries.ts';
+import {
+  domainAt, domainsBetween, domainsByHelix, domainsOf, domainWithEnd, domainWithStrandEnd, end3p, end5p, firstDomain, lastDomain,
+  strandDnaSequence, type Address, type DomainEnd,
+} from '../../src/state/queries.ts';
 import { readDesign } from '../../src/state/readDesign.ts';
 import { writeDesign } from '../../src/state/writeDesign.ts';
 import { firstDifference, ignoreIntendedDifferences } from './intendedDifferences.ts';
-import { createRandom, randomAction, randomDomainsEndsMove, randomLengthChange, randomMove, randomPartsDeletion, type PartsDeletion } from './randomActions.ts';
+import { createRandom, randomAction, randomDnaEdit, randomDomainsEndsMove, randomLengthChange, randomMove, randomPartsDeletion, type PartsDeletion } from './randomActions.ts';
 import { loadReference, type RunReference } from './reference.ts';
 
 interface Task { readonly path: string; readonly name: string; readonly edits: number; readonly seed: number; readonly kind: Kind }
@@ -111,6 +114,12 @@ function dartMovesEndsWrongly(design: Design, ends: readonly DomainEnd[], delta:
       return 'Dart treats ends at the same offset on other helices as moving too, and does not leave room for ends that move together to the end of a helix, so an end can go into another domain (these edits are skipped)';
     }
     const isStart = end.is5p === domain.forward;
+    const passed = [...domain.deletions, ...domain.insertions.map(({ offset }) => offset)]
+      .filter((offset) => isStart ? offset <= dartTarget : offset >= dartTarget);
+    if (passed.some((offset) => domainsBetween(design, end.helix, !end.forward, offset, offset + 1)
+      .some(({ domain: other }) => offset === other.start || offset === other.end - 1))) {
+      return 'Dart does not remove the matching insertion or deletion of the bound strand if it is at an end of its domain (these edits are skipped)';
+    }
     if (domain.end - domain.start === 1 && found.filter((other) => other.at.domain === domain).length === 1 &&
       (isStart ? dartTarget > end.offset : dartTarget < end.offset)) {
       return 'Dart moves one end of a domain with one base past its other end (these edits are skipped)';
@@ -125,6 +134,46 @@ function dartMovesEndsWrongly(design: Design, ends: readonly DomainEnd[], delta:
     if (inStrandWithOthers) {
       return 'Dart removes insertions and deletions from the wrong domain of a strand with loopouts or extensions (these edits are skipped)';
     }
+  }
+  return undefined;
+}
+
+/** The strands with a domain bound to one of the strand's domains, maybe the strand itself. */
+const strandsBoundTo = (design: Design, strand: Strand): Set<Strand> => new Set(domainsOf(strand).flatMap((domain) =>
+  domainsBetween(design, domain.helix, !domain.forward, domain.start, domain.end).map((at) => at.strand)));
+
+/** Whether a domain of the strand has an insertion or deletion that a domain bound to it does not have, at any offset. */
+function hasUnpaired(design: Design, strand: Strand): boolean {
+  const lengthAt = (domain: Domain, offset: number): number => domain.deletions.includes(offset) ? -1
+    : domain.insertions.find((insertion) => insertion.offset === offset)?.length ?? 0;
+  return domainsOf(strand).some((domain) => {
+    const offsets = [...domain.deletions, ...domain.insertions.map(({ offset }) => offset)];
+    const bound = domainsBetween(design, domain.helix, !domain.forward, domain.start, domain.end);
+    return bound.some(({ domain: other }) =>
+      [...offsets, ...other.deletions, ...other.insertions.map(({ offset }) => offset)].some((offset) =>
+        offset >= Math.max(domain.start, other.start) && offset < Math.min(domain.end, other.end) &&
+        lengthAt(domain, offset) !== lengthAt(other, offset)));
+  });
+}
+
+/** How the Dart version assigns complementary DNA differently. */
+function dartAssignsComplementsDifferently(design: Design, action: Action | PartsDeletion): string | undefined {
+  const strandAt = ({ helix, forward, offset }: Address): Strand | undefined =>
+    domainsBetween(design, helix, forward, offset, offset + 1)[0]?.strand;
+  const unpaired = 'Dart refuses to assign complementary DNA if a strand to assign it to has an insertion or deletion that is not on the bound strand, even where the two are not bound (these edits are skipped)';
+  if (action.type === 'assignDna' && action.assignComplements) {
+    const strand = strandAt(action.strand)!;
+    const bound = strandsBoundTo(design, strand);
+    if (bound.has(strand)) return 'Dart replaces the DNA assigned to a strand bound to itself by the complement of its other parts (these edits are skipped)';
+    if ([...bound].some((other) => hasUnpaired(design, other))) return unpaired;
+  }
+  if (action.type === 'assignDnaComplementsFromBoundStrands') {
+    const strands = action.strands.map(strandAt).filter((strand) => strand !== undefined);
+    if (strands.some((strand) => strandDnaSequence(strand) !== undefined && strandsBoundTo(design, strand).has(strand))) {
+      return 'Dart swaps the mismatched bases of a strand bound to itself when complementing it from bound strands (these edits are skipped)';
+    }
+    if (strands.some((strand) => [...strandsBoundTo(design, strand)].some((other) => strandDnaSequence(other) !== undefined) &&
+      hasUnpaired(design, strand))) return unpaired;
   }
   return undefined;
 }
@@ -159,7 +208,8 @@ function compare(task: Task, reference: RunReference): Result {
   let unevenHelices: ReadonlySet<number> = new Set();
   const random = createRandom(task.seed);
   for (let i = 0; i < task.edits; i++) {
-    const action = task.kind === 'moves' ? (random(4) === 0 ? randomDomainsEndsMove(state.design!, random) : randomMove(state, random))
+    const action = task.kind !== 'moves' && random(6) === 0 ? randomDnaEdit(state.design!, random)
+      : task.kind === 'moves' ? (random(4) === 0 ? randomDomainsEndsMove(state.design!, random) : randomMove(state, random))
       : task.kind === 'parts' && i === task.edits - 1 ? { type: 'inlineInsertionsDeletions' } as const
       : task.kind === 'parts' && random(4) > 0
         ? (random(3) === 0 ? randomPartsDeletion(state.design!, random)
@@ -199,6 +249,11 @@ function compare(task: Task, reference: RunReference): Result {
     if (action.type === 'deleteParts' && [...findParts(state.design!, action.parts)].some(([strand, parts]) =>
       parts.some(({ part, substrandIdx }) => part.kind.startsWith('strandEnd') && strand.substrands[substrandIdx]!.type === 'extension'))) {
       result.intended.push('Dart crashes when deleting the free end of an extension (these edits are skipped)');
+      continue;
+    }
+    const complements = dartAssignsComplementsDifferently(state.design!, action);
+    if (complements) {
+      result.intended.push(complements);
       continue;
     }
     const wrongEnds = action.type === 'moveEnds' ? dartMovesEndsWrongly(state.design!, action.ends, action.delta) : undefined;

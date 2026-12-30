@@ -3,7 +3,7 @@ import type { AppState } from '../../src/state/appState.ts';
 import type { Design, Domain } from '../../src/state/design.ts';
 import { writeCopiedStrands } from '../../src/state/copiedStrands.ts';
 import { END_MODES, partsOf, type Part, type SelectMode } from '../../src/state/parts.ts';
-import { domainsOf, end3p, end5p, firstDomain, lastDomain, type Address, type DomainEnd } from '../../src/state/queries.ts';
+import { domainsOf, end3p, end5p, firstDomain, lastDomain, strandDnaLength, type Address, type DomainEnd } from '../../src/state/queries.ts';
 
 /** Random numbers that are the same every time for the same seed. */
 export function createRandom(seed: number): (below: number) => number {
@@ -137,6 +137,26 @@ export function randomLengthChange(design: Design, random: Random): EditAction |
   if (strand.circular) return undefined;
   const end = random(2) === 0 ? end5p(firstDomain(strand)) : end3p(lastDomain(strand));
   return { type: 'addExtension', end, numBases: 1 + random(8) };
+}
+
+/** Assigns or removes DNA, or names domains after bound domains. */
+export function randomDnaEdit(design: Design, random: Random): EditAction | undefined {
+  const strand = pickFrom(design.strands, random);
+  if (!strand) return undefined;
+  const domain = pickFrom(domainsOf(strand), random)!;
+  const at: Address = { helix: domain.helix, forward: domain.forward, offset: domain.start };
+  const kind = random(10);
+  if (kind < 5) {
+    const length = Math.max(1, strandDnaLength(strand) + random(9) - 4);
+    // sometimes lower case, with spaces
+    const bases = Array.from({ length }, () => 'ACGTacgt'[random(random(3) === 0 ? 8 : 4)]! + (random(20) === 0 ? ' ' : '')).join('');
+    return { type: 'assignDna', strand: at, sequence: bases, assignComplements: random(4) > 0, keepBoundSequences: random(2) === 0 };
+  }
+  if (kind < 6) return { type: 'assignDnaComplementsFromBoundStrands', strands: [at] };
+  if (kind < 8) return random(6) === 0 ? { type: 'removeAllDna' } : { type: 'removeDna', strands: [at], alsoBound: random(2) === 0 };
+  return random(2) === 0
+    ? { type: 'assignDomainNameComplementsFromBoundStrands', strands: [at] }
+    : { type: 'assignDomainNameComplementsFromBoundDomains', domains: [at] };
 }
 
 /** An action that makes sense for the current design, or undefined if this kind of action is not possible. */

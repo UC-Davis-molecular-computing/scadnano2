@@ -1,5 +1,6 @@
 // Everything the user can do, as plain objects. An action says what to do; the reducers do it.
 
+import type { DnaAssignment } from './reducers/dna.ts';
 import type { Design, GridPosition, Position3D } from './state/design.ts';
 import type { Part, SelectMode } from './state/parts.ts';
 import type { Address, DomainEnd } from './state/queries.ts';
@@ -82,6 +83,15 @@ export type EditAction =
   | { readonly type: 'addExtension'; readonly end: DomainEnd; readonly numBases: number }
   /** Each extension is given by the end of the domain next to it. */
   | { readonly type: 'changeExtensions'; readonly extensions: readonly DomainEnd[]; readonly fields: ExtensionFields }
+  /** See `DnaAssignment`. */
+  | ({ readonly type: 'assignDna' } & DnaAssignment)
+  /** Each strand gets the complement of the DNA of the strands bound to it. Strands are given by any of their bases. */
+  | { readonly type: 'assignDnaComplementsFromBoundStrands'; readonly strands: readonly Address[] }
+  | { readonly type: 'removeDna'; readonly strands: readonly Address[]; readonly alsoBound: boolean }
+  | { readonly type: 'removeAllDna' }
+  /** Names domains after the bound domains with the same start and end: `a*` after `a`, and `a` after `a*`. */
+  | { readonly type: 'assignDomainNameComplementsFromBoundStrands'; readonly strands: readonly Address[] }
+  | { readonly type: 'assignDomainNameComplementsFromBoundDomains'; readonly domains: readonly Address[] }
   /** Several edits that are undone together. */
   | { readonly type: 'batch'; readonly description: string; readonly actions: readonly EditAction[] };
 
@@ -129,6 +139,11 @@ export function describeAction(action: EditAction): string {
     case 'setLoopoutLengths': return 'change loopout length';
     case 'addExtension': return 'add extension';
     case 'changeExtensions': return 'change extension';
+    case 'assignDna': return 'assign DNA sequence';
+    case 'assignDnaComplementsFromBoundStrands': return 'add DNA complement from bound strands';
+    case 'removeDna': case 'removeAllDna': return 'remove DNA sequence';
+    case 'assignDomainNameComplementsFromBoundStrands': return 'assign domain name complement from bound strands';
+    case 'assignDomainNameComplementsFromBoundDomains': return 'assign domain name complement from bound domains';
     case 'batch': return action.description;
   }
 }

@@ -10,6 +10,8 @@ import 'dart:js' as js;
 
 import 'package:built_collection/built_collection.dart';
 import 'package:scadnano_reducers/src/reducers/app_state_reducer.dart';
+import 'package:scadnano_reducers/src/reducers/assign_or_remove_dna_reducer.dart';
+import 'package:scadnano_state_actions/src/state/dna_assign_options.dart';
 import 'package:scadnano_reducers/src/reducers/domains_move_reducer.dart' as domains_move_reducer;
 import 'package:scadnano_reducers/src/reducers/strands_move_reducer.dart' show in_bounds_and_allowable;
 import 'package:scadnano_state_actions/src/actions/actions.dart' as actions;
@@ -376,6 +378,45 @@ AppState paste_strands(AppState state, Map<String, dynamic> map) {
 
 String? last_text = null;
 
+// The Dart app shows ArgumentErrors of these reducers as messages, and changes nothing.
+AppState change_dna(AppState state, Map<String, dynamic> map) {
+  var design = state.design;
+  actions.UndoableAction action;
+  switch (map['type']) {
+    case 'assignDna':
+      var options = DNAAssignOptions(
+        dna_sequence: map['sequence'],
+        assign_complements: map['assignComplements'],
+        disable_change_sequence_bound_strand: map['keepBoundSequences'],
+      );
+      action = actions.AssignDNA(strand: strand_at(design, map['strand']), dna_assign_options: options);
+      try {
+        assign_dna_reducer(design.strands, state, action as actions.AssignDNA);
+      } on ArgumentError {
+        return state;
+      }
+    case 'assignDnaComplementsFromBoundStrands':
+      action = actions.AssignDNAComplementFromBoundStrands([for (var at in map['strands']) strand_at(design, at)]);
+      try {
+        assign_dna_reducer_complement_from_bound_strands(design.strands, state, action as actions.AssignDNAComplementFromBoundStrands);
+      } on ArgumentError {
+        return state;
+      }
+    case 'removeDna':
+      if (map['strands'].length != 1) throw ArgumentError('the Dart version removes DNA of one strand at a time');
+      action = actions.RemoveDNA(strand: strand_at(design, map['strands'][0]), remove_complements: map['alsoBound'], remove_all: false);
+    case 'removeAllDna':
+      action = actions.RemoveDNA(strand: design.strands.first, remove_complements: false, remove_all: true);
+    case 'assignDomainNameComplementsFromBoundStrands':
+      action = actions.AssignDomainNameComplementFromBoundStrands([for (var at in map['strands']) strand_at(design, at)]);
+    case 'assignDomainNameComplementsFromBoundDomains':
+      action = actions.AssignDomainNameComplementFromBoundDomains([for (var at in map['domains']) domain_at(design, at)]);
+    default:
+      throw ArgumentError('unknown action ${map['type']}');
+  }
+  return app_state_reducer(state, action);
+}
+
 AppState apply(AppState state, Map<String, dynamic> map) {
   switch (map['type']) {
     case 'deleteStrands':
@@ -403,6 +444,13 @@ AppState apply(AppState state, Map<String, dynamic> map) {
       return move_ends(state, map);
     case 'pasteStrands':
       return paste_strands(state, map);
+    case 'assignDna':
+    case 'assignDnaComplementsFromBoundStrands':
+    case 'removeDna':
+    case 'removeAllDna':
+    case 'assignDomainNameComplementsFromBoundStrands':
+    case 'assignDomainNameComplementsFromBoundDomains':
+      return change_dna(state, map);
     default:
       return app_state_reducer(state, parse_action(state.design, map));
   }
