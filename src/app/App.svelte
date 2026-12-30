@@ -10,6 +10,10 @@
   import { drawSide, drawSidePencil } from '../view/drawSide.ts';
   import { settings, type BasePairDisplay, type ViewSettings } from '../view/settings.svelte.ts';
   import AxisArrows from './AxisArrows.svelte';
+  import ContextMenu from './ContextMenu.svelte';
+  import { contextMenu } from './contextMenu.svelte.ts';
+  import Dialog from './Dialog.svelte';
+  import { dialogs } from './dialog.svelte.ts';
   import { handleKey } from './keys.ts';
   import ModeButtons from './ModeButtons.svelte';
   import { mainPointer, sidePointer } from './mouse.ts';
@@ -108,7 +112,16 @@
   ];
   const BASE_PAIRS: [BasePairDisplay, string][] = [['none', 'none'], ['lines', 'lines'], ['rectangle', 'rectangles']];
 
+  /** Text dragged into a field, which the browser puts there. */
+  const isTextForField = (event: DragEvent) =>
+    event.target instanceof Element && !!event.target.closest('input, textarea') && !event.dataTransfer?.types.includes('Files');
+  function ondragover(event: DragEvent) {
+    if (isTextForField(event)) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+  }
   function ondrop(event: DragEvent) {
+    if (isTextForField(event)) return;
     event.preventDefault();
     const files = event.dataTransfer?.files;
     if (!files || files.length === 0) return;
@@ -119,10 +132,12 @@
     void loadFile(file);
   }
   function onkeydown(event: KeyboardEvent) {
+    const isBusy = dialogs.open || contextMenu.open;
     if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'o') {
+      // always, because the browser would open the file in place of the app
       event.preventDefault();
-      chooseFile();
-    } else if (design && handleKey(event, shownGroup)) {
+      if (!isBusy) chooseFile();
+    } else if (!isBusy && design && handleKey(event, shownGroup)) {
       event.preventDefault();
     }
   }
@@ -142,7 +157,7 @@
   }
 </script>
 
-<svelte:window {onkeydown} ondragover={(e) => { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; }} {ondrop} />
+<svelte:window {onkeydown} {ondragover} {ondrop} />
 
 <Menubar.Root class="menu-bar">
   <b>scadnano</b>
@@ -237,6 +252,9 @@
   </div>
   <footer>{loaded.filename}</footer>
 {/if}
+
+{#key contextMenu.open}{#if contextMenu.open}<ContextMenu menu={contextMenu.open} />{/if}{/key}
+{#key dialogs.open}{#if dialogs.open}<Dialog dialog={dialogs.open} />{/if}{/key}
 
 <style>
   .panes { display: flex; flex: 1; min-height: 0; }

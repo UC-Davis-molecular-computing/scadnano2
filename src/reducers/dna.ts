@@ -55,9 +55,15 @@ export function assignDnaOrProblem(design: Design, assignment: DnaAssignment): D
 /**
  * Gives each strand the complement of the DNA of the strands bound to it, where they are bound. The strands are done in
  * the order of the design, each from the DNA the others have by then. A strand bound to itself keeps its bases, and gets
- * complements only where it has wildcards.
+ * complements only where it has wildcards. Does nothing if `complementsFromBoundStrandsOrProblem` gives a problem.
  */
 export function assignDnaComplementsFromBoundStrands(design: Design, strands: readonly Address[]): Design {
+  const result = complementsFromBoundStrandsOrProblem(design, strands);
+  return typeof result === 'string' ? design : result;
+}
+
+/** The design with the complements assigned, or why it cannot be done, to show to the user. */
+export function complementsFromBoundStrandsOrProblem(design: Design, strands: readonly Address[]): Design | string {
   const changed = new Map<Strand, Strand>();
   for (const strand of strandsAt(design, strands)) {
     let to = strand;
@@ -65,7 +71,7 @@ export function assignDnaComplementsFromBoundStrands(design: Design, strands: re
       const from = bound === strand ? to : changed.get(bound) ?? bound;
       if (from.substrands[0]!.dnaSequence === undefined) continue;
       const result = withComplement(to, from, bound === strand ? 'wildcards' : 'replace');
-      if (typeof result === 'string') return design;
+      if (typeof result === 'string') return result;
       to = result;
     }
     if (to !== strand) changed.set(strand, to);

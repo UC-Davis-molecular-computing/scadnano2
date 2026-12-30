@@ -28,7 +28,7 @@ interface Element {
   readonly distance: (p: Point) => number;
   /** The points along its lines and curves and around its shapes, on the page. A shape ends with its first point again. */
   readonly outline: () => readonly (readonly Point[])[];
-  /** The base of its helix under a point, if it is a domain. */
+  /** For finding the base of its helix under a point, if it is drawn by a domain. */
   readonly domain?: { readonly place: HelixPlace; readonly base: number; readonly domain: Domain };
 }
 
@@ -38,7 +38,7 @@ const LAYERS = { domain: 0, loopout: 1, crossover: 2, end5p: 3, end3p: 4, insert
 export interface Hit {
   readonly strand: Strand;
   readonly parts: readonly Part[];
-  /** For the line of a domain: the domain, and the base under the point. */
+  /** For the line, an end, or a name of a domain: the domain, and the base under the point, which for a name can be past its ends. */
   readonly domain?: Domain;
   readonly offset?: number;
 }
@@ -233,7 +233,10 @@ function elementsOf(scene: MainScene, strand: Strand): Element[] {
   // and extensions can't be clicked.
   for (const t of domainTexts(scene, strand)) {
     const corners = boxCorners(textBox(t.str, ...t.at, t.style, { angle: t.angle, dy: t.dy }));
-    elements.push({ layer: LAYERS.name, modes: [], distance: (p) => polygonDistance(p, corners), outline: () => [closed(corners)] });
+    elements.push({
+      layer: LAYERS.name, modes: [], distance: (p) => polygonDistance(p, corners), outline: () => [closed(corners)],
+      domain: { place: places.get(t.domain.helix)!, base, domain: t.domain },
+    });
   }
   if (settings.showModifications) {
     for (const m of modificationsOf(scene, strand)) {

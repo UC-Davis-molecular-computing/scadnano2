@@ -51,7 +51,7 @@ export function rotationForward(design: Design, helix: Helix, offset: number): n
 export function rollTowards(design: Design, idx: number, otherIdx: number, forward: boolean, anchor: number): Design {
   const helix = design.helices.get(idx);
   const other = design.helices.get(otherIdx);
-  if (!helix || !other) return design;
+  if (!helix || !other || idx === otherIdx) return design;
   let rotation = angleBetween(design, helix, other);
   if (!forward) rotation = mod360(rotation - geometryOf(design, helix).minorGrooveAngle);
   const roll = mod360(helix.roll + rotation - rotationForward(design, helix, anchor));

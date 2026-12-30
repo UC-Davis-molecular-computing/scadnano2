@@ -7,14 +7,23 @@ import { domainsByHelix, domainsOf, mapStrands, strandsAt, type Address } from '
  * Mirrors strands within the smallest box around them: `horizontal` mirrors left to right, otherwise top to bottom,
  * in the order of helices of their group. By default the 5' end stays on the same helix as before (left to right), or
  * below or above the 3' end as before (top to bottom); `reversePolarity` swaps that. Each substrand keeps its DNA, as in
- * the Dart version, so the sequence of the strand changes when the order of its substrands does. Helices get longer where the strands go past their ends, as in the Dart version. Does nothing if the strands are in
- * more than one group, or would overlap other domains.
+ * the Dart version, so the sequence of the strand changes when the order of its substrands does. Helices get longer where
+ * the strands go past their ends, as in the Dart version. Does nothing if `reflectStrandsOrProblem` gives a problem.
  */
 export function reflectStrands(design: Design, addresses: readonly Address[], horizontal: boolean, reversePolarity: boolean): Design {
+  const result = reflectStrandsOrProblem(design, addresses, horizontal, reversePolarity);
+  return typeof result === 'string' ? design : result;
+}
+
+/** The design with the strands mirrored, or why it cannot be done, to show to the user. */
+export function reflectStrandsOrProblem(
+  design: Design, addresses: readonly Address[], horizontal: boolean, reversePolarity: boolean,
+): Design | string {
   const strands = strandsAt(design, addresses);
   const domains = [...strands].flatMap(domainsOf);
   const groups = new Set(domains.map((domain) => design.helices.get(domain.helix)!.group));
-  if (strands.size === 0 || groups.size !== 1) return design;
+  if (strands.size === 0) return design;
+  if (groups.size > 1) return `The strands must all be in the same helix group, but they are in ${[...groups].join(' and ')}.`;
   const order = design.groups.get([...groups][0]!)!.helicesViewOrder;
 
   let mirrorDomain: (domain: Domain) => Domain;
@@ -53,7 +62,7 @@ export function reflectStrands(design: Design, addresses: readonly Address[], ho
   const overlaps = [...mirrored.values()].flatMap(domainsOf).some((domain, i, all) =>
     (domainsByHelix(design).get(domain.helix) ?? []).some(({ domain: other, strand }) => others.has(strand) && clash(domain, other)) ||
     all.some((other, j) => j > i && clash(domain, other)));
-  if (overlaps) return design;
+  if (overlaps) return 'The reflected strands would overlap other strands or each other.';
   const after = mapStrands(design, (strand) => mirrored.get(strand) ?? strand);
   return after === design ? design : { ...after, helices: extendHelices(design, [...mirrored.values()].flatMap(domainsOf)) };
 }

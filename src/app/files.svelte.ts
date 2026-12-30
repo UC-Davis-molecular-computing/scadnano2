@@ -1,6 +1,8 @@
 // Loading designs from files, dropped files and the examples.
 
 import { readDesign } from '../state/readDesign.ts';
+import { contextMenu } from './contextMenu.svelte.ts';
+import { dialogs } from './dialog.svelte.ts';
 import { cancelRope } from './rope.svelte.ts';
 import { app } from './store.svelte.ts';
 
@@ -19,6 +21,9 @@ export function loadText(text: string, filename: string) {
     app.dispatch({ type: 'loadDesign', design: readDesign(text) });
     // it was drawn over the design before, and would be fitted into the view with the new one
     cancelRope();
+    // and these are about the design before
+    dialogs.open?.answer(undefined);
+    contextMenu.open = undefined;
     Object.assign(loaded, { filename, error: null, count: loaded.count + 1 });
   } catch (error) {
     loaded.error = `Could not load ${filename}: ${(error as Error).message}`;

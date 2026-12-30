@@ -214,7 +214,8 @@ export function randomHelixEdit(design: Design, random: Random): EditAction | un
     case 14: {
       const crossovers = design.strands.flatMap((strand) => strand.substrands.flatMap((ss, i) => {
         const next = strand.substrands[i + 1];
-        return ss.type === 'domain' && next?.type === 'domain' ? [[ss, next] as const] : [];
+        // not within one helix, which the Dart version turns to a meaningless angle
+        return ss.type === 'domain' && next?.type === 'domain' && ss.helix !== next.helix ? [[ss, next] as const] : [];
       }));
       const picked = pickFrom(crossovers, random);
       if (!picked) return undefined;

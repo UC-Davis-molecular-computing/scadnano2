@@ -11,6 +11,8 @@ import { sideCircles } from '../view/drawSide.ts';
 import { addressUnder, partsInBox, partsInRope, pick, pickHelixCircle, type Hit } from '../view/pick.ts';
 import { dragDomains, dragEnds, dragExtensionEnds, dragGroup, dragSliceBar, dragStrands, isExtensionEnd, onSliceBar } from './drags.svelte.ts';
 import { clickEnd, clickSide, dragNewStrand, hoverPencil, hoverSide, joinByVerticalCrossover, pencil, verticalCrossoverAt } from './pencil.svelte.ts';
+import { contextMenu, type MenuItem } from './contextMenu.svelte.ts';
+import { helixMenu, menuForHit } from './menus.ts';
 import { finishRope, hoverRope, pressRope } from './rope.svelte.ts';
 import { settings } from '../view/settings.svelte.ts';
 import { app } from './store.svelte.ts';
@@ -37,6 +39,11 @@ function clickHelix(idx: number | undefined, keys: Keys): boolean {
   if (idx === undefined || !hasModifier(keys)) return false;
   app.dispatch({ type: 'selectHelices', helices: [idx], how: toggles(keys) ? 'toggle' : 'add' });
   return true;
+}
+
+function openMenu({ clientX: x, clientY: y }: MouseEvent, items: readonly MenuItem[]): boolean {
+  if (items.length > 0) contextMenu.open = { x, y, items };
+  return items.length > 0;
 }
 
 /** The main view. `group` is the group shown in the side view, whose slice bar the main view shows. */
@@ -86,6 +93,15 @@ export function mainPointer(scene: () => MainScene | undefined, group: () => str
     click,
     hover(at, slop) { hoverPencil(at, slop); hoverRope(at); },
     box(box, keys) { selectFound(keys, (s, strands, modes) => partsInBox(s, strands, box, modes, settings.selectionBoxIntersection)); },
+    /** Of what is on top, in every edit mode and whatever the select modes, as in the Dart version. */
+    menu(event, at, slop) {
+      const s = scene();
+      if (!s) return false;
+      const hit = pick(s, s.design.strands, at, slop)[0];
+      if (hit) return openMenu(event, menuForHit(hit));
+      const idx = pickHelixCircle(s, at, slop) ?? addressUnder(s.places.values(), designBase(s.design), at)?.helix;
+      return idx !== undefined && openMenu(event, helixMenu(idx));
+    },
     keysReleased() {
       const finished = finishRope();
       if (!finished) return;
@@ -165,12 +181,16 @@ const removeAt = (type: 'removeInsertion' | 'removeDeletion', { helix, forward, 
 /** The side view, showing `group`. A box there selects the helices whose circles are entirely inside it. */
 export function sidePointer(group: () => string): PointerHandler {
   const circles = () => (app.state.design ? sideCircles(app.state.design, group()) : []);
+  const helixAt = ([x, y]: Point, slop: number) => circles().findLast(({ cx, cy, r }) => Math.hypot(x - cx, y - cy) <= r + slop)?.helix.idx;
   return {
     boxes,
-    click(event, [x, y]: Point, slop) {
-      if (app.state.editModes.has('pencil')) return clickSide(group(), [x, y]);
-      const hit = circles().findLast(({ cx, cy, r }) => Math.hypot(x - cx, y - cy) <= r + slop);
-      clickHelix(hit?.helix.idx, event);
+    click(event, at, slop) {
+      if (app.state.editModes.has('pencil')) return clickSide(group(), at);
+      clickHelix(helixAt(at, slop), event);
+    },
+    menu(event, at, slop) {
+      const idx = helixAt(at, slop);
+      return idx !== undefined && openMenu(event, helixMenu(idx));
     },
     hover: hoverSide,
     box({ left, top, right, bottom }: Box, keys) {

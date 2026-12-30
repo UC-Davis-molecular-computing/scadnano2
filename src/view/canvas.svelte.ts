@@ -109,6 +109,8 @@ export interface PointerHandler {
   boxes?(keys: Keys): boolean;
   /** Whether the cursor is a crosshair with these keys held, as it also is where `boxes` says so. */
   crosshair?(keys: Keys): boolean;
+  /** A right click at `at` on the page. Returns whether it opened a menu; if not, the browser opens its own. */
+  menu?(event: MouseEvent, at: Point, slop: number): boolean;
   /** No Shift, Ctrl or Cmd is held any more, or the window lost the focus. */
   keysReleased?(): void;
   /** A selection box released, on the page, with the keys held when it started. It is dropped if they are released first. */
@@ -193,6 +195,7 @@ export class LayerCanvas<Layer extends string> {
       keys: Keys;
       /** After a selection box is dropped, releasing the button does nothing. */
       cancelled?: boolean;
+      button: number;
     } | undefined;
     const cursor = (keys?: Keys) => {
       const { pointer } = this, crosshair = (k: Keys) => pointer.boxes?.(k) || pointer.crosshair?.(k);
@@ -215,7 +218,7 @@ export class LayerCanvas<Layer extends string> {
       const handler = e.button === 0 && !boxes ? this.pointer.press?.(e, toPage(e), SLOP / this.view.zoom) : undefined;
       drag = {
         x: e.clientX, y: e.clientY, clientX: e.clientX, clientY: e.clientY, view: this.view, id: e.pointerId,
-        pans: !boxes && !handler, moved: false, boxes, keys, handler,
+        pans: !boxes && !handler, moved: false, boxes, keys, handler, button: e.button,
       };
       // fails for a pointer that is already gone
       try { canvas.setPointerCapture(e.pointerId); } catch { /* the drag still works inside the canvas */ }
@@ -249,10 +252,20 @@ export class LayerCanvas<Layer extends string> {
         drag.box = { left: this.view.x + left / z, top: this.view.y + top / z, right: this.view.x + (left + width) / z, bottom: this.view.y + (top + height) / z };
       }
     };
+    const allowMenus = () => {
+      window.removeEventListener('contextmenu', noMenu, true);
+      window.removeEventListener('pointerdown', allowMenus, true);
+    };
+    const noMenu = (e: MouseEvent) => { e.preventDefault(); e.stopPropagation(); allowMenus(); };
     const up = (e: PointerEvent) => {
       if (!drag || e.pointerId !== drag.id) return;
       const ended = drag;
       drag = undefined;
+      // Windows then opens a menu, wherever the button is released
+      if (e.type === 'pointerup' && ended.button === 2 && ended.pans && ended.moved) {
+        window.addEventListener('contextmenu', noMenu, true);
+        window.addEventListener('pointerdown', allowMenus, true);
+      }
       endBox();
       cursor(e);
       if (ended.cancelled) {
@@ -311,8 +324,17 @@ export class LayerCanvas<Layer extends string> {
     };
     // after a zoom, a fit or a new design shown, the pointer is over another point
     this.rehover = () => { if (!drag && hovering) this.pointer.hover?.(toPage(hovering), SLOP / this.view.zoom); };
-    // on a Mac, Ctrl+click opens the browser's menu, also where it draws a box or a rope
-    canvas.addEventListener('contextmenu', (e) => { if (this.pointer.boxes?.(e) || this.pointer.crosshair?.(e)) e.preventDefault(); });
+    const menu = (e: MouseEvent) => {
+      // on a Mac, Ctrl+click is a right click too, but here it draws a box or a rope
+      if (drag?.button === 0 && !drag.pans && (this.pointer.boxes?.(e) || this.pointer.crosshair?.(e))) return e.preventDefault();
+      // with Shift the browser's own menu opens, as in the Dart version
+      if (!e.shiftKey && this.pointer.menu?.(e, toPage(e), SLOP / this.view.zoom)) e.preventDefault();
+      // Macs and Linux open menus at the press, and the menu, also the browser's, then gets the release
+      cancelDrag();
+      drag = undefined;
+      cursor();
+    };
+    canvas.addEventListener('contextmenu', menu);
     canvas.addEventListener('pointerdown', down);
     canvas.addEventListener('pointermove', move);
     canvas.addEventListener('pointerup', up);
@@ -335,6 +357,7 @@ export class LayerCanvas<Layer extends string> {
     watchRatio();
     this.stop = () => {
       resize.disconnect(); ratio?.removeEventListener('change', onRatio); boxElement.remove();
+      allowMenus();
       window.removeEventListener('keydown', keys); window.removeEventListener('keyup', keys); window.removeEventListener('blur', blur);
     };
   }

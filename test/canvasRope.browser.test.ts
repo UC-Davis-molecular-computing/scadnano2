@@ -140,11 +140,19 @@ test.each(['pointermove', 'pointerdown'])('if the release of a key is missed, ke
   expect(releases(calls)).toBe(1);
 });
 
-test("the browser's context menu is kept from opening only where the cursor is a crosshair", () => {
-  const { element } = setup();
-  const open = (ctrlKey: boolean) => element.dispatchEvent(new MouseEvent('contextmenu', { ctrlKey, bubbles: true, cancelable: true }));
-  expect(open(false)).toBe(true);
-  expect(open(true)).toBe(false);
+test('on a Mac, where Ctrl+click also asks for a menu, it opens none where it draws a rope', () => {
+  const { canvas, element } = setup(false);
+  let menus = 0;
+  canvas.pointer = { ...canvas.pointer, menu: () => { menus++; return true; } };
+  const press = (ctrlKey: boolean) => element.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 9, button: 0, ctrlKey, bubbles: true }));
+  const ask = (ctrlKey: boolean) => element.dispatchEvent(new MouseEvent('contextmenu', { ctrlKey, bubbles: true, cancelable: true }));
+  press(true);
+  expect(ask(true)).toBe(false);
+  expect(menus).toBe(0);
+  element.dispatchEvent(new PointerEvent('pointerup', { pointerId: 9, button: 0, ctrlKey: true, bubbles: true }));
+  // a right click with Ctrl held, on Windows
+  expect(ask(true)).toBe(false);
+  expect(menus).toBe(1);
 });
 
 test('the wheel zooms with Shift held too, where Chrome turns it sideways', () => {

@@ -48,7 +48,8 @@ export function drawHelices(d: D, { design, places, settings }: MainScene, selec
       d.items(layer).push(...toPage(place, [x1, y1]), ...toPage(place, [x2, y2]));
     const left = helix.minOffset * base, right = helix.maxOffset * base;
     for (const dy of [0, height / 2, height]) line(layers.lines, left, y + dy, right, y + dy);
-    const ticks = majorTicks(helix, group.grid), major = new Set(ticks);
+    // they can start before the helix, but are drawn only on it
+    const ticks = majorTicks(helix, group.grid).filter((tick) => tick >= helix.minOffset), major = new Set(ticks);
     for (let offset = helix.minOffset; offset <= helix.maxOffset; offset++) {
       line(major.has(offset) ? layers.ticks : layers.lines, offset * base, y, offset * base, y + height);
     }
@@ -655,6 +656,8 @@ export interface PlacedText {
   readonly style: TextStyle;
   readonly angle: number;
   readonly dy: number;
+  /** The domain it is drawn by: for that of a strand, the first one. */
+  readonly domain: Domain;
 }
 
 /** The names and labels of a strand and its domains, which are drawn by their domains. */
@@ -671,7 +674,7 @@ export function domainTexts(scene: MainScene, strand: Strand): PlacedText[] {
     result.push({
       str, at: toPage(place, [(start[0] + end[0]) / 2, start[1]]),
       style: { font: 'sans', size, baseline: domain.forward ? 'alphabetic' : 'hanging' },
-      angle: place.placement.angle, dy: domain.forward ? -dy : dy,
+      angle: place.placement.angle, dy: domain.forward ? -dy : dy, domain,
     });
   };
   const first = strand.substrands.find((ss): ss is Domain => ss.type === 'domain');

@@ -306,7 +306,9 @@ Picking tests every shape of every strand, which takes well under a millisecond 
 
 - moving helix groups: Shift or Ctrl and a drag in the main view moves the group shown in the side view.
 
-Next: context menus, copy and paste, and saving the modes and settings.
+- the right-click menus of strands, their parts and helices, with their dialogs. `ask` in `src/app/dialog.svelte.ts` shows any form, so a new dialog is only its list of fields and what to do with the answers.
+
+Next: copy and paste, the rest of the Edit menu, and saving the modes and settings.
 
 ## Phase 3: remaining features
 
