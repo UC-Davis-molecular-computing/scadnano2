@@ -12,4 +12,4 @@ npm run check
 
 `npm run check` checks the types. [`test/compare`](test/compare/README.md) compares the port with the Dart version.
 
-The libraries were chosen (three.js, Svelte and Bits UI) with the prototypes in [`prototypes`](prototypes/README.md).
+The libraries were chosen (three.js, Svelte and Bits UI) with prototypes that are kept in their own local repository, scadnano-prototypes, beside this one.

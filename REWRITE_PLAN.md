@@ -166,7 +166,7 @@ Medians of 5 rounds at 20x, in Chrome on the laptop above. deck.gl and `<Instanc
 
 #### Which way to track changes
 
-Plain three.js, three.js with Preact Signals, and Svelte with Threlte were compared by adding six real features: modifications; names and labels; "only show selected helices"; the side view; base pairs and mismatches; and insertions and deletions. AI agents wrote five complete versions of each. The code is in `prototypes/growth/`.
+Plain three.js, three.js with Preact Signals, and Svelte with Threlte were compared by adding six real features: modifications; names and labels; "only show selected helices"; the side view; base pairs and mismatches; and insertions and deletions. AI agents wrote five complete versions of each. The code is in `growth/` of the scadnano-prototypes repository.
 
 | Median of five versions, 4x | Plain three.js | Signals | Threlte |
 |---|---|---|---|
@@ -182,7 +182,7 @@ Plain three.js, three.js with Preact Signals, and Svelte with Threlte were compa
 
 **Decision: Svelte for the whole app, without Threlte.** Svelte's `$state`, `$derived` and `$effect` do the same job as Signals, so one library covers both the menus and the main view. Our own code creates the three.js meshes. With large batches that is little work, so Threlte adds little.
 
-This combination was then built with all six features (`prototypes/growth/variants/svelte-a/`): 371 lines, no stale drawings in 10,500 random actions, and about as fast at 4x as the other approaches, timed again in the same session.
+This combination was then built with all six features (`growth/variants/svelte-a/` in scadnano-prototypes): 371 lines, no stale drawings in 10,500 random actions, and about as fast at 4x as the other approaches, timed again in the same session.
 
 | All six features at 20x, all text shown | Time | Target |
 |---|---|---|
@@ -216,11 +216,11 @@ An independent review found no memory leaks, and some problems where Svelte meet
 - Draw only from the store or an animation frame, never from inside an effect or component. Svelte 6 is announced to change how `flushSync()` works there.
 - Catch and report errors in each drawing function. Otherwise one bad strand also stops unrelated drawings from updating.
 
-`prototypes/growth/svelte-edges.mjs` tests the first and third.
+`growth/svelte-edges.mjs` in scadnano-prototypes tests the first and third.
 
 ### Menus: Svelte with Bits UI
 
-`prototypes/menus/` has parts of the real Edit and View menus, a right-click menu for strands, and two dialogs, connected to the same store as the WebGL drawing. **Bits UI works well for this, and is the recommended library.** It provides submenus, checkboxes, arrow keys, finding an item by typing, and keeping menus on screen.
+`menus/` in scadnano-prototypes has parts of the real Edit and View menus, a right-click menu for strands, and two dialogs, connected to the same store as the WebGL drawing. **Bits UI works well for this, and is the recommended library.** It provides submenus, checkboxes, arrow keys, finding an item by typing, and keeping menus on screen.
 
 - **Speed at 20x:** opening the View menu takes about 10 ms (up to 48 ms the first time) and a list of 100 undo steps about 30 ms. Having menus adds under 0.5 ms to an action.
 - **Code:** the Modifications submenu is 13 lines (36 in Dart) and the DNA submenu 8 (30 in Dart).
@@ -242,7 +242,7 @@ Not tried yet: opening files from a menu, dialogs with many dependent fields, th
 - Divide base pairs and mismatches by helix, not by strand, so both strands of a pair are in the same group.
 - Compute curves in the shader. This made PixiJS about 3 times faster at dropping 1,000 strands.
 - Hide text and marks too small to see, and skip GPU buffers that are off screen (see above).
-- Keep the random-action test against a full redraw (`prototypes/growth/acceptance/`) for the real renderer.
+- Keep the random-action test against a full redraw (`growth/acceptance/` in scadnano-prototypes) for the real renderer.
 - `tsc` doesn't check `.svelte` files, so run `svelte-check` too.
 
 ---
@@ -281,6 +281,7 @@ Work through the feature list below. Each item is marked keep, drop or later bef
 - Publish at a separate address beside the current app, and invite a few colleagues with large designs.
 - Switch when every "keep" feature is done and no data-loss bugs are open.
 - Keep the old version available at its own address.
+- Release it as scadnano version 1.0.0, and rename the local folder from scadnano2 to scadnano1. Claude Code keeps a project's memory and session history in a folder named after its path, so copy that folder to the new path's name, or start fresh, and open new sessions from the new path.
 
 ---
 
@@ -330,7 +331,7 @@ Taken from the current menus, actions and middleware. It needs your review.
 
 1. Is 20x (about 1 million bases) the right target, or do colleagues need more?
 2. Which browsers must work? Safari support is [an open issue](https://github.com/UC-Davis-molecular-computing/scadnano/issues/135).
-3. Where do the prototypes live? Decided: in `prototypes/` in this repository.
+3. Where do the prototypes live? Decided: in their own local git repository, `scadnano-prototypes` (C:\Dropbox\git\scadnano-prototypes), beside this one, so that cloning this repository doesn't fetch them.
 4. Which "Decide" features do people actually use?
 
 ## References
