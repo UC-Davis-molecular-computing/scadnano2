@@ -162,7 +162,7 @@ Medians of 5 rounds at 20x, in Chrome on the laptop above. deck.gl and `<Instanc
 - **One component per domain** is not worth it: panning at 20x took 33 ms per frame, and it used the most memory. Components should each draw a large batch.
 - 20x is close to this laptop's limit: some rounds had slow panning in every version.
 
-**Not tested yet:** Firefox, Safari and an older machine.
+**Not tested yet:** Safari and an older machine. Firefox was tested later, with the chosen design (see below).
 
 #### Which way to track changes
 
@@ -198,6 +198,17 @@ Panning was too slow at first (21-41 ms zoomed out, depending on the run) whiche
 - **Skip GPU buffers that are entirely off screen.**
 
 Hidden buffers are only sent to the GPU when they first appear, which took one frame of about 50 ms when zooming in to where text appears. Larger edits still take a while at 20x: moving 100 strands 0.6-0.8 s, and turning on DNA 0.4-0.5 s.
+
+**Firefox** (162, December 2026) passes the same tests: all 17 pictures, 4,500 random actions, and the edge case, mouse and menu tests, with no changes to the drawing or menu code. Timed in turn with Chrome at 20x:
+
+| 20x | Chrome | Firefox |
+|---|---|---|
+| Load, without reading the file | 0.8-1.2 s | 1.3-1.6 s |
+| Nick | 29-41 ms | 33-40 ms |
+| Select one strand | 12-26 ms | 14-17 ms |
+| Move 100 strands | 0.4-0.5 s | 0.4 s |
+| Pan, fully zoomed out | 9-15 ms | **17-23 ms (target 20 ms)** |
+| Pan, DNA letters 2 pixels high or more | 5-15 ms | 8-14 ms |
 
 An independent review found no memory leaks, and some problems where Svelte meets the code around it. These rules avoid them, and belong in one small shared helper:
 
