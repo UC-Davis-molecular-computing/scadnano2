@@ -328,6 +328,7 @@ Taken from the current menus, actions and middleware. It needs your review.
 - DNA assignment, vendor fields and modifications
 - Names, labels, colors, mismatches and base pair display
 - cadnano v2 import and export; oxDNA, oxView, DNA sequence and SVG export
+  - When porting the oxDNA and oxView export, avoid the bugs of both versions: insertions and deletions summed by `offset` instead of `offset - min_offset`, and the roll applied at offset 0 instead of at `min_offset`, also for inserted bases and extensions (scadnano#1175, scadnano-python-package#360); and circular strands exported as linear (scadnano-python-package#351). Use the helix group's geometry where it has one, as relaxing rolls does (scadnano-python-package#361).
 - Copy image, context menus, slice bar, warnings and browser storage
 
 **Decide**

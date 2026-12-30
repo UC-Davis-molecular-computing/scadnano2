@@ -3,8 +3,8 @@ import { describeAction } from '../src/actions.ts';
 import { appReducer } from '../src/reducers/appReducer.ts';
 import { rotationForward } from '../src/reducers/rolls.ts';
 import { INITIAL_STATE } from '../src/state/appState.ts';
-import { createDesign, createHelices } from '../src/state/createDesign.ts';
-import type { Design } from '../src/state/design.ts';
+import { createDesign, createGroup, createHelices } from '../src/state/createDesign.ts';
+import { DEFAULT_GEOMETRY, type Design, type Geometry } from '../src/state/design.ts';
 import type { EditAction } from '../src/actions.ts';
 import { drawStrand } from './drawStrand.ts';
 
@@ -82,4 +82,19 @@ test('relaxing rolls counts insertions, deletions and the smallest offset, as un
   const unstrained = edit(shifted, { type: 'unstrainCrossover', rolls: [{ helix: 0, other: 1, forward: true, anchor: 9 }, { helix: 1, other: 0, forward: false, anchor: 9 }] });
   expect(rotationForward(relaxed, relaxed.helices.get(0)!, 9)).toBeCloseTo(180);
   for (const idx of [0, 1]) expect(roll(relaxed, idx)).toBeCloseTo(roll(unstrained, idx));
+});
+
+// scadnano-python-package#361: the Python package relaxes rolls with the design's geometry even in a group with its own
+test('relaxing rolls uses the geometry of the helix group when it has one', () => {
+  const geometry = { ...DEFAULT_GEOMETRY, basesPerTurn: 12 };
+  const strands = [drawStrand(0, 0).to(8).cross(1).to(0).build()];
+  const helices = createHelices(2, 'square').map((helix) => ({ ...helix, group: 'g' }));
+  const relaxedRolls = (designGeometry: Geometry, groupGeometry: Geometry | undefined) => {
+    const d = createDesign({ helices, strands, geometry: designGeometry, groups: new Map([['g', createGroup({ grid: 'square', geometry: groupGeometry })]]) });
+    const relaxed = edit(d, { type: 'relaxRolls', helices: 'all' });
+    return [roll(relaxed, 0), roll(relaxed, 1)];
+  };
+  const inDesign = relaxedRolls(geometry, undefined);
+  expect(relaxedRolls(DEFAULT_GEOMETRY, geometry)).toEqual(inDesign);
+  expect(relaxedRolls(DEFAULT_GEOMETRY, undefined)).not.toEqual(inDesign);
 });
