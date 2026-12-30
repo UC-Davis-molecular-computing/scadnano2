@@ -1,12 +1,13 @@
 // What clicks and selection boxes in the main and side views do to the real store, by the edit and select modes.
 
 import { beforeEach, describe, expect, test } from 'vitest';
+import { hovering } from '../src/app/hover.svelte.ts';
 import { mainPointer, sidePointer } from '../src/app/mouse.ts';
 import { app } from '../src/app/store.svelte.ts';
 import { baseCenter, placeHelices, type Point } from '../src/geometry/layout.ts';
 import { INITIAL_STATE } from '../src/state/appState.ts';
-import { createDesign, createHelices } from '../src/state/createDesign.ts';
-import type { Design, Domain } from '../src/state/design.ts';
+import { createDesign, createGroup, createHelices } from '../src/state/createDesign.ts';
+import { DEFAULT_GEOMETRY, type Design, type Domain } from '../src/state/design.ts';
 import type { EditMode } from '../src/state/editModes.ts';
 import type { Part, SelectMode } from '../src/state/parts.ts';
 import type { Box } from '../src/view/canvas.svelte.ts';
@@ -305,4 +306,19 @@ describe('ligate mode', () => {
     click(free);
     expect(app.state).toBe(before);
   });
+});
+
+test('the base under the pointer is measured with the geometry of its own group, as helices are drawn', () => {
+  const design = createDesign({
+    helices: [{ idx: 0, gridPosition: { h: 0, v: 0 }, maxOffset: 32 }],
+    groups: new Map([['default_group', createGroup({
+      grid: 'square', helicesViewOrder: [0], geometry: { ...DEFAULT_GEOMETRY, risePerBasePair: 2 * DEFAULT_GEOMETRY.risePerBasePair },
+    })]]),
+  });
+  start(design);
+  for (const [offset, forward] of [[16, true], [30, false]] as const) {
+    const place = current().places.get(0)!;
+    main.hover!(place.placement.apply(...baseCenter(place.y, place.sizes.base, offset, forward)), 0);
+    expect(hovering.address).toEqual({ helix: 0, offset, forward });
+  }
 });

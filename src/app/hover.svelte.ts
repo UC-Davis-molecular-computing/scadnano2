@@ -5,13 +5,18 @@
 // - Domains glow as other parts do. The Dart version makes them pink instead, because SVG can't blur straight lines.
 // - The parts of strands don't also get wider, except for the outline of ends.
 // - Ends have the tooltip of their domain too.
+// The details in the footer are those of the Dart version.
 
 import type { Point } from '../geometry/layout.ts';
+import { baseIdxAt } from '../reducers/insertionsDeletions.ts';
+import { isSameAddress } from '../reducers/moveStrands.ts';
 import { rotationForward } from '../reducers/rolls.ts';
 import type { Design, Domain, Extension, Helix, Strand } from '../state/design.ts';
 import { isSelecting } from '../state/editModes.ts';
 import { partKey, type Part } from '../state/parts.ts';
-import { dnaLength, end3p, end5p, firstDomain, helixPosition, lastDomain, strandDnaLength, type DomainEnd } from '../state/queries.ts';
+import {
+  dnaLength, domainAt, end3p, end5p, firstDomain, helixPosition, lastDomain, strandDnaLength, type Address, type DomainEnd,
+} from '../state/queries.ts';
 import { geometryOfGroup, sliceBarOffset } from '../geometry/layout.ts';
 import { domainNameStars, type MainScene } from '../view/drawMain.ts';
 import type { Hit } from '../view/pick.ts';
@@ -30,8 +35,32 @@ class Hovering {
     if (part && this.part && partKey(part) === partKey(this.part)) return;
     this.found = part && { part, design: app.state.design, modes: app.state.selectModes };
   }
+
+  private base: Address | undefined = $state.raw();
+  /** The base of a helix that the pointer is over in the main view. */
+  get address(): Address | undefined { return this.base; }
+  set address(address: Address | undefined) {
+    if (!address || !this.base || !isSameAddress(address, this.base)) this.base = address;
+  }
 }
 export const hovering = new Hovering();
+
+/** What the footer says about a base of a helix, and the domain there; undefined if there is no such base. */
+export function footerDetails(design: Design, address: Address): string | undefined {
+  const { helix: idx, offset } = address, helix = design.helices.get(idx);
+  if (!helix || offset < helix.minOffset || offset >= helix.maxOffset) return undefined;
+  const found = domainAt(design, address);
+  const parts: [string, string | number | undefined][] = [['helix', idx], ['offset', offset]];
+  if (found) {
+    const { strand, domain } = found;
+    parts.push(
+      ['strand DNA index', domain.deletions.includes(offset) ? 'deletion' : baseIdxAt(strand, domain, offset)],
+      ['domain length', dnaLength(domain)], ['strand length', strandDnaLength(strand)], ['domain name', domain.name],
+      ['domain label', domain.label], ['strand name', strand.name], ['strand label', strand.label],
+    );
+  }
+  return parts.filter(([, value]) => value !== undefined).map(([name, value]) => `${name}: ${value}`).join(', ');
+}
 
 // ---- Tooltips
 

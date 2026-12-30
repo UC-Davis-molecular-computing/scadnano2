@@ -82,6 +82,8 @@ export type EditAction =
   | {
     readonly type: 'pasteStrands'; readonly text: string; readonly to?: Address;
     readonly keepColor: boolean; readonly extendHelices: boolean;
+    /** If the y-axis is inverted. `to` is for the topmost helix, which is then the last in the order. */
+    readonly bottomUp?: boolean;
   }
   /**
    * Moves domains as far as `to` is from `from`, while the rest of their strands stays where it is. `domains` has the

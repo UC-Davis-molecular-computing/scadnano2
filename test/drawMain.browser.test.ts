@@ -9,7 +9,7 @@ import { Drawing } from '../src/view/canvas.svelte.ts';
 import {
   drawDna, drawHelices, drawHovered, drawMismatches, drawNames, drawSelection, drawSliceBar, drawStrands, type MainScene,
 } from '../src/view/drawMain.ts';
-import { GOLDENROD, HOT_PINK, MAIN_LAYERS, RED, rgb, type MainLayer } from '../src/view/style.ts';
+import { GOLDENROD, HOT_PINK, MAIN_LAYERS, mainLayers, RED, rgb, type MainLayer } from '../src/view/style.ts';
 import { DEFAULT_VIEW_SETTINGS, type ViewSettings } from '../src/view/viewSettings.ts';
 import { colorsOf, expectNear, itemsOf, lettersOf, pointOf } from './drawItems.ts';
 import { drawStrand } from './drawStrand.ts';
@@ -159,6 +159,36 @@ describe('selection', () => {
     expect(lettersOf(d, 'helixIdxs')).toBe('01');
   });
 
+  test('the major ticks of the top helix are labeled, which is the last one with an inverted y-axis', () => {
+    const labelled = (invertY: boolean) => {
+      const three = designOf(3), d = newDrawing();
+      const s: MainScene = { ...sceneOf(three, { displayMajorTickOffsets: true, invertY }), places: placeHelices(three, undefined, invertY) };
+      drawHelices(d, s, new Set());
+      const ys = [...s.places.values()].map((p) => p.y), y = items(d, 'tickOffsets')[0]![1]!;
+      return { top: Math.min(...ys), y };
+    };
+    for (const inverted of [false, true]) {
+      const { top, y } = labelled(inverted);
+      expect(y).toBeLessThan(top);
+      expect(top - y).toBeLessThan(20);
+    }
+  });
+
+  test('crossovers on one helix in one direction have layers of their own', () => {
+    const same = designOf(2, drawStrand(0, 0).to(5).cross(0, 8).to(12).cross(1).to(8).build());
+    const d = newDrawing();
+    drawStrands(d, sceneOf(same), same.strands);
+    expect(items(d, 'sameHelixCrossovers')).toHaveLength(1);
+    expect(items(d, 'crossovers')).toHaveLength(1);
+    drawSelection(d, sceneOf(same), selectionOf(STRAND));
+    expect(items(d, 'selectedSameHelixCrossovers')).toHaveLength(1);
+    const styles = mainLayers({ strokeWidth: 9, crossoverOpacity: 0.2, crossoverOpacitySameHelix: 0.7 });
+    expect(styles.crossovers).toMatchObject({ width: 9, opacity: 0.2 });
+    expect(styles.sameHelixCrossovers).toMatchObject({ width: 9, opacity: 0.7 });
+    expect(styles.selectedSameHelixCrossovers).toMatchObject({ width: 10, opacity: 0.7 });
+    expect(Object.keys(styles)).toEqual(Object.keys(MAIN_LAYERS));
+  });
+
   test('without showHelices, nothing of the helices is drawn, whatever else is shown', () => {
     const d = newDrawing();
     drawHelices(d, sceneOf(design, { showHelices: false, showHelixCircles: true, displayMajorTickOffsets: true, displayMajorTickWidths: true }), new Set([1]));
@@ -280,8 +310,9 @@ describe('what is under the pointer', () => {
 
   test('a strand glows in its own color: its domains, crossover, and the edges of its ends', () => {
     const d = hovered(STRAND);
-    // 2 domains, 4 sides of the square and 3 of the triangle
-    expect(colorsOf(d, 'glowLines')).toEqual(Array(9).fill(blue));
+    expect(colorsOf(d, 'glowLines')).toEqual([blue, blue]);
+    // 4 sides of the square and 3 of the triangle
+    expect(colorsOf(d, 'glowEdges')).toEqual(Array(7).fill(blue));
     expect(colorsOf(d, 'glowCrossovers')).toEqual([blue]);
     // nothing sharp is drawn over it
     for (const layer of ['selectedLines', 'hoveredEnds5p', 'hoveredEnds3p'] as const) expect(items(d, layer)).toEqual([]);
@@ -297,7 +328,7 @@ describe('what is under the pointer', () => {
     const d = hovered({ kind: 'domainEnd3p', helix: 0, forward: true, offset: 7 });
     expect(colorsOf(d, 'hoveredEnds3p')).toEqual([blue]);
     expect(items(d, 'hoveredEndRims3p')).toHaveLength(1);
-    expect(items(d, 'glowLines')).toHaveLength(3);
+    expect(items(d, 'glowEdges')).toHaveLength(3);
   });
 
   test('an end that is selected, alone or with its strand, stays pink', () => {
@@ -306,17 +337,17 @@ describe('what is under the pointer', () => {
       const d = newDrawing();
       drawHovered(d, scene, end, selectionOf(selected));
       expect(colorsOf(d, 'hoveredEnds5p')).toEqual([HOT_PINK]);
-      expect(colorsOf(d, 'glowLines')).toEqual(Array(4).fill(HOT_PINK));
+      expect(colorsOf(d, 'glowEdges')).toEqual(Array(4).fill(HOT_PINK));
     }
   });
 
   test('selected parts glow in pink, or in their own color if that is kept', () => {
     const d = newDrawing();
     drawSelection(d, scene, selectionOf(STRAND));
-    expect(colorsOf(d, 'glowLines')).toEqual(Array(9).fill(HOT_PINK));
+    expect([...colorsOf(d, 'glowLines'), ...colorsOf(d, 'glowEdges')]).toEqual(Array(9).fill(HOT_PINK));
     const kept = newDrawing();
     drawSelection(kept, sceneOf(design, { retainStrandColorOnSelection: true }), selectionOf(STRAND));
-    expect(colorsOf(kept, 'glowLines')).toEqual(Array(9).fill(blue));
+    expect([...colorsOf(kept, 'glowLines'), ...colorsOf(kept, 'glowEdges')]).toEqual(Array(9).fill(blue));
   });
 
   test('nothing is drawn for a part that is no longer there', () => {

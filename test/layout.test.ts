@@ -56,3 +56,18 @@ test('Placement.unapply undoes apply', () => {
   expect(x).toBeCloseTo(12.5, 10);
   expect(y).toBeCloseTo(-7, 10);
 });
+
+test('with an inverted y-axis, helices go up, and so do the positions and pitches of groups', () => {
+  const design = createDesign({
+    groups: new Map([['default_group', createGroup({ grid: 'square', helicesViewOrder: [2, 0, 1], position: { x: 0, y: 3, z: 1 }, pitch: 30 })]]),
+    helices: [0, 1, 2].map((idx) => ({ idx, gridPosition: { h: 0, v: idx } })),
+  });
+  const down = placeHelices(design), up = placeHelices(design, undefined, true);
+  for (const idx of [0, 1, 2]) {
+    expect(up.get(idx)!.y).toBeCloseTo(-down.get(idx)!.y, 10);
+    // the corner at offset 0 is mirrored on the page
+    const [x, y] = down.get(idx)!.placement.apply(0, down.get(idx)!.y), [ux, uy] = up.get(idx)!.placement.apply(0, up.get(idx)!.y);
+    expect(ux).toBeCloseTo(x, 8);
+    expect(uy).toBeCloseTo(-y, 8);
+  }
+});

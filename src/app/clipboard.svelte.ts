@@ -23,6 +23,8 @@ interface Pasting {
   readonly design: Design;
   readonly text: string;
   readonly copied: CopiedStrands;
+  /** Whether the y-axis was inverted when it started, which decides what `copied.from` is. */
+  readonly bottomUp: boolean;
   /** Where a click would put `copied.from`, and what it would add there. Undefined until there is such a place. */
   readonly place?: { readonly to: Address; readonly extendHelices: boolean; readonly preview: Preview } | undefined;
 }
@@ -49,18 +51,18 @@ export function copyStrands(): boolean {
   return true;
 }
 
-const options = () => ({ keepColor: settings.pastedStrandsKeepColor, extendHelices: settings.dynamicallyUpdateHelices });
+const options = () => ({ keepColor: settings.pastedStrandsKeepColor, extendHelices: settings.dynamicallyUpdateHelices, bottomUp: settings.invertY });
 
 /** Pastes `text`: at the next click, or if `automatic`, at once, at a place that the reducer chooses. */
 export function pasteText(text: string, automatic: boolean) {
   const { design } = app.state;
   if (!design) return;
-  const copied = readCopiedStrands(text);
+  const copied = readCopiedStrands(text, settings.invertY);
   if (!copied) return alert('There are no strands on the clipboard. Copy some first.');
   if (!automatic) {
     // releasing the key would finish it, with clicks that now paste
     cancelRope();
-    clipboard.pasting = { design, text, copied };
+    clipboard.pasting = { design, text, copied, bottomUp: settings.invertY };
     return;
   }
   app.dispatch({ type: 'pasteStrands', text, ...options() });
@@ -101,10 +103,10 @@ export function hoverPaste(scene: MainScene | undefined, at?: Point) {
 export function clickPaste(scene: MainScene | undefined, at: Point): boolean {
   if (!clipboard.pasting) return false;
   hoverPaste(scene, at);
-  const { text, place } = clipboard.pasting;
+  const { text, place, bottomUp } = clipboard.pasting;
   if (place?.preview.allowed) {
     cancelPaste();
-    app.dispatch({ type: 'pasteStrands', text, to: place.to, ...options() });
+    app.dispatch({ type: 'pasteStrands', text, to: place.to, ...options(), bottomUp });
   }
   return true;
 }

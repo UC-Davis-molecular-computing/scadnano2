@@ -2,7 +2,7 @@
 
 import { WILDCARD, type Design, type Domain, type Insertion, type ModificationInternal, type Strand } from '../state/design.ts';
 import { joinPieces, toPieces, type Piece } from '../state/pieces.ts';
-import { domainsBetween, helixIdxsByGroup, mapStrands, type Address } from '../state/queries.ts';
+import { dnaLength, domainsBetween, helixIdxsByGroup, mapStrands, offset5p, type Address } from '../state/queries.ts';
 
 /** The insertions and deletions of a domain, or only those of the two that change. */
 export type InsertionsDeletions = Partial<Pick<Domain, 'insertions' | 'deletions'>>;
@@ -152,4 +152,13 @@ export function baseCounter({ deletions, insertions }: Domain): (offset: number)
   const lengths = new Map(insertions.map(({ offset, length }) => [offset, length]));
   const deleted = new Set(deletions);
   return (offset) => (deleted.has(offset) ? 0 : 1) + (lengths.get(offset) ?? 0); // both can be at the same offset
+}
+
+/** The index in the strand's DNA of the first base at an offset of one of its domains. */
+export function baseIdxAt(strand: Strand, domain: Domain, offset: number): number {
+  const basesAt = baseCounter(domain);
+  let idx = 0;
+  for (const substrand of strand.substrands.slice(0, strand.substrands.indexOf(domain))) idx += dnaLength(substrand);
+  for (let at = offset5p(domain); at !== offset; at += domain.forward ? 1 : -1) idx += basesAt(at);
+  return idx;
 }

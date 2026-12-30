@@ -14,7 +14,7 @@
 
 import { geometryOfGroup } from '../geometry/layout.ts';
 import { assignDnaOrProblem, complementsFromBoundStrandsOrProblem } from '../reducers/dna.ts';
-import { baseCounter } from '../reducers/insertionsDeletions.ts';
+import { baseIdxAt } from '../reducers/insertionsDeletions.ts';
 import { reflectStrandsOrProblem } from '../reducers/reflect.ts';
 import { appReducer } from '../reducers/appReducer.ts';
 import {
@@ -22,7 +22,7 @@ import {
 } from '../state/design.ts';
 import { partKey, partsOf, type Part, type PartKind } from '../state/parts.ts';
 import {
-  dnaLength, domainsOf, end3p, end5p, firstDomain, helixPosition, lastDomain, majorTicks, offset3p, offset5p, strandDnaLength,
+  domainsOf, end3p, end5p, firstDomain, helixPosition, lastDomain, majorTicks, offset3p, offset5p, strandDnaLength,
   strandDnaSequence, strandsAt, type DomainEnd,
 } from '../state/queries.ts';
 import type { EditAction } from '../actions.ts';
@@ -422,10 +422,7 @@ function modificationFrom(location: Location, a: ModificationAnswer, old?: Modif
 async function addModification(strand: Strand, domain: Domain, end: Location | undefined, offset: number) {
   const valuesOf = (mod: Modification | undefined) =>
     ({ displayText: mod?.displayText ?? '', vendorCode: mod?.vendorCode ?? '', connectorLength: mod?.connectorLength ?? DEFAULT_CONNECTOR_LENGTH });
-  const basesAt = baseCounter(domain);
-  let baseIdx = 0;
-  for (const ss of strand.substrands.slice(0, strand.substrands.indexOf(domain))) baseIdx += dnaLength(ss);
-  for (let at = offset5p(domain); at !== offset; at += domain.forward ? 1 : -1) baseIdx += basesAt(at);
+  const baseIdx = baseIdxAt(strand, domain, offset);
   const locations = LOCATIONS.filter((l) => l === 'internal' || !strand.circular);
   const location: Location = end && !strand.circular ? end : 'internal', length = strandDnaLength(strand);
   let filled = valuesOf(last.modification.get(location));

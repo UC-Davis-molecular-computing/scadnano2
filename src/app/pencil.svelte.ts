@@ -41,8 +41,8 @@ interface Pending {
   /** The design in which it was started; any change stops it. */
   readonly design: Design;
   readonly from: DomainEnd;
-  /** The middle of the base of `from`, on the page. */
-  readonly at: Point;
+  /** Where the line to the pointer starts: `from`, or the end that was clicked if the helix of `from` is not shown. */
+  readonly lineFrom: DomainEnd;
   readonly color: RGB;
   readonly linker?: 'crossover' | 'loopout';
 }
@@ -125,7 +125,7 @@ const key = ({ helix, offset, forward }: Address): string => `${helix} ${offset}
 export function verticalCrossoverAt(scene: MainScene, p: Point, slop: number): VerticalCrossover | undefined {
   if (!isOn() || pencil.pending) return undefined;
   // as wide as the strands, as in the Dart version, where it is drawn on top of them
-  return verticalCrossovers(scene).findLast(({ curve }) => curveDistance(curve, p) <= 2.5 + slop);
+  return verticalCrossovers(scene).findLast(({ curve }) => curveDistance(curve, p) <= scene.settings.strokeWidth / 2 + slop);
 }
 
 export function joinByVerticalCrossover({ top, bottom }: VerticalCrossover) {
@@ -162,14 +162,14 @@ export function clickEnd(scene: MainScene, part: Part): boolean {
   const { pending } = pencil;
   if (!pending) {
     if (isStrandEnd) {
-      const center = centerOf(scene, end);
-      if (center) pencil.pending = { design, from: end, at: center, color: rgb(at.strand.color) };
+      pencil.pending = { design, from: end, lineFrom: end, color: rgb(at.strand.color) };
       return true;
     }
     const linked = linkerAt(at.strand, i, end.is5p);
-    // from the clicked end if the other one is on a helix that is not shown
-    const center = linked && (centerOf(scene, linked.fixedEnd) ?? centerOf(scene, end));
-    if (linked && center) pencil.pending = { design, from: linked.fixedEnd, at: center, color: rgb(at.strand.color), linker: linked.linker };
+    if (linked) {
+      const { fixedEnd, linker } = linked;
+      pencil.pending = { design, from: fixedEnd, lineFrom: scene.places.has(fixedEnd.helix) ? fixedEnd : end, color: rgb(at.strand.color), linker };
+    }
     return true;
   }
   // only the end of a strand, of the other kind, ends it
@@ -260,7 +260,7 @@ export function clickSide(groupName: string, at: Point) {
   const { design } = app.state;
   if (!design) return;
   // only a click on its circle, as in the Dart version, though the whole grid position shows that it would be removed
-  const over = sideCircleAt(design, groupName, at, 0);
+  const over = sideCircleAt(design, groupName, at, 0, settings.invertY);
   if (over) {
     const idx = over.helix.idx;
     const hasDomains = design.strands.some((strand) => domainsOf(strand).some((d) => d.helix === idx));
@@ -268,7 +268,7 @@ export function clickSide(groupName: string, at: Point) {
       + `Are you sure you wish to remove helix ${idx}?`)) app.dispatch({ type: 'removeHelix', helix: idx });
     return;
   }
-  const spot = newHelixSpot(design, groupName, at);
+  const spot = newHelixSpot(design, groupName, at, settings.invertY);
   // only inside the circle shown, as in the Dart version
   if (!spot || !isInCircle(spot, at)) return;
   if (spot.gridPosition) app.dispatch({ type: 'addHelix', group: groupName, gridPosition: spot.gridPosition });
@@ -283,7 +283,10 @@ export function pencilPreview(scene: MainScene): Preview | undefined {
   if (!isOn()) return undefined;
   // the line stays at the last point when the pointer leaves, as in the Dart version
   const to = pointer ?? pencil.lastPointer;
-  if (pending) return to && { lines: [{ from: pending.at, to, color: pending.color }], allowed: true };
+  if (pending) {
+    const from = centerOf(scene, pending.lineFrom);
+    return from && to && { lines: [{ from, to, color: pending.color }], allowed: true };
+  }
   if (!pointer) return undefined;
   const hovered = verticalCrossoverAt(scene, pointer, pencil.slop);
   return hovered && { curves: [{ curve: hovered.curve, color: hovered.color }], allowed: true };

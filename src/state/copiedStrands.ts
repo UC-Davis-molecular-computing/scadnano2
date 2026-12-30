@@ -30,8 +30,8 @@ export function writeCopiedStrands(design: Design, strands: readonly Strand[]): 
   });
 }
 
-/** Undefined if this is not the text of copied strands. */
-export function readCopiedStrands(text: string): CopiedStrands | undefined {
+/** Undefined if this is not the text of copied strands. With `bottomUp`, the topmost helix is the last of the order. */
+export function readCopiedStrands(text: string, bottomUp = false): CopiedStrands | undefined {
   try {
     const fields = new Fields(JSON.parse(text), 'the clipboard');
     const list = readModificationList(asObject(fields.list('modifications_in_design')?.[0] ?? {}, 'the modifications'));
@@ -41,7 +41,8 @@ export function readCopiedStrands(text: string): CopiedStrands | undefined {
     if (strands.length === 0 || !helicesViewOrder) return undefined;
     const domains = strands.flatMap(domainsOf);
     if (domains.some((domain) => !helicesViewOrder.includes(domain.helix)) || haveOverlap(domains)) return undefined;
-    const topRow = Math.min(...new Set(domains.map((domain) => helicesViewOrder.indexOf(domain.helix))));
+    const rows = new Set(domains.map((domain) => helicesViewOrder.indexOf(domain.helix)));
+    const topRow = bottomUp ? Math.max(...rows) : Math.min(...rows);
     const { helix, start, forward } = domains
       .filter((domain) => domain.helix === helicesViewOrder[topRow])
       .reduce((leftmost, domain) => domain.start < leftmost.start ? domain : leftmost);

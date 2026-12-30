@@ -48,9 +48,9 @@ function openMenu({ clientX: x, clientY: y }: MouseEvent, items: readonly MenuIt
   return items.length > 0;
 }
 
-/** The base of a helix under the pointer, if helices are shown. */
-const onHelix = (s: MainScene, at: Point) =>
-  s.settings.showHelices ? addressUnder(s.places.values(), designBase(s.design), at) : undefined;
+/** The base of a helix under the pointer, if helices are shown. For `base` see addressUnder. */
+const onHelix = (s: MainScene, at: Point, base?: number) =>
+  s.settings.showHelices ? addressUnder(s.places.values(), base, at) : undefined;
 
 /** The main view. `group` is the group shown in the side view, whose slice bar the main view shows. */
 export function mainPointer(scene: () => MainScene | undefined, group: () => string = () => ''): PointerHandler {
@@ -104,18 +104,22 @@ export function mainPointer(scene: () => MainScene | undefined, group: () => str
       if (clipboard.pasting) {
         hoverPaste(scene(), at);
         hoverPencil(undefined, slop);
-        hovering.part = undefined;
+        hovering.part = hovering.address = undefined;
         return at && { cursor: 'default' };
       }
       hoverPencil(at, slop);
       hoverRope(at);
       const s = at && scene();
       const onBar = s && onSliceBar(s, group(), at, slop), hits = s && !onBar ? pick(s, s.design.strands, at, slop) : [];
+      const hit = hits[0], { domain, offset } = hit ?? {};
+      // the name of a domain can be past its ends
+      hovering.address = domain && offset !== undefined && offset >= domain.start && offset < domain.end
+        ? { helix: domain.helix, offset, forward: domain.forward } : s && !onBar ? onHelix(s, at) : undefined;
       hovering.part = isSelecting(app.state.editModes) ? topSelectable(hits)?.part : undefined;
       if (!s) return undefined;
       if (onBar) return { cursor: 'move' };
       if (verticalCrossoverAt(s, at, slop)) return { cursor: 'default', title: 'click to add a crossover' };
-      if (hits[0]) return { cursor: 'default', title: hitTooltip(hits[0]) };
+      if (hit) return { cursor: 'default', title: hitTooltip(hit) };
       const title = nameStarTooltip(s, at);
       const isOnHelix = pickHelixCircle(s, at, slop) !== undefined || onHelix(s, at);
       return title || isOnHelix ? { cursor: 'default', title } : undefined;
@@ -148,7 +152,8 @@ function pressPencil(s: MainScene, at: Point, slop: number) {
   if (pencil.pending || verticalCrossoverAt(s, at, slop)) return undefined;
   // a part of a strand is over the rows of helices; its names and labels are not, as in the Dart version
   if (pick(s, s.design.strands, at, slop).some((hit) => hit.parts.length > 1)) return undefined;
-  const address = onHelix(s, at);
+  // where the strand would be drawn
+  const address = onHelix(s, at, designBase(s.design));
   if (!address || domainsBetween(s.design, address.helix, address.forward, address.offset, address.offset + 1).length > 0) return undefined;
   return dragNewStrand(() => s, address);
 }
@@ -208,7 +213,7 @@ const removeAt = (type: 'removeInsertion' | 'removeDeletion', { helix, forward, 
 
 /** The side view, showing `group`. A box there selects the helices whose circles are entirely inside it. */
 export function sidePointer(group: () => string): PointerHandler {
-  const circles = () => (app.state.design ? sideCircles(app.state.design, group()) : []);
+  const circles = () => (app.state.design ? sideCircles(app.state.design, group(), settings.invertY) : []);
   const helixAt = ([x, y]: Point, slop: number) => circles().findLast(({ cx, cy, r }) => Math.hypot(x - cx, y - cy) <= r + slop)?.helix.idx;
   return {
     boxes,
@@ -226,7 +231,7 @@ export function sidePointer(group: () => string): PointerHandler {
       if (!at || !design) return undefined;
       const idx = helixAt(at, slop);
       if (idx !== undefined) return { cursor: 'default', title: helixTooltip(design, design.helices.get(idx)!, settings) };
-      const spot = editModes.has('pencil') ? newHelixSpot(design, group(), at) : undefined;
+      const spot = editModes.has('pencil') ? newHelixSpot(design, group(), at, settings.invertY) : undefined;
       if (!spot || !isInCircle(spot, at)) return undefined;
       const { gridPosition: cell, position: p } = spot;
       return { cursor: 'default', title: cell ? `${cell.h}, ${cell.v}` : `(x, y) = ${p!.x.toFixed(2)}, ${p!.y.toFixed(2)}` };

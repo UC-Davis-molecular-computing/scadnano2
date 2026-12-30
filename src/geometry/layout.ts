@@ -34,13 +34,15 @@ export class Placement {
   readonly angle: number;
   readonly dx: number;
   readonly dy: number;
-  constructor(group: Pick<HelixGroup, 'position' | 'pitch'>) {
-    this.angle = group.pitch * Math.PI / 180;
+  constructor(group: Pick<HelixGroup, 'position' | 'pitch'>, invertY = false) {
+    const up = invertY ? -1 : 1;
+    this.angle = up * group.pitch * Math.PI / 180;
     this.cos = Math.cos(this.angle);
     this.sin = Math.sin(this.angle);
-    // the main view shows z across and y down; x points into the screen
+    // The main view shows z across, and y down, or up if inverted. The Dart version inverts y only inside each group, and
+    // leaves the position and pitch of the group as they are.
     this.dx = group.position.z * NM_TO_SVG;
-    this.dy = group.position.y * NM_TO_SVG;
+    this.dy = up * group.position.y * NM_TO_SVG;
   }
   apply(x: number, y: number): Point {
     return [this.dx + x * this.cos - y * this.sin, this.dy + x * this.sin + y * this.cos];
@@ -68,12 +70,13 @@ export interface HelixPlace {
 /**
  * The places of the helices, by idx. In each group the helices are below each other in its view order: the first at the
  * y of its position, each next one lower by its distance from the one before in the side view. With `shown`, only those
- * helices are placed, and the gaps that the others leave are closed.
+ * helices are placed, and the gaps that the others leave are closed. With `invertY`, y points up, and each next one is
+ * higher.
  */
-export function placeHelices(design: Design, shown?: ReadonlySet<number>): ReadonlyMap<number, HelixPlace> {
+export function placeHelices(design: Design, shown?: ReadonlySet<number>, invertY = false): ReadonlyMap<number, HelixPlace> {
   const places = new Map<number, HelixPlace>();
   for (const group of design.groups.values()) {
-    const geometry = geometryOfGroup(design, group), sizes = sizesOf(geometry), placement = new Placement(group);
+    const geometry = geometryOfGroup(design, group), sizes = sizesOf(geometry), placement = new Placement(group, invertY);
     let previous: { readonly helix: Helix; readonly y: number } | undefined;
     for (const idx of group.helicesViewOrder) {
       const helix = design.helices.get(idx);
@@ -85,7 +88,7 @@ export function placeHelices(design: Design, shown?: ReadonlySet<number>): Reado
         y = previous.y + Math.hypot(position.x - before.x, position.y - before.y) * NM_TO_SVG;
       }
       previous = { helix, y };
-      places.set(idx, { helix, group, placement, sizes, y, x: position.z * NM_TO_SVG });
+      places.set(idx, { helix, group, placement, sizes, y: invertY ? -y : y, x: position.z * NM_TO_SVG });
     }
   }
   return places;

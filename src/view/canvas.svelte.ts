@@ -166,7 +166,7 @@ export class LayerCanvas<Layer extends string> {
   }
 
   private parent: HTMLElement;
-  private styles: Record<Layer, Style>;
+  private styles: Record<Layer, Style> = $state.raw()!;
   constructor(parent: HTMLElement, styles: Record<Layer, Style>) {
     this.parent = parent;
     this.styles = styles;
@@ -410,6 +410,20 @@ export class LayerCanvas<Layer extends string> {
     const w = b.right - b.left, h = b.bottom - b.top;
     const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.min(this.width / w, this.height / h)));
     this.setView({ zoom, x: (b.left + b.right) / 2 - this.width / 2 / zoom, y: (b.top + b.bottom) / 2 - this.height / 2 / zoom });
+  }
+
+  /** Changes the widths and opacities of the layers. Nothing else of their styles can change. */
+  restyle(styles: Record<Layer, Style>) {
+    this.styles = styles;
+    for (const name of Object.keys(styles) as Layer[]) {
+      const { width = 1, opacity = 1 } = styles[name];
+      for (const material of [this.gpu.materials[name], this.gpu.halos[name]]) {
+        if (!material) continue;
+        material.uniforms.width!.value = width;
+        material.uniforms.opacity!.value = opacity;
+      }
+    }
+    this.requestRender();
   }
 
   /**

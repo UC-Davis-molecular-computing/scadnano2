@@ -11,7 +11,6 @@ import {
   modificationsOf, modificationText, type MainScene,
 } from './drawMain.ts';
 import type { Box } from './canvas.svelte.ts';
-import { STRAND_WIDTH } from './style.ts';
 import { textBox } from './text.ts';
 
 /** Something drawn for a strand. */
@@ -157,10 +156,13 @@ export function closestAddress(places: Iterable<HelixPlace>, base: number, p: Po
   };
 }
 
-/** The base of a helix that a point on the page is on, inside the helix's rectangle; undefined if it is between helices. */
-export function addressUnder(places: Iterable<HelixPlace>, base: number, p: Point): Address | undefined {
+/**
+ * The base of a helix that a point on the page is on, inside the helix's rectangle; undefined if it is between helices.
+ * Without a base width, that of each helix's own group is used, with which the helices are drawn.
+ */
+export function addressUnder(places: Iterable<HelixPlace>, baseOfAll: number | undefined, p: Point): Address | undefined {
   for (const place of places) {
-    const [x, y] = place.placement.unapply(...p), { helix } = place;
+    const [x, y] = place.placement.unapply(...p), { helix } = place, base = baseOfAll ?? place.sizes.base;
     if (x >= helix.minOffset * base && x < helix.maxOffset * base && y >= place.y && y < place.y + 2 * base) {
       return { helix: helix.idx, offset: Math.floor(x / base), forward: y - place.y < base };
     }
@@ -186,7 +188,7 @@ function elementsOf(scene: MainScene, strand: Strand): Element[] {
   const { design, places, settings } = scene, base = designBase(design), ss = strand.substrands, last = ss.length - 1;
   const elements: Element[] = [];
   if (ss.length === 0) return elements;
-  const halfWidth = STRAND_WIDTH / 2;
+  const halfWidth = settings.strokeWidth / 2;
   const stroke = (points: readonly Point[], width = halfWidth) => ({
     distance: (p: Point) => Math.max(0, polylineDistance(p, points) - width),
     outline: () => [points],

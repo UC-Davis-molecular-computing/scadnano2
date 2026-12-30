@@ -20,6 +20,8 @@ const check = (key: Of<boolean>, label: string, title: string): MenuItem =>
   ({ label, title, checked: settings[key], run: () => { settings[key] = !settings[key]; } });
 const fontSize = (key: Exclude<Of<number>, undefined>, label: string, title: string): MenuItem =>
   ({ label, title, number: { value: settings[key], min: 1, set: (value) => { settings[key] = value; } } });
+const opacity = (key: 'crossoverOpacity' | 'crossoverOpacitySameHelix', label: string, title: string): MenuItem =>
+  ({ label, title, number: { value: settings[key], min: 0, max: 1, step: 0.05, set: (value) => { settings[key] = value; } } });
 /** Items that are only there while they have an effect. */
 const only = (condition: boolean, ...items: MenuItem[]): MenuItem[] => condition ? items : [];
 
@@ -230,6 +232,17 @@ export function viewMenu(): MenuItem[] {
       ],
     },
     {
+      label: 'Strands', items: [
+        {
+          label: 'Stroke width', title: 'Adjust the width of lines representing strands (e.g., domains, crossovers, loopouts, etc.).',
+          number: { value: s.strokeWidth, min: 0.1, set: (value) => { settings.strokeWidth = value; } },
+        },
+        opacity('crossoverOpacity', 'Crossover opacity', 'Adjust the opacity of crossover curves between different helices.'),
+        opacity('crossoverOpacitySameHelix', 'Crossover opacity (same helix)',
+          'Adjust the opacity of crossover curves between domains on the same helix and same direction.'),
+      ],
+    },
+    {
       label: 'Modifications', items: [
         check('showModifications', 'Show modifications', 'Check to show DNA modifications (e.g., biotins, fluorophores).'),
         ...only(s.showModifications,
@@ -291,10 +304,20 @@ export function viewMenu(): MenuItem[] {
       label: 'Zoom speed', separated: true, title: 'The speed at which the mouse wheel or two-finger scroll zooms the view in and out.',
       number: { value: s.zoomSpeed, min: 0, step: 0.05, set: (value) => { settings.zoomSpeed = value; } },
     },
-    { ...check('showAxisArrows', 'Axis arrows', 'Show axis arrows in the side and main view.\nRed: X-axis\nGreen: Y-axis\nBlue: Z-axis'), separated: true },
+    {
+      ...check('invertY', 'Invert y-axis', 'Invert the y-axis by rotating 180 degrees about the z-axis (within the x/y plane).\n\n'
+        + 'If unchecked, then use “screen coordinates”, where increasing y moves down.\n\n'
+        + 'If checked, then use Cartesian coordinates, where increasing y moves up.\n\n'
+        + 'To inspect how all axes change, check View → Axis arrows.'),
+      separated: true,
+    },
+    check('showAxisArrows', 'Axis arrows', 'Show axis arrows in the side and main view.\nRed: X-axis\nGreen: Y-axis\nBlue: Z-axis'),
     check('showLoopoutExtensionLengths', 'Loopout/extension lengths', 'When selected, the length of each loopout and extension is displayed next to it.'),
     check('showSliceBar', 'Slice bar',
       'When selected, a slice bar is displayed, which can be dragged to display the DNA backbone angles of all helices at a particular offset.'),
+    check('showDetailsInFooter', 'Strand and helix details in footer',
+      'When selected, the footer displays details about the design based on where the cursor is. If the cursor is on a helix in the main view, the '
+      + 'helix index and the base offset are displayed. If the cursor is on a strand, then the strand details are also displayed.'),
     check('retainStrandColorOnSelection', 'Retain strand color on selection', 'Selected strands are normally highlighted in hot pink. '
       + 'This keeps the original color of a selected strand, which still glows and gets a little wider.'),
   ];

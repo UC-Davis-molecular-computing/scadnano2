@@ -854,6 +854,18 @@ describe('moving a helix group', () => {
     expect(group().position).toEqual({ x: 3, y: 10, z: -1 });
   });
 
+  test('with an inverted y-axis, moving it up increases its y', () => {
+    settings.invertY = true;
+    try {
+      const from: Point = [0, 0], d = press(from, { shift: true })!;
+      d.move(by(from, 0, -3 * NM_TO_SVG));
+      const [place] = dragging.preview!.helices!.places.values();
+      expect(place!.placement.dy).toBeCloseTo(-13 * NM_TO_SVG, 6);
+      d.drop();
+      expect(group().position.y).toBeCloseTo(13, 9);
+    } finally { settings.invertY = false; }
+  });
+
   test('the preview has the helices of that group only, at the place where the drop puts them, and which are selected', () => {
     app.dispatch({ type: 'selectHelices', helices: [1], how: 'add' });
     const from: Point = [0, 0], d = press(from, { shift: true })!;

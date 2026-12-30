@@ -40,7 +40,7 @@ const twoGroups: Design = createDesign({
 });
 
 const now = () => app.state.design!;
-const scene = (): MainScene => ({ design: now(), places: placeHelices(now()), settings });
+const scene = (): MainScene => ({ design: now(), places: placeHelices(now(), undefined, settings.invertY), settings });
 const main = mainPointer(() => app.state.design ? scene() : undefined, () => 'default_group');
 const at = (helix: number, offset: number, forward = true): Point => {
   const place = scene().places.get(helix)!;
@@ -262,4 +262,22 @@ test('the menu reads the clipboard itself, and says so if the browser does not l
   await pasteFromClipboard(false);
   expect(clipboard.pasting).toBeUndefined();
   expect(alerts[0]).toContain('denied');
+});
+
+test('with an inverted y-axis, the topmost helix, the last one, goes to the pointer', () => {
+  settings.invertY = true;
+  pasteText(copy(A), false);
+  click(at(3, 15, false));
+  expect(domainsOf(2)).toEqual([[2, 15, 25], [3, 15, 25]]);
+  expect(app.state.lastPaste).toMatchObject({ to: { helix: 3, offset: 15, forward: false }, step: { rowsDown: 2, offsetsRight: 15, flip: false } });
+});
+
+test('inverting the y-axis during a paste does not change where it goes', () => {
+  pasteText(copy(A), false);
+  settings.invertY = true;
+  hoverPaste(scene(), at(2, 15));
+  const [preview] = clipboard.pasting!.place!.preview.strands!;
+  click(at(2, 15));
+  expect(domainsOf(2)).toEqual([[2, 15, 25], [3, 15, 25]]);
+  expect(preview!.substrands.map((ss) => ss.type === 'domain' && ss.helix)).toEqual([2, 3]);
 });

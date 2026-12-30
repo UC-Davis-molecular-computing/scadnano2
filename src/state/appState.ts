@@ -24,6 +24,8 @@ export interface LastPaste {
   readonly to: Address;
   /** How far the next copy goes from this one. Undefined if there was no place for it. */
   readonly step: AddressStep | undefined;
+  /** Whether the y-axis was inverted, which changes what `to` is for. */
+  readonly bottomUp: boolean;
 }
 
 export interface UndoRedo {

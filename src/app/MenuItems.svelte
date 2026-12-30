@@ -33,10 +33,10 @@
   {:else if number}
     <label class="menu-item" {title}>
       {@render labelOf(label)}
-      <input type="number" step={number.step ?? 'any'} min={number.min} {onkeydown}
+      <input type="number" step={number.step ?? 'any'} min={number.min} max={number.max} {onkeydown}
         {@attach (input) => { const value = String(number.value); if (document.activeElement !== input) input.value = value; }}
         onblur={(e) => { e.currentTarget.value = String(number.value); }}
-        oninput={(e) => { const value = e.currentTarget.valueAsNumber; if (value >= number.min) number.set(value); }} />
+        oninput={(e) => { const value = e.currentTarget.valueAsNumber; if (value >= number.min && value <= (number.max ?? Infinity)) number.set(value); }} />
     </label>
   {:else if checked !== undefined}
     <Menu.CheckboxItem class="menu-item" {title} {disabled} closeOnSelect={false} bind:checked={() => checked, () => run?.()}>

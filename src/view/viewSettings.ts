@@ -15,6 +15,11 @@ export interface ViewSettings {
   strandLabelFontSize: number;
   /** Also for domain labels, and the names and labels of loopouts and extensions, as in the Dart version. */
   domainNameFontSize: number;
+  /** The width of the lines of strands. */
+  strokeWidth: number;
+  crossoverOpacity: number;
+  /** Of crossovers between domains on the same helix in the same direction. */
+  crossoverOpacitySameHelix: number;
   showModifications: boolean;
   showModificationConnectors: boolean;
   modificationFontSize: number;
@@ -39,8 +44,11 @@ export interface ViewSettings {
   autofit: boolean;
   /** How much one notch of a mouse wheel zooms. */
   zoomSpeed: number;
+  /** Turns the views by 180 degrees about the z-axis, so that y points up. */
+  invertY: boolean;
   showAxisArrows: boolean;
   showGridCoordinatesSideView: boolean;
+  showDetailsInFooter: boolean;
   showSliceBar: boolean;
   /** Where the slice bar is; undefined for the smallest offset of the group shown. */
   sliceBarOffset: number | undefined;
@@ -75,6 +83,9 @@ export const DEFAULT_VIEW_SETTINGS: ViewSettings = {
   strandNameFontSize: 16,
   strandLabelFontSize: 16,
   domainNameFontSize: 10,
+  strokeWidth: 5,
+  crossoverOpacity: 0.5,
+  crossoverOpacitySameHelix: 0.5,
   showModifications: true,
   showModificationConnectors: true,
   modificationFontSize: 12,
@@ -95,8 +106,10 @@ export const DEFAULT_VIEW_SETTINGS: ViewSettings = {
   showHelixCircles: true,
   autofit: true,
   zoomSpeed: 0.3,
+  invertY: false,
   showAxisArrows: true,
   showGridCoordinatesSideView: false,
+  showDetailsInFooter: false,
   showSliceBar: false,
   sliceBarOffset: undefined,
   retainStrandColorOnSelection: false,

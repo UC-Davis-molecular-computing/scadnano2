@@ -10,7 +10,7 @@ import { toPieces } from '../state/pieces.ts';
 import { dnaLength, domainsByHelix, majorTicks, offset3p, offset5p, offsetOfDnaIndex } from '../state/queries.ts';
 import type { Drawing } from './canvas.svelte.ts';
 import type { RGB } from './gpu.ts';
-import { BLACK, GOLDENROD, GREEN, HOT_PINK, MAGENTA, POINT, RED, rgb, STRAND_WIDTH, type MainLayer } from './style.ts';
+import { BLACK, GOLDENROD, GREEN, HOT_PINK, MAGENTA, MAIN_LAYERS, POINT, RED, rgb, type MainLayer } from './style.ts';
 import { text, textBox, textOnPath, type TextStyle } from './text.ts';
 import type { ViewSettings } from './settings.svelte.ts';
 
@@ -40,9 +40,10 @@ const MOVING_HELIX_LAYERS: HelixLayers = {
 
 export function drawHelices(d: D, { design, places, settings }: MainScene, selected: ReadonlySet<number>, layers = HELIX_LAYERS) {
   if (!settings.showHelices) return;
-  // The Dart version labels the major ticks of the first helix of each group in its view order, and of no other helix
-  // when that one is not shown.
-  const firsts = new Set([...design.groups.values()].map((g) => g.helicesViewOrder.find((idx) => design.helices.has(idx))));
+  // The Dart version labels the major ticks of the top helix of each group, and of no other helix when that one is not
+  // shown.
+  const firsts = new Set([...design.groups.values()].map((g) =>
+    settings.invertY ? g.helicesViewOrder.findLast((idx) => design.helices.has(idx)) : g.helicesViewOrder.find((idx) => design.helices.has(idx))));
   for (const place of places.values()) {
     const { helix, group, sizes: { base, helixDistance, helixRadius }, y } = place, height = 2 * base;
     const line = (layer: MainLayer, x1: number, y1: number, x2: number, y2: number) =>
@@ -97,9 +98,12 @@ interface LineLook {
   /** The round ends of loopouts, if they are drawn. */
   readonly caps?: MainLayer;
   readonly crossovers: MainLayer;
+  /** Those between domains on the same helix in the same direction. */
+  readonly sameHelixCrossovers: MainLayer;
   readonly insertions: MainLayer;
   readonly deletions: MainLayer;
-  readonly width: number;
+  /** By how much its lines are wider than those of other strands. */
+  readonly wider?: number;
   readonly color?: RGB | undefined;
 }
 
@@ -115,29 +119,31 @@ interface EndLook {
 type Look = LineLook & EndLook;
 
 const NORMAL: Look = {
-  lines: 'domains', curves: 'loopouts', caps: 'loopoutCaps', crossovers: 'crossovers', insertions: 'insertions',
-  deletions: 'deletions', ends5p: 'ends5p', ends3p: 'ends3p', width: STRAND_WIDTH,
+  lines: 'domains', curves: 'loopouts', caps: 'loopoutCaps', crossovers: 'crossovers', sameHelixCrossovers: 'sameHelixCrossovers',
+  insertions: 'insertions', deletions: 'deletions', ends5p: 'ends5p', ends3p: 'ends3p',
 };
 
 /** Selected parts are pink, or keep their color if `retainColor`, and are wider, as in the Dart version. */
 const selectedLook = (retainColor: boolean): Look => ({
   lines: 'selectedLines', curves: 'selectedCurves', caps: 'selectedCaps', crossovers: 'selectedCrossovers',
+  sameHelixCrossovers: 'selectedSameHelixCrossovers',
   insertions: 'selectedInsertions', deletions: 'selectedDeletions', ends5p: 'selectedEnds5p', ends3p: 'selectedEnds3p',
   ...(!retainColor && { rims5p: 'selectedEndRims5p', rims3p: 'selectedEndRims3p' }),
-  width: STRAND_WIDTH + 1, color: retainColor ? undefined : HOT_PINK,
+  wider: 1, color: retainColor ? undefined : HOT_PINK,
 });
 
 /** The blurred copy of parts that glows around them. */
 const glowLook = (color?: RGB): LineLook => ({
-  lines: 'glowLines', curves: 'glowCurves', crossovers: 'glowCrossovers', insertions: 'glowCurves', deletions: 'glowCrosses', width: STRAND_WIDTH, color,
+  lines: 'glowLines', curves: 'glowCurves', crossovers: 'glowCrossovers', sameHelixCrossovers: 'glowSameHelixCrossovers',
+  insertions: 'glowCurves', deletions: 'glowCrosses', color,
 });
 
 const HOVERED_ENDS: EndLook = { ends5p: 'hoveredEnds5p', ends3p: 'hoveredEnds3p', rims5p: 'hoveredEndRims5p', rims3p: 'hoveredEndRims3p' };
 
 /** What is being moved, over everything else, in `color` if given. Its ends are half transparent, as in the Dart version. */
 const movingLook = (color?: RGB): Look => ({
-  lines: 'movingLines', curves: 'movingCurves', caps: 'movingCaps', crossovers: 'movingCurves', insertions: 'movingCurves',
-  deletions: 'movingLines', ends5p: 'movingEnds5p', ends3p: 'movingEnds3p', width: STRAND_WIDTH, color,
+  lines: 'movingLines', curves: 'movingCurves', caps: 'movingCaps', crossovers: 'movingCurves', sameHelixCrossovers: 'movingCurves',
+  insertions: 'movingCurves', deletions: 'movingLines', ends5p: 'movingEnds5p', ends3p: 'movingEnds3p', color,
 });
 
 /** Which parts of a strand to draw. `i` is the index of a substrand; a crossover is the one after substrand `i`. */
@@ -183,7 +189,7 @@ function drawStrand(d: D, scene: MainScene, strand: Strand, look: LineLook, whic
       if (!curve) return;
       d.add(look.curves, color, (out) => pushCubic(out, curve));
       // round ends, as the Dart version's stroke-linecap
-      const w = look.width, { caps } = look;
+      const w = scene.settings.strokeWidth + (look.wider ?? 0), { caps } = look;
       if (caps) for (const [x, y] of [curve[0], curve[3]]) d.add(caps, color, (out) => out.push(x, y, w, w, 0, w / 2));
     } else {
       const ends = extensionEnds(scene, strand, i);
@@ -193,7 +199,8 @@ function drawStrand(d: D, scene: MainScene, strand: Strand, look: LineLook, whic
   for (const [prev, next, i] of crossovers(strand)) {
     if (!which.crossover(i)) continue;
     const curve = crossoverCurve(scene, prev, next);
-    if (curve) d.add(look.crossovers, look.color ?? rgb(strand.color), (out) => pushCubic(out, curve));
+    const layer = prev.helix === next.helix && prev.forward === next.forward ? look.sameHelixCrossovers : look.crossovers;
+    if (curve) d.add(layer, look.color ?? rgb(strand.color), (out) => pushCubic(out, curve));
   }
 }
 
@@ -859,8 +866,8 @@ export function drawHovered(d: D, scene: MainScene, hovered: Part, selection: Re
 /** A blurred copy of parts of a strand, in `color` or their own, as wide lines along the edges of its shapes. */
 function drawGlow(d: D, scene: MainScene, strand: Strand, drawn: Drawn, color?: RGB) {
   drawStrand(d, scene, strand, glowLook(color), drawn);
-  const half = STRAND_WIDTH / 2;
-  const line = (c: RGB, a: Point, b: Point) => d.add('glowLines', c, (out) => out.push(...a, ...b));
+  const half = MAIN_LAYERS.glowEdges.width / 2;
+  const line = (c: RGB, a: Point, b: Point) => d.add('glowEdges', c, (out) => out.push(...a, ...b));
   for (const end of drawn.ends) {
     const shape = endShape(scene, strand, end);
     if (!shape) continue;

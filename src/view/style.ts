@@ -3,6 +3,7 @@
 // strands overlap, a part of the earlier one can be on top here, e.g. its crossover over a later strand's line.
 
 import type { RGB, Style } from './gpu.ts';
+import { DEFAULT_VIEW_SETTINGS, type ViewSettings } from './viewSettings.ts';
 
 export const BLACK: RGB = [0, 0, 0];
 export const GOLDENROD: RGB = [218, 165, 32];
@@ -10,9 +11,6 @@ export const DARK_BLUE: RGB = [0, 0, 139];
 export const RED: RGB = [255, 0, 0];
 export const GREEN: RGB = [0, 128, 0];
 const HELIX_LINES: RGB = [176, 176, 176];
-
-/** The Dart version's default strand stroke width. */
-export const STRAND_WIDTH = 5;
 
 export const HOT_PINK: RGB = [255, 105, 180];
 export const MAGENTA: RGB = [255, 0, 255];
@@ -25,7 +23,9 @@ export const POINT = 4 / 3;
 /** The blur of the Dart version's shadow filter. */
 const GLOW = 2.5;
 
-export const MAIN_LAYERS = {
+type StrandSettings = Pick<ViewSettings, 'strokeWidth' | 'crossoverOpacity' | 'crossoverOpacitySameHelix'>;
+
+export const mainLayers = ({ strokeWidth: width, crossoverOpacity: opacity, crossoverOpacitySameHelix: opacitySameHelix }: StrandSettings) => ({
   // each helix's circle goes under its lines, as in the Dart version; a selected one has a red outline
   helixCircleRims: { kind: 'boxes', color: RED },
   helixCircles: { kind: 'boxes' },
@@ -38,26 +38,31 @@ export const MAIN_LAYERS = {
   basePairRects: { kind: 'boxes', color: GREY },
   basePairLines: { kind: 'lines', width: 3, cap: 'square', color: BASE_PAIR_LINES },
   // Around what is selected, or would be by a click. In the Dart version it is over the strands before it, here under all.
-  glowLines: { kind: 'lines', width: STRAND_WIDTH, glow: GLOW },
+  glowLines: { kind: 'lines', width, glow: GLOW },
+  // around the edges of ends, and texts, which are the same size at every stroke width
+  glowEdges: { kind: 'lines', width: 5, glow: GLOW },
   glowCrosses: { kind: 'lines', width: 2, glow: GLOW },
-  glowCurves: { kind: 'curves', width: STRAND_WIDTH, glow: GLOW },
-  glowCrossovers: { kind: 'curves', width: STRAND_WIDTH, glow: GLOW, opacity: 0.5 },
-  domains: { kind: 'lines', width: STRAND_WIDTH, cap: 'round' },
-  loopouts: { kind: 'curves', width: STRAND_WIDTH },
+  glowCurves: { kind: 'curves', width, glow: GLOW },
+  glowCrossovers: { kind: 'curves', width, glow: GLOW, opacity },
+  glowSameHelixCrossovers: { kind: 'curves', width, glow: GLOW, opacity: opacitySameHelix },
+  domains: { kind: 'lines', width, cap: 'round' },
+  loopouts: { kind: 'curves', width },
   loopoutCaps: { kind: 'boxes' },
-  crossovers: { kind: 'curves', width: STRAND_WIDTH, opacity: 0.5 },
+  crossovers: { kind: 'curves', width, opacity },
+  sameHelixCrossovers: { kind: 'curves', width, opacity: opacitySameHelix },
   ends5p: { kind: 'boxes' },
   ends3p: { kind: 'triangles' },
   // above the ends, as within each strand in the Dart version
-  insertions: { kind: 'curves', width: STRAND_WIDTH },
+  insertions: { kind: 'curves', width },
   deletions: { kind: 'lines', width: 2, cap: 'round', color: RED },
   modificationConnectors: { kind: 'lines', width: 2, cap: 'round', color: BLACK },
   modificationTexts: { kind: 'glyphs', color: BLACK, halo: true },
   // Selected parts are drawn again over the others, one wider. Those of the Dart version are drawn in their place.
-  selectedLines: { kind: 'lines', width: STRAND_WIDTH + 1, cap: 'round' },
-  selectedCurves: { kind: 'curves', width: STRAND_WIDTH + 1 },
+  selectedLines: { kind: 'lines', width: width + 1, cap: 'round' },
+  selectedCurves: { kind: 'curves', width: width + 1 },
   selectedCaps: { kind: 'boxes' },
-  selectedCrossovers: { kind: 'curves', width: STRAND_WIDTH + 1, opacity: 0.5 },
+  selectedCrossovers: { kind: 'curves', width: width + 1, opacity },
+  selectedSameHelixCrossovers: { kind: 'curves', width: width + 1, opacity: opacitySameHelix },
   selectedEndRims5p: { kind: 'boxes', color: RED },
   selectedEnds5p: { kind: 'boxes' },
   selectedEndRims3p: { kind: 'triangles', color: RED },
@@ -67,8 +72,8 @@ export const MAIN_LAYERS = {
   hoveredEnds5p: { kind: 'boxes' },
   hoveredEndRims3p: { kind: 'triangles', color: BLACK },
   hoveredEnds3p: { kind: 'triangles' },
-  selectedInsertions: { kind: 'curves', width: STRAND_WIDTH + 1 },
-  selectedDeletions: { kind: 'lines', width: STRAND_WIDTH + 1, cap: 'round' },
+  selectedInsertions: { kind: 'curves', width: width + 1 },
+  selectedDeletions: { kind: 'lines', width: width + 1, cap: 'round' },
   selectedModificationTexts: { kind: 'glyphs', halo: true },
   insertionLengths: { kind: 'glyphs', color: BLACK },
   names: { kind: 'glyphs', color: BLACK },
@@ -92,14 +97,17 @@ export const MAIN_LAYERS = {
   movingHelixTicks: { kind: 'lines', width: 3, color: HELIX_LINES },
   // faint: the line to the free end of an extension being dragged, or of a crossover being drawn, and a crossover that a
   // click would add
-  faintLines: { kind: 'lines', width: STRAND_WIDTH, opacity: 0.3 },
-  faintCurves: { kind: 'curves', width: STRAND_WIDTH, opacity: 0.3 },
-  movingLines: { kind: 'lines', width: STRAND_WIDTH, cap: 'round' },
-  movingCurves: { kind: 'curves', width: STRAND_WIDTH },
+  faintLines: { kind: 'lines', width, opacity: 0.3 },
+  faintCurves: { kind: 'curves', width, opacity: 0.3 },
+  movingLines: { kind: 'lines', width, cap: 'round' },
+  movingCurves: { kind: 'curves', width },
   movingCaps: { kind: 'boxes' },
   movingEnds5p: { kind: 'boxes', opacity: 0.5 },
   movingEnds3p: { kind: 'triangles', opacity: 0.5 },
-} as const satisfies Record<string, Style>;
+} as const satisfies Record<string, Style>);
+
+/** With the default settings. */
+export const MAIN_LAYERS = mainLayers(DEFAULT_VIEW_SETTINGS);
 
 export const SIDE_LAYERS = {
   // where the pencil would add a helix, under the helices, as in the Dart version

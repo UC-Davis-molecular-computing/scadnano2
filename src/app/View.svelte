@@ -5,6 +5,7 @@
   import type { Style } from '../view/gpu.ts';
 
   let { styles, draw, fitWhen, hoverWhen, pointer }: {
+    /** Their widths and opacities may change. */
     styles: Record<Layer, Style>;
     /** Calls `show` once per drawing; each is re-drawn on its own. */
     draw: (canvas: LayerCanvas<Layer>) => void;
@@ -22,6 +23,7 @@
   onMount(() => { canvas = new LayerCanvas(element, styles); });
   onDestroy(() => canvas?.destroy());
 
+  $effect(() => canvas?.restyle(styles));
   $effect(() => { if (canvas) draw(canvas); });
   $effect(() => { if (canvas) canvas.pointer = pointer ?? {}; });
   $effect(() => {

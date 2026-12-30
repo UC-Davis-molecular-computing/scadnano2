@@ -4,7 +4,7 @@ import { expect, test } from 'vitest';
 import { createDesign, createGroup, createHelices } from '../src/state/createDesign.ts';
 import { DEFAULT_GROUP_NAME, type Design } from '../src/state/design.ts';
 import { Drawing } from '../src/view/canvas.svelte.ts';
-import { drawSide, sideCircles } from '../src/view/drawSide.ts';
+import { drawSide, newHelixSpot, sideCircleAt, sideCircles } from '../src/view/drawSide.ts';
 import { BLACK, GOLDENROD, HOT_PINK, rgb, SIDE_LAYERS, type SideLayer } from '../src/view/style.ts';
 import { DEFAULT_VIEW_SETTINGS, type ViewSettings } from '../src/view/viewSettings.ts';
 import { colorsOf, itemsOf, lettersOf } from './drawItems.ts';
@@ -81,4 +81,37 @@ test('rotation arrows are drawn only with the slice bar, in the color of the str
   expect(colors.slice(3)).toEqual(Array(15).fill(BLACK));
   // at 8, just past the strand's 3' end, all arrows are black
   expect(new Set(colorsOf(draw(design, [], { showSliceBar: true, sliceBarOffset: 8 }), 'rotations').map(String))).toEqual(new Set([String(BLACK)]));
+});
+
+test('inverting the y-axis turns the side view by 180 degrees, with its arrows', () => {
+  const settings = { showSliceBar: true, sliceBarOffset: 3 }, d = draw(design, []), plain = draw(design, [], settings);
+  const inverted = draw(design, [], { ...settings, invertY: true });
+  const mirrored = (rows: readonly (readonly number[])[], n: number) => rows.map((row) => row.slice(0, n).map((v) => -v));
+  for (const [i, [x, y]] of mirrored(items(d, 'circles'), 2).entries()) {
+    expect(items(inverted, 'circles')[i]![0]).toBeCloseTo(x!, 6);
+    expect(items(inverted, 'circles')[i]![1]).toBeCloseTo(y!, 6);
+  }
+  expect(items(plain, 'rotations').length).toBeGreaterThan(0);
+  mirrored(items(plain, 'rotations'), 4).forEach((row, i) => row.forEach((v, j) => expect(items(inverted, 'rotations')[i]![j]).toBeCloseTo(v, 4)));
+});
+
+test('with an inverted y-axis, the pencil finds the place under the pointer on every grid', () => {
+  for (const grid of ['square', 'hex', 'honeycomb'] as const) {
+    for (let h = -3; h <= 3; h++) {
+      for (let v = -3; v <= 3; v++) {
+        const one = createDesign({ grid, helices: [{ idx: 0, gridPosition: { h, v }, maxOffset: 20 }] });
+        const { cx, cy } = sideCircles(one, DEFAULT_GROUP_NAME, true)[0]!;
+        expect(sideCircleAt(one, DEFAULT_GROUP_NAME, [cx, cy], 0, true)?.helix.idx).toBe(0);
+        // the same place in a design whose helix is far away
+        const far = createDesign({ grid, helices: [{ idx: 0, gridPosition: { h: 40, v: 40 }, maxOffset: 20 }] });
+        const spot = newHelixSpot(far, DEFAULT_GROUP_NAME, [cx + 3, cy - 4], true);
+        expect(spot?.gridPosition, `${grid} ${h},${v}`).toEqual({ h, v });
+        expect([spot!.cx, spot!.cy].map((n) => +n.toFixed(6) + 0)).toEqual([cx, cy].map((n) => +n.toFixed(6) + 0));
+      }
+    }
+  }
+  const free = createDesign({ grid: 'none', helices: [{ idx: 0, position: { x: 50, y: 50, z: 0 }, maxOffset: 20 }] });
+  const spot = newHelixSpot(free, DEFAULT_GROUP_NAME, [30.12, 60.24], true)!;
+  expect(spot).toMatchObject({ cx: 30.12, cy: 60.24 });
+  expect([spot.position!.x, spot.position!.y].map((n) => +n.toFixed(6))).toEqual([-1, -2]);
 });

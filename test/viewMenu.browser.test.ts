@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type {} from '@vitest/browser-playwright';
 import { page, userEvent } from 'vitest/browser';
+import { tick } from 'svelte';
 import { render } from 'vitest-browser-svelte';
 import App from '../src/app/App.svelte';
 import { viewMenu } from '../src/app/barMenus.ts';
@@ -131,4 +132,113 @@ test('hiding the helices also hides the item for their circles', () => {
   item('Show main view helices')!.run!();
   expect(settings.showHelices).toBe(false);
   expect(item('Show main view helix circles/idx')).toBeUndefined();
+});
+
+/** The number of pixels of the main view that are about this color. */
+function count(near: readonly [number, number, number]): number {
+  const copy = document.createElement('canvas'), context = copy.getContext('2d')!;
+  Object.assign(copy, { width: canvas.width, height: canvas.height });
+  context.drawImage(canvas, 0, 0);
+  const { data } = context.getImageData(0, 0, copy.width, copy.height);
+  let n = 0;
+  for (let i = 0; i < data.length; i += 4) if (near.every((v, k) => Math.abs(data[i + k]! - v) < 12)) n++;
+  return n;
+}
+
+const domainJson = (helix: number, forward: boolean, start: number, end: number) => ({ helix, forward, start, end });
+/** Helix 1 is under helix 0. A red strand on both, with an insertion and a deletion. */
+const TWO = JSON.stringify({
+  grid: 'square', helices: [0, 1].map((v) => ({ max_offset: 40, grid_position: [0, v] })),
+  strands: [{
+    color: '#ff0000', name: 'S', label: 'L',
+    domains: [{ ...domainJson(0, true, 4, 20), insertions: [[6, 2]], deletions: [8], name: 'D' }, domainJson(1, false, 4, 20)],
+  }],
+});
+
+/** The box around all points where the pointer is an arrow: the outer edges of the helices, whatever is drawn on them. */
+function outline(): number[] {
+  const { left, top, width, height } = canvas.getBoundingClientRect(), xs: number[] = [], ys: number[] = [];
+  for (let x = 1; x < width; x += 16) {
+    for (let y = 1; y < height; y += 16) {
+      canvas.dispatchEvent(new PointerEvent('pointermove', { clientX: left + x, clientY: top + y, bubbles: true }));
+      if (getComputedStyle(canvas).cursor === 'default') { xs.push(x); ys.push(y); }
+    }
+  }
+  return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+}
+
+test('the stroke width changes at once, without another fit', async () => {
+  loadText(TWO, 'two.sc');
+  await frames();
+  const fitted = outline();
+  await wheel(200);
+  const place = outline();
+  expect(place).not.toEqual(fitted);
+  // hovering makes a strand glow, which would be counted too
+  canvas.dispatchEvent(new PointerEvent('pointerleave'));
+  await frames();
+  const before = count([255, 0, 0]);
+  settings.strokeWidth = 10;
+  await frames();
+  const wide = count([255, 0, 0]);
+  expect(wide / before).toBeGreaterThan(1.5);
+  settings.strokeWidth = 5;
+  await frames();
+  expect(count([255, 0, 0])).toBe(before);
+  settings.strokeWidth = 10;
+  await frames();
+  expect(outline()).toEqual(place);
+});
+
+test('the crossover opacity changes at once', async () => {
+  loadText(TWO, 'two.sc');
+  settings.crossoverOpacity = 0;
+  await frames();
+  const without = count([255, 0, 0]);
+  settings.crossoverOpacity = 1;
+  await frames();
+  expect(count([255, 0, 0])).toBeGreaterThan(without);
+});
+
+/** The rows of helices are looked for from the top to the bottom, at 40% of the width. */
+async function footers(): Promise<string[]> {
+  const { left, top, width, height } = canvas.getBoundingClientRect(), found: string[] = [];
+  for (let y = 1; y < height; y += 3) {
+    canvas.dispatchEvent(new PointerEvent('pointermove', { clientX: left + width * 0.4, clientY: top + y, bubbles: true }));
+    await tick();
+    const text = document.querySelector('footer')!.textContent;
+    if (text !== found.at(-1)) found.push(text);
+  }
+  return found;
+}
+
+test('the footer tells about the base under the pointer, only with the setting', async () => {
+  loadText(TWO, 'two.sc');
+  await frames();
+  expect(await footers()).toEqual(['two.sc']);
+  settings.showDetailsInFooter = true;
+  const found = (await footers()).filter((text) => text !== 'two.sc'), offset = Number(/offset: (\d+)/.exec(found[0]!)![1]);
+  // the insertion of 2 at offset 6, and the deletion at 8
+  const index = offset - 4 + (offset > 6 ? 2 : 0) - (offset > 8 ? 1 : 0);
+  expect(offset).toBeGreaterThan(8);
+  expect(found[0]).toBe(`helix: 0, offset: ${offset}, strand DNA index: ${index}, domain length: 17, strand length: 33, domain name: D, strand name: S, strand label: L`);
+  // the empty rows, and the other domain, from its right end
+  expect(found.slice(1)).toEqual([
+    `helix: 0, offset: ${offset}`, `helix: 1, offset: ${offset}`,
+    `helix: 1, offset: ${offset}, strand DNA index: ${17 + 19 - offset}, domain length: 16, strand length: 33, strand name: S, strand label: L`,
+  ]);
+});
+
+test('inverting the y-axis puts the first helix at the bottom, in sight, and turns the axis arrows', async () => {
+  loadText(TWO, 'two.sc');
+  settings.showDetailsInFooter = true;
+  await frames();
+  const helices = async () => [...new Set((await footers()).flatMap((text) => /helix: (\d)/.exec(text)?.[1] ?? []))];
+  expect(await helices()).toEqual(['0', '1']);
+  const title = () => document.querySelector('.main svg title')!.textContent;
+  expect(title()).toBe('⊙ - Out of the screen');
+  item('Invert y-axis')!.run!();
+  await frames();
+  expect(await helices()).toEqual(['1', '0']);
+  expect(title()).toBe('⦻ - Into the screen');
 });

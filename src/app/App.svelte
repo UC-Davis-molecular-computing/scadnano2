@@ -16,7 +16,7 @@
   import { contextMenu } from './contextMenu.svelte.ts';
   import Dialog from './Dialog.svelte';
   import { dialogs } from './dialog.svelte.ts';
-  import { hovering } from './hover.svelte.ts';
+  import { footerDetails, hovering } from './hover.svelte.ts';
   import { handleKey, letterOf } from './keys.ts';
   import MenuItems from './MenuItems.svelte';
   import ModeButtons from './ModeButtons.svelte';
@@ -24,7 +24,7 @@
   import { dragging } from './drags.svelte.ts';
   import { pencil, pencilPreview } from './pencil.svelte.ts';
   import { rope } from './rope.svelte.ts';
-  import { MAIN_LAYERS, SIDE_LAYERS, type MainLayer, type SideLayer } from '../view/style.ts';
+  import { mainLayers, SIDE_LAYERS, type MainLayer, type SideLayer } from '../view/style.ts';
   import { chooseFile, isUnsaved, loaded, loadFile, saveFile } from './files.svelte.ts';
   import { storage } from './storage.svelte.ts';
   import { app } from './store.svelte.ts';
@@ -39,7 +39,10 @@
   // apart from the state, which changes with every edit, so that what they show is drawn again only when they change
   const selectedHelices = $derived(app.state.selectedHelices);
   const selection = $derived(app.state.selection);
-  const scene: MainScene | undefined = $derived(design ? { design, places: placeHelices(design, settings.onlyDisplaySelectedHelices ? selectedHelices : undefined), settings } : undefined);
+  const scene: MainScene | undefined = $derived(design ? { design, places: placeHelices(design, settings.onlyDisplaySelectedHelices ? selectedHelices : undefined, settings.invertY), settings } : undefined);
+
+  const styles = $derived(mainLayers(settings));
+  const details = $derived(settings.showDetailsInFooter && design && hovering.address ? footerDetails(design, hovering.address) : undefined);
 
   /** What decides which things are under the pointer, and what a click on them does. */
   const underPointer = $derived([scene, shownGroup, app.state.editModes, app.state.selectModes, pencil.pending, clipboard.pasting?.text, { ...settings }]);
@@ -77,7 +80,7 @@
     if (!design) return;
     const d0 = design, g = shownGroup;
     canvas.show((d) => drawSide(d, d0, g, selectedHelices, settings));
-    canvas.show((d) => { if (app.state.editModes.has('pencil') && pencil.side) drawSidePencil(d, d0, g, pencil.side); });
+    canvas.show((d) => { if (app.state.editModes.has('pencil') && pencil.side) drawSidePencil(d, d0, g, pencil.side, settings.invertY); });
   }
 
   // where the pasted strands are until the pointer is in the main view
@@ -188,18 +191,18 @@
           {#each [...design.groups.keys()] as name}<option>{name}</option>{/each}
         </select>
       {/if}
-      <View styles={SIDE_LAYERS} draw={drawSideView} fitWhen={[loaded.fits, shownGroup]} hoverWhen={underPointer} pointer={sideClicks} />
-      {#if settings.showAxisArrows}<AxisArrows view="side" />{/if}
+      <View styles={SIDE_LAYERS} draw={drawSideView} fitWhen={[loaded.fits, shownGroup, settings.invertY]} hoverWhen={underPointer} pointer={sideClicks} />
+      {#if settings.showAxisArrows}<AxisArrows view="side" invertY={settings.invertY} />{/if}
     </div>
     <div class="separator" role="separator" onpointerdown={dragSeparator}></div>
     <div class="main">
-      <View styles={MAIN_LAYERS} draw={drawMain} fitWhen={loaded.fits} hoverWhen={underPointer} pointer={mainClicks} />
-      {#if settings.showAxisArrows}<AxisArrows view="main" />{/if}
+      <View {styles} draw={drawMain} fitWhen={[loaded.fits, settings.invertY]} hoverWhen={underPointer} pointer={mainClicks} />
+      {#if settings.showAxisArrows}<AxisArrows view="main" invertY={settings.invertY} />{/if}
     </div>
     <ModeButtons />
   </div>
   </div>
-  <footer>{loaded.filename}{#if storage.problem}<span class="problem">{storage.problem}</span>{/if}</footer>
+  <footer>{details ?? loaded.filename}{#if storage.problem}<span class="problem">{storage.problem}</span>{/if}</footer>
 {/if}
 
 {#key contextMenu.open}{#if contextMenu.open}<ContextMenu menu={contextMenu.open} />{/if}{/key}

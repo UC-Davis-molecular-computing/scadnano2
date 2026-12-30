@@ -308,10 +308,10 @@ export function dragGroup(scene: Scene, name: string, pressed: Point): Drag {
     move([x, y]) {
       const s = scene();
       if (!s || !design || !group || isEmpty || edited(design)) return;
-      // the main view shows z from left to right, and y down
-      const { position: from } = group;
-      position = { x: from.x, y: from.y + (y - pressed[1]) / NM_TO_SVG, z: from.z + (x - pressed[0]) / NM_TO_SVG };
-      const placement = new Placement({ ...group, position });
+      // the main view shows z from left to right, and y down, or up if inverted
+      const { position: from } = group, { invertY } = s.settings, dy = (y - pressed[1]) / NM_TO_SVG;
+      position = { x: from.x, y: from.y + (invertY ? -dy : dy), z: from.z + (x - pressed[0]) / NM_TO_SVG };
+      const placement = new Placement({ ...group, position }, invertY);
       const places = new Map([...s.places].filter(([, place]) => place.helix.group === name).map(([idx, place]) => [idx, { ...place, placement }]));
       dragging.preview = { helices: { places, selected: selectedHelices }, allowed: true };
     },

@@ -10,25 +10,26 @@ export interface PasteOptions {
   readonly to?: Address;
   readonly keepColor: boolean;
   readonly extendHelices: boolean;
+  readonly bottomUp?: boolean;
 }
 
 /** Pastes copied strands, and chooses the place if `to` is not given. Undefined if there is nothing to paste or no place. */
 export function paste(
-  design: Design, lastPaste: LastPaste | null, { text, to: chosen, keepColor, extendHelices }: PasteOptions,
+  design: Design, lastPaste: LastPaste | null, { text, to: chosen, keepColor, extendHelices, bottomUp = false }: PasteOptions,
   nextStapleColor: () => Color,
 ): { readonly design: Design; readonly lastPaste: LastPaste } | undefined {
-  const read = readCopiedStrands(text);
+  const read = readCopiedStrands(text, bottomUp);
   if (!read) return undefined;
   // the design's modifications win over pasted ones with the same vendor code, as saving would make them
   const copied = { ...read, strands: withModificationsOf(design, read.strands) };
-  const previous = !chosen && lastPaste?.text === text && lastPaste.step ? lastPaste : undefined;
+  const previous = !chosen && lastPaste?.text === text && lastPaste.bottomUp === bottomUp && lastPaste.step ? lastPaste : undefined;
   const step = chosen && isSameGroup(design, chosen, copied) && !isSameAddress(chosen, copied.from)
     ? stepBetween(copied.from, chosen, copied.helicesViewOrder)
     : previous?.step ?? firstFreeStep(design, copied);
   const places = chosen ? [chosen] : [copied.from, ...(step ? placesAlong(design, previous?.to ?? copied.from, step) : [])];
   for (const to of places) {
     const pasted = pasteStrands(design, { ...copied, to, extendHelices }, keepColor ? undefined : nextStapleColor);
-    if (pasted !== design) return { design: pasted, lastPaste: { text, to, step } };
+    if (pasted !== design) return { design: pasted, lastPaste: { text, to, step, bottomUp } };
   }
   return undefined;
 }

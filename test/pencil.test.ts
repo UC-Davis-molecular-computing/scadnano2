@@ -460,6 +460,15 @@ describe('a crossover between two ends', () => {
     expect(pencil.pending).toBeDefined();
   });
 
+  test('its line stays at the end when the helices move on the page', () => {
+    click(at(1, 12, true));
+    hover([123, 456]);
+    const design = app.state.design!, places = placeHelices(design, undefined, true), { x, y } = { x: at(1, 12, true)[0], y: places.get(1)!.y };
+    const [from] = pencilPreview({ design, places, settings: { ...settings, invertY: true } })!.lines!.map((line) => line.from);
+    expect(from![0]).toBeCloseTo(x, 6);
+    expect(from![1]).toBeCloseTo(y + places.get(1)!.sizes.base / 2, 6);
+  });
+
   test('after leaving the view and pressing Escape, no faint crossover is shown (found in review)', () => {
     click(at(1, 12, true));
     hover([123, 456]);
@@ -565,7 +574,7 @@ describe('a crossover between two ends', () => {
 
   test('a click on the 3\' end of a strand that spans a crossover starts from that end', () => {
     click(at(4, 4, false)); // S's 3' end
-    expect(pencil.pending).toEqual({ design: app.state.design, from: end(4, 4, false, false), at: at(4, 4, false), color: rgb(strands()[S]!.color) });
+    expect(pencil.pending).toEqual({ design: app.state.design, from: end(4, 4, false, false), lineFrom: end(4, 4, false, false), color: rgb(strands()[S]!.color) });
   });
 
   test('on a circular strand, the ends of domains start nothing', () => {
@@ -598,7 +607,7 @@ describe('moving a crossover or loopout', () => {
   test('a click on the 3\' end of a domain before a crossover, then on a 3\' end of another strand, moves the crossover there', () => {
     const actions = watchDispatch();
     click(at(3, 7, true)); // S's first domain's 3' end
-    expect(pencil.pending).toEqual({ design: app.state.design, from: end(4, 7, false, true), at: at(4, 7, false), color: rgb(strands()[S]!.color), linker: 'crossover' });
+    expect(pencil.pending).toEqual({ design: app.state.design, from: end(4, 7, false, true), lineFrom: end(4, 7, false, true), color: rgb(strands()[S]!.color), linker: 'crossover' });
     click(at(0, 2, true)); // P's 5' end: the same kind as the end that stays
     expect(actions).toEqual([]);
     click(at(1, 17, true)); // Q's 3' end
@@ -613,7 +622,7 @@ describe('moving a crossover or loopout', () => {
     const actions = watchDispatch();
     click(at(4, 7, false)); // S's second domain's 5' end
     expect(pencil.pending?.from).toEqual(end(3, 7, true, false));
-    expect(pencil.pending?.at).toEqual(at(3, 7, true));
+    expect(pencil.pending?.lineFrom).toEqual(end(3, 7, true, false));
     click(at(0, 2, true)); // P's 5' end
     expect(actions).toEqual([{ type: 'moveLinker', fixedEnd: end(3, 7, true, false), to: end(0, 2, true, true), linker: 'crossover' }]);
     expect(strands().map(shape)).toContainEqual([[3, true, 2, 8], [0, true, 2, 8]]);
@@ -622,19 +631,19 @@ describe('moving a crossover or loopout', () => {
   test('the ends next to a loopout move the loopout', () => {
     const actions = watchDispatch();
     click(at(5, 7, true)); // T's first domain's 3' end
-    expect(pencil.pending).toEqual({ design: app.state.design, from: end(6, 7, false, true), at: at(6, 7, false), color: rgb(strands()[T]!.color), linker: 'loopout' });
+    expect(pencil.pending).toEqual({ design: app.state.design, from: end(6, 7, false, true), lineFrom: end(6, 7, false, true), color: rgb(strands()[T]!.color), linker: 'loopout' });
     click(at(1, 17, true));
     expect(actions).toEqual([{ type: 'moveLinker', fixedEnd: end(6, 7, false, true), to: end(1, 17, true, false), linker: 'loopout' }]);
     expect(strands().some((strand) => strand.substrands.length === 3 && strand.substrands[1]!.type === 'loopout'
       && shape(strand)[0]![0] === 1)).toBe(true);
     cancelPencil();
     click(at(5, 7, true)); // the 3' end of what is left of T: now a strand end
-    expect(pencil.pending).toEqual({ design: app.state.design, from: end(5, 7, true, false), at: at(5, 7, true), color: rgb(strands()[T]!.color) });
+    expect(pencil.pending).toEqual({ design: app.state.design, from: end(5, 7, true, false), lineFrom: end(5, 7, true, false), color: rgb(strands()[T]!.color) });
   });
 
   test('the 5\' end after a loopout keeps the end before it', () => {
     click(at(6, 7, false));
-    expect(pencil.pending).toEqual({ design: app.state.design, from: end(5, 7, true, false), at: at(5, 7, true), color: rgb(strands()[T]!.color), linker: 'loopout' });
+    expect(pencil.pending).toEqual({ design: app.state.design, from: end(5, 7, true, false), lineFrom: end(5, 7, true, false), color: rgb(strands()[T]!.color), linker: 'loopout' });
   });
 
   test('to an end of the same strand: an alert, and nothing changes', () => {

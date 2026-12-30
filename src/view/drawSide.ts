@@ -10,14 +10,14 @@ import type { ViewSettings } from './settings.svelte.ts';
 import { BLACK, GOLDENROD, HOT_PINK, rgb, type SideLayer } from './style.ts';
 import { text } from './text.ts';
 
-/** The circles of the helices of a group in the side view. */
-export function sideCircles(design: Design, groupName: string) {
+/** The circles of the helices of a group in the side view, which is turned by 180 degrees with `invertY`. */
+export function sideCircles(design: Design, groupName: string, invertY = false) {
   const group = design.groups.get(groupName);
   if (!group) return [];
-  const geometry = geometryOfGroup(design, group), { helixRadius: r } = sizesOf(geometry);
+  const geometry = geometryOfGroup(design, group), { helixRadius: r } = sizesOf(geometry), scale = invertY ? -NM_TO_SVG : NM_TO_SVG;
   return (helixIdxsByGroup(design).get(groupName) ?? []).map((idx) => {
     const helix = design.helices.get(idx)!, position = helixPosition(helix, group.grid, geometry);
-    return { helix, position, cx: position.x * NM_TO_SVG, cy: position.y * NM_TO_SVG, r };
+    return { helix, position, cx: position.x * scale, cy: position.y * scale, r };
   });
 }
 
@@ -26,7 +26,7 @@ export function drawSide(d: Drawing<SideLayer>, design: Design, groupName: strin
   if (!group) return;
   const geometry = geometryOfGroup(design, group);
   const offset = settings.showSliceBar ? sliceBarOffset(design, groupName, settings.sliceBarOffset) : undefined;
-  for (const { helix, position, cx, cy, r } of sideCircles(design, groupName)) {
+  for (const { helix, position, cx, cy, r } of sideCircles(design, groupName, settings.invertY)) {
     const idx = helix.idx;
     if (selected.has(idx)) {
       // pink with a red outline of 1 unit, half outside the circle
@@ -51,8 +51,9 @@ export function drawSide(d: Drawing<SideLayer>, design: Design, groupName: strin
       }
     }
     const forward = rotationForward(design, helix, offset);
-    arrow(d, cx, cy, 0.93 * r, forward, forwardColor);
-    arrow(d, cx, cy, 0.93 * r, forward + geometry.minorGrooveAngle, reverseColor);
+    const turn = settings.invertY ? 180 : 0;
+    arrow(d, cx, cy, 0.93 * r, forward + turn, forwardColor);
+    arrow(d, cx, cy, 0.93 * r, forward + turn + geometry.minorGrooveAngle, reverseColor);
   }
 }
 
@@ -65,8 +66,8 @@ function arrow(d: Drawing<SideLayer>, cx: number, cy: number, length: number, de
 }
 
 /** The circle of a helix under a point of the side view, within `slop`; the top one if they overlap. */
-export function sideCircleAt(design: Design, groupName: string, [x, y]: readonly [number, number], slop: number) {
-  return sideCircles(design, groupName).findLast(({ cx, cy, r }) => Math.hypot(x - cx, y - cy) <= r + slop);
+export function sideCircleAt(design: Design, groupName: string, [x, y]: readonly [number, number], slop: number, invertY = false) {
+  return sideCircles(design, groupName, invertY).findLast(({ cx, cy, r }) => Math.hypot(x - cx, y - cy) <= r + slop);
 }
 
 /**
@@ -74,11 +75,11 @@ export function sideCircleAt(design: Design, groupName: string, [x, y]: readonly
  * without a grid. Unlike the Dart version, which rounds to a neighbor for some points of a honeycomb cell, it is always
  * the nearest.
  */
-function nearestCell(design: Design, groupName: string, p: readonly [number, number]) {
+function nearestCell(design: Design, groupName: string, p: readonly [number, number], invertY: boolean) {
   const group = design.groups.get(groupName);
   if (!group || group.grid === 'none') return undefined;
-  const geometry = geometryOfGroup(design, group);
-  const [x, y] = [p[0] / NM_TO_SVG, p[1] / NM_TO_SVG];
+  const geometry = geometryOfGroup(design, group), scale = invertY ? -NM_TO_SVG : NM_TO_SVG;
+  const [x, y] = [p[0] / scale, p[1] / scale];
   // the nearest of the grid position that nearestGridPosition gives and its neighbors
   const guess = nearestGridPosition({ x, y, z: 0 }, group.grid, geometry);
   let best: { gridPosition: GridPosition; cx: number; cy: number; distance: number } | undefined;
@@ -87,7 +88,7 @@ function nearestCell(design: Design, groupName: string, p: readonly [number, num
       const gridPosition = { h: guess.h + dh, v: guess.v + dv };
       const at = helixPosition({ gridPosition, minOffset: 0 }, group.grid, geometry);
       const distance = Math.hypot(at.x - x, at.y - y);
-      if (!best || distance < best.distance) best = { gridPosition, cx: at.x * NM_TO_SVG, cy: at.y * NM_TO_SVG, distance };
+      if (!best || distance < best.distance) best = { gridPosition, cx: at.x * scale, cy: at.y * scale, distance };
     }
   }
   return best!;
@@ -97,24 +98,25 @@ function nearestCell(design: Design, groupName: string, p: readonly [number, num
  * The helix that the pencil shows as removable: the one whose circle is under the point, or in a group with a grid, the
  * one at the grid position nearest to the point, as in the Dart version. A click removes it only on its circle.
  */
-export function helixUnderPencil(design: Design, groupName: string, p: readonly [number, number]) {
-  const circle = sideCircleAt(design, groupName, p, 0);
+export function helixUnderPencil(design: Design, groupName: string, p: readonly [number, number], invertY = false) {
+  const circle = sideCircleAt(design, groupName, p, 0, invertY);
   if (circle) return circle;
-  const cell = nearestCell(design, groupName, p)?.gridPosition;
-  return cell && sideCircles(design, groupName).find(({ helix }) => helix.gridPosition?.h === cell.h && helix.gridPosition.v === cell.v);
+  const cell = nearestCell(design, groupName, p, invertY)?.gridPosition;
+  return cell && sideCircles(design, groupName, invertY).find(({ helix }) => helix.gridPosition?.h === cell.h && helix.gridPosition.v === cell.v);
 }
 
 /**
  * Where the pencil would add a helix to a group, for a point of the side view: in a group with a grid, the grid position
  * nearest to the point; without one, at the point. Undefined where a click would remove a helix.
  */
-export function newHelixSpot(design: Design, groupName: string, p: readonly [number, number]):
+export function newHelixSpot(design: Design, groupName: string, p: readonly [number, number], invertY = false):
   { readonly cx: number; readonly cy: number; readonly r: number; readonly gridPosition?: GridPosition; readonly position?: Position3D } | undefined {
   const group = design.groups.get(groupName);
-  if (!group || helixUnderPencil(design, groupName, p)) return undefined;
+  if (!group || helixUnderPencil(design, groupName, p, invertY)) return undefined;
   const { helixRadius: r } = sizesOf(geometryOfGroup(design, group));
-  const cell = nearestCell(design, groupName, p);
-  if (!cell) return { cx: p[0], cy: p[1], r, position: { x: p[0] / NM_TO_SVG, y: p[1] / NM_TO_SVG, z: 0 } };
+  const cell = nearestCell(design, groupName, p, invertY);
+  const scale = invertY ? -NM_TO_SVG : NM_TO_SVG;
+  if (!cell) return { cx: p[0], cy: p[1], r, position: { x: p[0] / scale, y: p[1] / scale, z: 0 } };
   return { cx: cell.cx, cy: cell.cy, r, gridPosition: cell.gridPosition };
 }
 
@@ -122,13 +124,15 @@ export function newHelixSpot(design: Design, groupName: string, p: readonly [num
  * What the pencil shows at a point of the side view: over a helix, that a click would remove it (light gray, as in the
  * Dart version); elsewhere, where a click would add one (pale goldenrod).
  */
-export function drawSidePencil(d: Drawing<SideLayer>, design: Design, groupName: string, p: readonly [number, number]) {
-  const over = helixUnderPencil(design, groupName, p);
+export function drawSidePencil(
+  d: Drawing<SideLayer>, design: Design, groupName: string, p: readonly [number, number], invertY = false,
+) {
+  const over = helixUnderPencil(design, groupName, p, invertY);
   if (over) {
     d.items('removable').push(over.cx, over.cy, 2 * over.r, 2 * over.r, 0, over.r);
     return;
   }
-  const spot = newHelixSpot(design, groupName, p);
+  const spot = newHelixSpot(design, groupName, p, invertY);
   if (!spot) return;
   const { cx, cy, r } = spot;
   d.items('newHelixRim').push(cx, cy, 2 * r + 1, 2 * r + 1, 0, r + 0.5);
