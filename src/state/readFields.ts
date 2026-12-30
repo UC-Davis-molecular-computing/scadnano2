@@ -51,7 +51,12 @@ export class Fields {
   boolean(...keys: string[]): boolean | undefined { return this.optional(keys, 'true or false', isBoolean); }
   object(...keys: string[]): Json | undefined { return this.optional(keys, 'an object', isObject); }
   list(...keys: string[]): readonly unknown[] | undefined { return this.optional(keys, 'a list', Array.isArray); }
-  ints(...keys: string[]): readonly number[] | undefined { return this.optional(keys, 'a list of integers', isInts); }
+  ints(...keys: string[]): readonly number[] | undefined {
+    const list = this.optional(keys, 'a list of integers', Array.isArray) as readonly unknown[] | undefined;
+    const bad = list?.findIndex((value) => !isInt(value)) ?? -1;
+    if (bad >= 0) throw wrongType(list![bad], `Number ${bad + 1} in "${keys[0]}" of ${this.what}`, 'an integer');
+    return list as readonly number[] | undefined;
+  }
   strings(...keys: string[]): readonly string[] | undefined {
     return this.optional(keys, 'a list of strings', isStrings);
   }
@@ -70,7 +75,7 @@ export class Fields {
   /** For a field that must be present: `fields.required('start', fields.int('start'))`. */
   required<T>(key: string, value: T | undefined): T {
     if (value !== undefined) return value;
-    throw new IllegalDesignError(`"${key}" is missing from ${this.what}:\n${JSON.stringify(this.json)}`);
+    throw new IllegalDesignError(`"${key}" is missing from ${this.what}:\n${shown(this.json)}`);
   }
 
   /** The fields that were not read. Call this last. */
@@ -83,11 +88,16 @@ const isNumber = (value: unknown): value is number => typeof value === 'number';
 const isInt = (value: unknown): value is number => Number.isInteger(value);
 const isString = (value: unknown): value is string => typeof value === 'string';
 const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean';
-const isInts = (value: unknown): value is number[] => Array.isArray(value) && value.every(isInt);
 const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every(isString);
 
+/** JSON for a message to the user. A whole design or helix would fill many pages. */
+function shown(value: unknown): string {
+  const json = JSON.stringify(value) ?? 'undefined';
+  return json.length > 300 ? `${json.slice(0, 300)}…` : json;
+}
+
 const wrongType = (value: unknown, what: string, type: string): IllegalDesignError =>
-  new IllegalDesignError(`${what} should be ${type}, but it is ${JSON.stringify(value)}`);
+  new IllegalDesignError(`${what} should be ${type}, but it is ${shown(value)}`);
 
 const toHex = (value: number, digits: number): string => value.toString(16).padStart(digits, '0');
 

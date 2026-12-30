@@ -33,7 +33,7 @@ export const fileMenu = (): MenuItem[] => [
     label: '📄 Load example', title: 'Load one of the designs that come with scadnano.',
     items: EXAMPLES.map((name) => ({ label: name, run: () => loadExample(name) })),
   },
-  { label: '📂 Open…', shortcut: 'Ctrl+O', title: 'Open a design from a .sc file. You can also drag a file into the window.', run: chooseFile },
+  { label: '📂 Open…', shortcut: 'Ctrl+O', title: 'Open a design from a .sc file. You can also drag a file into the window.', run: () => chooseFile() },
   {
     label: '💾 Save', shortcut: 'Ctrl+S', separated: true, disabled: !app.state.design, run: saveFile,
     title: 'Save the design to a .sc file, which the browser downloads. A * before the name in the title of the tab shows that there are unsaved changes.',
@@ -44,6 +44,10 @@ export const fileMenu = (): MenuItem[] => [
   check('confirmBeforeReplacingDesign', 'Confirm before replacing current design on drag-and-drop',
     'If checked, when dragging a file to the scadnano browser tab, if a design is currently loaded, then a confirmation window will display to ask before '
     + 'replacing the current design. Uncheck to suppress this popup window confirmation.'),
+  {
+    label: 'Import cadnano v2…', separated: true, run: () => chooseFile('.json'),
+    title: 'Open a design from a .json file of cadnano version 2. Dragging it into the window does the same. Saving it writes a .sc file.',
+  },
   {
     label: 'Reset local storage', title: 'Clear the stored design, reset all local settings, and reload the page.', separated: true, run: reset,
   },

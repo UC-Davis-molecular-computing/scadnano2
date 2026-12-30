@@ -150,3 +150,20 @@ test('loading a design can clear the selection of helices', () => {
   loadText(FILE, 'three.sc');
   expect(app.state.selectedHelices.size).toBe(0);
 });
+
+test('a cadnano file is recognized, and saved as a .sc file', async () => {
+  const row = <T>(value: T) => Array.from({ length: 32 }, () => value), none = [-1, -1, -1, -1];
+  const helix = { num: 3, row: 1, col: 0, scaf: row(none), stap: row(none), loop: row(0), skip: row(0), stap_colors: [] };
+  loadText(JSON.stringify({ name: 'bundle', vstrands: [helix] }), 'my.bundle.json');
+  await frame();
+  expect([...app.state.design!.helices.keys()]).toEqual([3]);
+  expect(document.title).toBe('my.bundle.sc');
+  // the one shown stays if the next can't be read
+  loadText('{"format": "3.0", "name": "x", "parts": [{"vh_list": []}]}', 'new.json');
+  await frame();
+  expect(document.querySelector('.message')!.textContent).toContain('format of cadnano 2.5');
+  loadText('{"vstrands": 3}', 'bad.json');
+  await frame();
+  expect(document.querySelector('.message')!.textContent).toContain('Could not load bad.json');
+  expect([...app.state.design!.helices.keys()]).toEqual([3]);
+});

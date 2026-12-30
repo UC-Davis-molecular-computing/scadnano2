@@ -1,8 +1,9 @@
 // Loading designs from files, dropped files and the examples, and saving them.
 
 import { settings } from '../view/settings.svelte.ts';
-import type { Design } from '../state/design.ts';
+import { IllegalDesignError, type Design } from '../state/design.ts';
 import { writeDesign } from '../state/writeDesign.ts';
+import { isCadnano, isNewerCadnano, readCadnano } from '../state/readCadnano.ts';
 import { readDesign } from '../state/readDesign.ts';
 import { contextMenu } from './contextMenu.svelte.ts';
 import { dialogs } from './dialog.svelte.ts';
@@ -46,11 +47,26 @@ export function saveFile() {
   inFile.design = design;
 }
 
+/** The design of a file, and the name to save it under. Files of cadnano version 2 are recognized by what is in them. */
+function readFile(text: string, filename: string): { design: Design; filename: string } {
+  // most files are not from cadnano, and need not be parsed twice
+  if (/"(vstrands|parts)"/.test(text)) {
+    let json: unknown;
+    try { json = JSON.parse(text); } catch { /* readDesign says so */ }
+    if (isNewerCadnano(json)) {
+      throw new IllegalDesignError('This file is in the format of cadnano 2.5. Only the format of cadnano version 2 can be read, which cadnano 2.5 can export.');
+    }
+    if (isCadnano(json)) return { design: readCadnano(json), filename: filename.replace(/\.json$/i, '') + '.sc' };
+  }
+  return { design: readDesign(text), filename };
+}
+
 /** Shows an error instead of throwing, because the text comes from the user. */
-export function loadText(text: string, filename: string) {
+export function loadText(text: string, nameOfFile: string) {
   const isFirst = !app.state.design;
   try {
-    app.dispatch({ type: 'loadDesign', design: readDesign(text) });
+    const { design, filename } = readFile(text, nameOfFile);
+    app.dispatch({ type: 'loadDesign', design });
     inFile.design = app.state.design;
     if (settings.clearHelixSelectionWhenLoading) app.dispatch({ type: 'clearSelection' });
     // it was drawn over the design before, and would be fitted into the view with the new one
@@ -61,7 +77,7 @@ export function loadText(text: string, filename: string) {
     Object.assign(loaded, { filename, error: null, count: loaded.count + 1 });
     if (isFirst || settings.autofit) fitViews();
   } catch (error) {
-    loaded.error = `Could not load ${filename}: ${(error as Error).message}`;
+    loaded.error = `Could not load ${nameOfFile}: ${(error as Error).message}`;
   }
 }
 
@@ -73,9 +89,9 @@ export async function loadExample(name: string) {
   else loaded.error = `Could not load the example ${name}: ${response.statusText}`;
 }
 
-/** Asks the user for a file. */
-export function chooseFile() {
-  const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.sc,.dna,.json' });
+/** Asks the user for a file, with one of these extensions. */
+export function chooseFile(accept = '.sc,.dna,.json') {
+  const input = Object.assign(document.createElement('input'), { type: 'file', accept });
   input.onchange = () => { if (input.files?.[0]) void loadFile(input.files[0]); };
   input.click();
 }
