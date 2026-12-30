@@ -27,8 +27,8 @@
   ];
   const EDIT: Readonly<Record<EditMode, [icon: string, key: string, tip: string]>> = {
     select: ['select', 's', 'select: click to select, and Shift+drag or Ctrl+drag to select with a box.'],
-    ropeSelect: ['rope_select', 'r', 'rope select: not yet available.'],
-    pencil: ['pencil', 'p', 'pencil: not yet available.'],
+    ropeSelect: ['rope_select', 'r', 'rope select: hold Shift or Ctrl and click the corners of a polygon, then release the key to select what is inside it.'],
+    pencil: ['pencil', 'p', 'pencil: drag along a helix to draw a strand, click two ends to add a crossover, and click in the side view to add or remove a helix.'],
     nick: ['nick', 'n', 'nick: click a domain to split it there.'],
     ligate: ['ligate', 'l', 'ligate: click an end of a strand to join it to the strand whose end is next to it.'],
     insertion: ['insertion', 'i', 'insertion: click a domain to add an insertion, Ctrl+click to add one on all helices of the group, and click an insertion to remove it.'],

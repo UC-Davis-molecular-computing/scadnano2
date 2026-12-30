@@ -29,6 +29,8 @@ export type Cap = 'butt' | 'round' | 'square';
 export interface Style {
   readonly kind: Kind;
   readonly width?: number;
+  /** Lines only: `width` is in CSS pixels, the same at every zoom. */
+  readonly widthOnScreen?: boolean;
   readonly opacity?: number;
   readonly color?: RGB;
   readonly cap?: Cap;
@@ -55,7 +57,7 @@ export function buildGeometry(kind: Kind, items: Float32Array, colors?: Uint8Arr
 
 const HEAD = /* glsl */`precision highp float;
 uniform mat4 modelViewMatrix, projectionMatrix;
-uniform float width, opacity, pixel; // pixel = world units per screen pixel
+uniform float width, opacity, pixel, cssPixel; // pixel = world units per screen pixel, cssPixel = per CSS pixel
 #ifdef COLOR // one color for the whole layer
 #define color COLOR
 #else
@@ -75,10 +77,15 @@ void main() {
   vec2 d = p0.zw - p0.xy;
   float len = length(d);
   d = len > 0.0 ? d / len : vec2(1, 0);
+#ifdef ON_SCREEN
+  float wanted = width * cssPixel;
+#else
+  float wanted = width;
+#endif
   // Lines thinner than a pixel are drawn one pixel wide but fainter.
-  float w = max(width, pixel);
+  float w = max(wanted, pixel);
   vHalf = w / 2.0; vLength = len;
-  vColor = vec4(color.rgb, opacity * width / w);
+  vColor = vec4(color.rgb, opacity * wanted / w);
   float reach = vHalf + pixel;
   vec2 local = vec2((gl_VertexID >> 1) == 0 ? -reach : len + reach, (gl_VertexID & 1) == 0 ? -reach : reach);
   vLocal = local;
@@ -194,25 +201,27 @@ function atlasTexture(atlas: Atlas): DataTexture {
 
 /**
  * One material for each given style, e.g. createMaterials(MAIN_LAYERS), and in `halos` one more for each style with a
- * halo, to draw just before it. Use one set per canvas. They share the `pixel` uniform, which aimCamera() sets.
+ * halo, to draw just before it. Use one set per canvas. They share the uniforms `pixel` and `cssPixel`, which
+ * aimCamera() sets.
  */
 export function createMaterials<K extends string>(styles: Record<K, Style>, atlas: Atlas) {
-  const pixel: IUniform<number> = { value: 1 }, texture = atlasTexture(atlas);
-  const make = ({ kind, width = 1, opacity = 1, color, cap = 'butt', halo = false }: Style) => new RawShaderMaterial({
+  const pixel: IUniform<number> = { value: 1 }, cssPixel: IUniform<number> = { value: 1 }, texture = atlasTexture(atlas);
+  const make = ({ kind, width = 1, opacity = 1, color, cap = 'butt', halo = false, widthOnScreen = false }: Style) => new RawShaderMaterial({
     glslVersion: GLSL3, vertexShader: SHADERS[kind][0], fragmentShader: SHADERS[kind][1],
     defines: {
       ...(kind === 'lines' && { CAP: { butt: 0, round: 1, square: 2 }[cap] }),
+      ...(widthOnScreen && { ON_SCREEN: 1 }),
       ...(halo && { HALO: 1 }),
       ...(color && { COLOR: `vec4(${color.map((v) => (v / 255).toFixed(4)).join(', ')}, 1)` }),
     },
-    uniforms: { pixel, width: { value: width }, opacity: { value: opacity }, atlas: { value: texture } },
+    uniforms: { pixel, cssPixel, width: { value: width }, opacity: { value: opacity }, atlas: { value: texture } },
     transparent: true, depthTest: false, depthWrite: false, side: DoubleSide, // y points down, which flips the winding
   });
   const entries = Object.entries<Style>(styles);
   const materials = Object.fromEntries(entries.map(([k, s]) => [k, make({ ...s, halo: false })])) as Record<K, RawShaderMaterial>;
   const halos = Object.fromEntries(entries.filter(([, s]) => s.halo).map(([k, s]) => [k, make(s)])) as Partial<Record<K, RawShaderMaterial>>;
   return {
-    materials, halos, pixel,
+    materials, halos, pixel, cssPixel,
     dispose() {
       texture.dispose();
       for (const m of [...Object.values<RawShaderMaterial>(materials), ...Object.values(halos) as RawShaderMaterial[]]) m.dispose();
@@ -233,9 +242,12 @@ export function createRenderer(canvas?: HTMLCanvasElement): WebGLRenderer {
 export interface View { readonly x: number; readonly y: number; readonly zoom: number }
 
 /** Sizes are in CSS pixels. */
-export function aimCamera(camera: OrthographicCamera, pixel: IUniform<number>, view: View, width: number, height: number, pixelRatio: number) {
+export function aimCamera(
+  camera: OrthographicCamera, { pixel, cssPixel }: Record<'pixel' | 'cssPixel', IUniform<number>>, view: View, width: number, height: number, pixelRatio: number,
+) {
   // top < bottom, so y points down
   Object.assign(camera, { left: view.x, right: view.x + width / view.zoom, top: view.y, bottom: view.y + height / view.zoom, near: -1, far: 1 });
   camera.updateProjectionMatrix();
   pixel.value = 1 / (view.zoom * pixelRatio);
+  cssPixel.value = 1 / view.zoom;
 }

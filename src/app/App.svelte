@@ -6,6 +6,7 @@
     drawBasePairs, drawDna, drawDomainNameMismatches, drawHelices, drawLengths, drawMismatches, drawModifications, drawNames,
     drawPreview, drawSelection, drawSliceBar, drawStrands, drawUnpairedInsertionsDeletions, type MainScene,
   } from '../view/drawMain.ts';
+  import { drawRope } from '../view/drawRope.ts';
   import { drawSide, drawSidePencil } from '../view/drawSide.ts';
   import { settings, type BasePairDisplay, type ViewSettings } from '../view/settings.svelte.ts';
   import AxisArrows from './AxisArrows.svelte';
@@ -14,6 +15,7 @@
   import { mainPointer, sidePointer } from './mouse.ts';
   import { dragging } from './drags.svelte.ts';
   import { pencil, pencilPreview } from './pencil.svelte.ts';
+  import { rope } from './rope.svelte.ts';
   import { MAIN_LAYERS, SIDE_LAYERS, type MainLayer, type SideLayer } from '../view/style.ts';
   import { chooseFile, EXAMPLES, loaded, loadExample, loadFile } from './files.svelte.ts';
   import { app } from './store.svelte.ts';
@@ -56,6 +58,7 @@
     canvas.show((d) => drawSliceBar(d, s, shownGroup));
     canvas.show((d) => { if (dragging.preview) drawPreview(d, s, dragging.preview); });
     canvas.show((d) => { const preview = pencilPreview(s); if (preview) drawPreview(d, s, preview); });
+    canvas.show((d) => drawRope(d, rope.corners, rope.pointer));
   }
   function drawSideView(canvas: LayerCanvas<SideLayer>) {
     if (!design) return;
@@ -171,6 +174,11 @@
         bind:checked={() => settings.dynamicallyUpdateHelices, (value) => { settings.dynamicallyUpdateHelices = value; }}
         title="Dropping strands past the ends of helices makes the helices longer.">
         {#snippet children({ checked })}<span><span class="check">{checked ? '✓' : ''}</span>Dynamically update helices</span>{/snippet}
+      </Menubar.CheckboxItem>
+      <Menubar.CheckboxItem class="menu-item" closeOnSelect={false}
+        bind:checked={() => settings.selectionBoxIntersection, (value) => { settings.selectionBoxIntersection = value; }}
+        title="Selection boxes and ropes select also what is only partly inside them, not just what is entirely inside.">
+        {#snippet children({ checked })}<span><span class="check">{checked ? '✓' : ''}</span>Selection box intersection</span>{/snippet}
       </Menubar.CheckboxItem>
     </Menubar.Content>
   </Menubar.Menu>

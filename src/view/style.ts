@@ -66,6 +66,10 @@ export const MAIN_LAYERS = {
   sliceBar: { kind: 'boxes', color: GOLDENROD, opacity: 0.5 },
   sliceBarEdges: { kind: 'lines', width: 0.5, color: DARK_GOLDENROD },
   sliceBarOffset: { kind: 'glyphs', color: DARK_GOLDENROD },
+  // the rope of the rope select mode
+  rope: { kind: 'triangles', opacity: 0.5 },
+  nextRope: { kind: 'triangles', opacity: 0.25 },
+  ropeEdges: { kind: 'lines', width: 2, widthOnScreen: true, cap: 'round' },
   // what is being dragged, over everything else, as in the Dart version
   // faint: the line to the free end of an extension being dragged, or of a crossover being drawn, and a crossover that a
   // click would add

@@ -2,6 +2,7 @@
 
 import { sample, type Cubic } from '../geometry/curves.ts';
 import { baseCenter, type HelixPlace, type Point } from '../geometry/layout.ts';
+import { polygonContains, polygonContainsLine, polygonMeetsLine } from '../geometry/polygon.ts';
 import type { Domain, Strand } from '../state/design.ts';
 import { modeOf, partsOf, type Part, type SelectMode } from '../state/parts.ts';
 import type { Address } from '../state/queries.ts';
@@ -25,8 +26,8 @@ interface Element {
   readonly clickModes?: readonly SelectMode[];
   /** How far a point is from it, 0 inside. */
   readonly distance: (p: Point) => number;
-  /** Its corners or the points along it, on the page. */
-  readonly outline: () => readonly Point[];
+  /** The points along its lines and curves and around its shapes, on the page. A shape ends with its first point again. */
+  readonly outline: () => readonly (readonly Point[])[];
   /** The base of its helix under a point, if it is a domain. */
   readonly domain?: { readonly place: HelixPlace; readonly base: number; readonly domain: Domain };
 }
@@ -73,12 +74,37 @@ export function partsInBox(scene: MainScene, strands: readonly Strand[], box: Bo
   for (const strand of strands) {
     const elements = elementsOf(scene, strand);
     if (elements.length === 0) continue;
-    const boxes = elements.map((e) => boundsOf(e.outline()));
+    const boxes = elements.map((e) => boundsOf(e.outline().flat()));
     if (modes.has('strand') && inBox(boxes.reduce(union))) result.push(partsOf(strand, 'strand')[0]!.part);
     elements.forEach((element, i) => {
       if (!element.modes.some((m) => modes.has(m)) || !inBox(boxes[i]!)) return;
       for (const part of partsOfElement(strand, element)) if (part.kind !== 'strand' && modes.has(modeOf(part.kind))) result.push(part);
     });
+  }
+  return result;
+}
+
+/**
+ * The parts that lie in a polygon drawn with the rope: the lines and shapes drawn for them are entirely inside it, or with
+ * `intersect`, partly. A strand lies in it if all that is drawn for it does, with its names and labels, or with
+ * `intersect`, any of that. Only parts in `modes`.
+ */
+export function partsInRope(
+  scene: MainScene, strands: readonly Strand[], corners: readonly Point[], modes: ReadonlySet<SelectMode>, intersect: boolean,
+): Part[] {
+  const result: Part[] = [];
+  const inRope = (element: Element): boolean => intersect
+    // or the rope is all inside a shape
+    ? element.outline().some((path) => polygonMeetsLine(corners, path) || (isClosed(path) && polygonContains(path, corners[0]!)))
+    : element.outline().every((path) => polygonContainsLine(corners, path));
+  for (const strand of strands) {
+    const elements = elementsOf(scene, strand);
+    if (elements.length === 0) continue;
+    if (modes.has('strand') && (intersect ? elements.some(inRope) : elements.every(inRope))) result.push(partsOf(strand, 'strand')[0]!.part);
+    for (const element of elements) {
+      if (!element.modes.some((m) => modes.has(m)) || !inRope(element)) continue;
+      for (const part of partsOfElement(strand, element)) if (part.kind !== 'strand' && modes.has(modeOf(part.kind))) result.push(part);
+    }
   }
   return result;
 }
@@ -123,6 +149,9 @@ export function addressUnder(places: Iterable<HelixPlace>, base: number, p: Poin
 /** How far a point is from the line of a curve. */
 export const curveDistance = (curve: Cubic, p: Point): number => polylineDistance(p, curvePoints([curve]));
 
+const closed = (corners: readonly Point[]): readonly Point[] => [...corners, corners[0]!];
+const isClosed = (path: readonly Point[]): boolean => path.length > 2 && path[0] === path.at(-1);
+
 function partsOfElement(strand: Strand, { modes, clickModes = [], substrandIdx, match }: Element, click = false): Part[] {
   const parts = [...modes, ...click ? clickModes : []].flatMap((mode) => partsOf(strand, mode))
     .filter((p) => (substrandIdx === undefined || p.substrandIdx === substrandIdx) && (!match || match(p.part)))
@@ -138,7 +167,7 @@ function elementsOf(scene: MainScene, strand: Strand): Element[] {
   const halfWidth = STRAND_WIDTH / 2;
   const stroke = (points: readonly Point[], width = halfWidth) => ({
     distance: (p: Point) => Math.max(0, polylineDistance(p, points) - width),
-    outline: () => points,
+    outline: () => [points],
   });
   ss.forEach((substrand, i) => {
     if (substrand.type === 'domain') {
@@ -155,7 +184,7 @@ function elementsOf(scene: MainScene, strand: Strand): Element[] {
         elements.push({
           layer: LAYERS.insertion, modes: ['insertion'], substrandIdx: i, match: (part) => part.offset === offset,
           distance: (p) => Math.min(Math.max(0, polylineDistance(p, loop) - halfWidth), polygonDistance(p, square), polygonDistance(p, behind)),
-          outline: () => loop,
+          outline: () => [loop],
         });
       }
       for (const offset of substrand.deletions) {
@@ -163,7 +192,7 @@ function elementsOf(scene: MainScene, strand: Strand): Element[] {
         const r = 0.4 * groupBase, cross = rectangle(place, cx, cy, 2 * r, 2 * r);
         elements.push({
           layer: LAYERS.deletion, modes: ['deletion'], substrandIdx: i, match: (part) => part.offset === offset,
-          distance: (p) => polygonDistance(p, square), outline: () => cross,
+          distance: (p) => polygonDistance(p, square), outline: () => [closed(cross)],
         });
       }
     } else if (substrand.type === 'loopout') {
@@ -195,7 +224,7 @@ function elementsOf(scene: MainScene, strand: Strand): Element[] {
         const onDomain = substrand.type === 'domain' ? { clickModes: ['domain'] as const, domain: { place, base, domain: substrand } } : {};
         elements.push({
           layer: is5p ? LAYERS.end5p : LAYERS.end3p, modes: is5p ? ['strandEnd5p', 'domainEnd5p'] : ['strandEnd3p', 'domainEnd3p'],
-          substrandIdx: i, distance: (p) => polygonDistance(p, corners), outline: () => corners, ...onDomain,
+          substrandIdx: i, distance: (p) => polygonDistance(p, corners), outline: () => [closed(corners)], ...onDomain,
         });
       }
     });
@@ -204,7 +233,7 @@ function elementsOf(scene: MainScene, strand: Strand): Element[] {
   // and extensions can't be clicked.
   for (const t of domainTexts(scene, strand)) {
     const corners = boxCorners(textBox(t.str, ...t.at, t.style, { angle: t.angle, dy: t.dy }));
-    elements.push({ layer: LAYERS.name, modes: [], distance: (p) => polygonDistance(p, corners), outline: () => corners });
+    elements.push({ layer: LAYERS.name, modes: [], distance: (p) => polygonDistance(p, corners), outline: () => [closed(corners)] });
   }
   if (settings.showModifications) {
     for (const m of modificationsOf(scene, strand)) {
@@ -214,7 +243,7 @@ function elementsOf(scene: MainScene, strand: Strand): Element[] {
         layer: LAYERS.modification, modes: ['modification'],
         match: (part) => part.kind === m.kind && part.baseIdx === m.baseIdx,
         distance: (p) => Math.min(polygonDistance(p, corners), ...zigzag.map(([a, c]) => Math.max(0, segmentDistance(p, a, c) - 0.5))),
-        outline: () => [...corners, ...zigzag.flat()],
+        outline: () => [closed(corners), ...(zigzag.length > 0 ? [zigzag.flat()] : [])],
       });
     }
   }

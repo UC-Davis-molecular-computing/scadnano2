@@ -1,15 +1,18 @@
 // What clicks and selection boxes in the views do, by the edit modes, as in the Dart version, with the differences noted.
 
 import type { Point } from '../geometry/layout.ts';
+import type { Strand } from '../state/design.ts';
 import { isSelecting } from '../state/editModes.ts';
-import { isStrandSelectable, modeOf, type Part } from '../state/parts.ts';
+import { isStrandSelectable, modeOf, type Part, type SelectMode } from '../state/parts.ts';
 import type { Box, PointerHandler } from '../view/canvas.svelte.ts';
 import { domainsBetween } from '../state/queries.ts';
 import { designBase, type MainScene } from '../view/drawMain.ts';
 import { sideCircles } from '../view/drawSide.ts';
-import { addressUnder, partsInBox, pick, pickHelixCircle, type Hit } from '../view/pick.ts';
+import { addressUnder, partsInBox, partsInRope, pick, pickHelixCircle, type Hit } from '../view/pick.ts';
 import { dragDomains, dragEnds, dragExtensionEnds, dragSliceBar, dragStrands, isExtensionEnd, onSliceBar } from './drags.svelte.ts';
 import { clickEnd, clickSide, dragNewStrand, hoverPencil, hoverSide, joinByVerticalCrossover, pencil, verticalCrossoverAt } from './pencil.svelte.ts';
+import { finishRope, hoverRope, pressRope } from './rope.svelte.ts';
+import { settings } from '../view/settings.svelte.ts';
 import { app } from './store.svelte.ts';
 
 type Keys = Pick<MouseEvent, 'ctrlKey' | 'metaKey' | 'shiftKey'>;
@@ -19,6 +22,9 @@ const hasModifier = (keys: Keys): boolean => keys.ctrlKey || keys.metaKey || key
 
 /** A selection box is drawn with Shift, Ctrl or Cmd held, in the select mode. */
 const boxes = (keys: Keys): boolean => app.state.editModes.has('select') && hasModifier(keys);
+
+/** A rope is drawn with the same keys, in the rope select mode. */
+const ropes = (keys: Keys): boolean => app.state.editModes.has('ropeSelect') && hasModifier(keys);
 
 /**
  * Shift+click on a helix circle adds the helix to the selected ones, and Ctrl+click toggles it, in every edit mode. (In
@@ -32,11 +38,32 @@ function clickHelix(idx: number | undefined, keys: Keys): boolean {
 
 /** The main view. `group` is the group shown in the side view, whose slice bar the main view shows. */
 export function mainPointer(scene: () => MainScene | undefined, group: () => string = () => ''): PointerHandler {
+  /** Adds, or toggles, the parts that `find` finds in the strands that can be selected. */
+  const selectFound = (keys: Keys, find: (s: MainScene, strands: readonly Strand[], modes: ReadonlySet<SelectMode>) => Part[]) => {
+    const s = scene(), { design, selectModes } = app.state;
+    if (!s || !design) return;
+    const parts = find(s, design.strands.filter((strand) => isStrandSelectable(design, selectModes, strand)), selectModes);
+    if (parts.length > 0) app.dispatch({ type: 'select', parts, how: toggles(keys) ? 'toggle' : 'add' });
+  };
+  const click = (keys: Keys, at: Point, slop: number) => {
+    const s = scene();
+    if (!s || onSliceBar(s, group(), at, slop) || clickHelix(pickHelixCircle(s, at, slop), keys)) return;
+    if (app.state.editModes.has('pencil')) {
+      // the faint crossovers are over the strands, as in the Dart version
+      const vertical = verticalCrossoverAt(s, at, slop);
+      if (vertical) return joinByVerticalCrossover(vertical);
+      const top = pick(s, s.design.strands, at, slop)[0]?.parts[0];
+      if (top && clickEnd(s, top)) return;
+    }
+    clickMain(pick(s, s.design.strands, at, slop), keys);
+  };
   return {
     boxes,
+    crosshair: ropes,
     press(event, at, slop) {
       const s = scene();
       if (!s) return undefined;
+      if (ropes(event)) return pressRope(at, slop, event);
       // the slice bar is over everything, and can be dragged in every edit mode, as in the Dart version
       if (onSliceBar(s, group(), at, slop)) return dragSliceBar(scene, group());
       const { design, editModes } = app.state;
@@ -52,27 +79,15 @@ export function mainPointer(scene: () => MainScene | undefined, group: () => str
       }
       return undefined;
     },
-    click(event, at, slop) {
-      const s = scene();
-      if (!s || onSliceBar(s, group(), at, slop) || clickHelix(pickHelixCircle(s, at, slop), event)) return;
-      if (app.state.editModes.has('pencil')) {
-        // the faint crossovers are over the strands, as in the Dart version
-        const vertical = verticalCrossoverAt(s, at, slop);
-        if (vertical) return joinByVerticalCrossover(vertical);
-        const top = pick(s, s.design.strands, at, slop)[0]?.parts[0];
-        if (top && clickEnd(s, top)) return;
-      }
-      clickMain(pick(s, s.design.strands, at, slop), event);
-    },
-    hover: hoverPencil,
-    box(box, keys) {
-      const s = scene();
-      if (!s) return;
-      const { design, selectModes } = app.state;
-      if (!design) return;
-      const strands = design.strands.filter((strand) => isStrandSelectable(design, selectModes, strand));
-      const parts = partsInBox(s, strands, box, selectModes, false);
-      if (parts.length > 0) app.dispatch({ type: 'select', parts, how: toggles(keys) ? 'toggle' : 'add' });
+    click,
+    hover(at, slop) { hoverPencil(at, slop); hoverRope(at); },
+    box(box, keys) { selectFound(keys, (s, strands, modes) => partsInBox(s, strands, box, modes, settings.selectionBoxIntersection)); },
+    keysReleased() {
+      const finished = finishRope();
+      if (!finished) return;
+      const { corners, presses, keys } = finished;
+      if (corners.length >= 3) selectFound(keys, (s, strands, modes) => partsInRope(s, strands, corners, modes, settings.selectionBoxIntersection));
+      else for (const { at, slop } of presses) click(keys, at, slop);
     },
   };
 }

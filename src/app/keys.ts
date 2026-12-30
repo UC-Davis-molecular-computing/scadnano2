@@ -4,6 +4,7 @@ import { EDIT_MODES, isSelecting, type EditMode } from '../state/editModes.ts';
 import { END_MODES, type SelectMode } from '../state/parts.ts';
 import { domainsByHelix } from '../state/queries.ts';
 import { cancelPencil } from './pencil.svelte.ts';
+import { cancelRope } from './rope.svelte.ts';
 import { app } from './store.svelte.ts';
 
 /** The edit modes by their keys: s, r, p, n, l, i, d and m. */
@@ -36,6 +37,7 @@ export function handleKey(event: KeyboardEvent, shownGroup: string): boolean {
   const { state } = app, ctrl = event.ctrlKey || event.metaKey, { shiftKey: shift, altKey: alt } = event, key = letterOf(event);
   if (event.key === 'Escape') {
     cancelPencil();
+    cancelRope();
     app.dispatch({ type: 'clearSelection' });
     return true;
   }

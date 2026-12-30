@@ -302,7 +302,9 @@ Picking tests every shape of every strand, which takes well under a millisecond 
 
 - the pencil: dragging along an empty row draws a strand; a click on a strand end, then on one of the other kind, adds a crossover; a click on the end of a domain next to a crossover or loopout, then on a strand end, moves it there; a click on a faint crossover between helices next to each other adds it; in the side view, a click adds a helix at the free grid position or removes the helix under it. The differences from the Dart version are listed at the top of src/app/pencil.svelte.ts.
 
-Next: rope select, moving groups, context menus, copy and paste, and saving the modes and settings.
+- rope select: with Shift or Ctrl held, clicks add the corners of a polygon, and releasing the key selects what is inside. "Selection box intersection" in the Edit menu makes boxes and ropes select also what is only partly inside. The differences from the Dart version are listed at the top of src/app/rope.svelte.ts.
+
+Next: moving groups, context menus, copy and paste, and saving the modes and settings.
 
 ## Phase 3: remaining features
 

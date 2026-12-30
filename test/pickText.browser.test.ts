@@ -6,7 +6,7 @@ import { createDesign, createHelices } from '../src/state/createDesign.ts';
 import type { Design, Modification5Prime, Strand } from '../src/state/design.ts';
 import { DEFAULT_SELECT_MODES } from '../src/state/parts.ts';
 import { domainTexts, modificationsOf, modificationText, type MainScene } from '../src/view/drawMain.ts';
-import { partsInBox, pick } from '../src/view/pick.ts';
+import { partsInBox, partsInRope, pick } from '../src/view/pick.ts';
 import { textBox } from '../src/view/text.ts';
 import { DEFAULT_VIEW_SETTINGS, type ViewSettings } from '../src/view/viewSettings.ts';
 import { drawStrand } from './drawStrand.ts';
@@ -69,4 +69,17 @@ test('a modification with no display text is not hit along the vertical line thr
     const p: Point = [at[0], at[1] + dy];
     expect(pick(scene, design.strands, p, 0)).toEqual([]);
   }
+});
+
+test('a rope between the text of a modification and its connector, where nothing is drawn, does not touch it', () => {
+  const design = designOf(drawStrand(0, 5).to(15).modification5p(mod5('long text')).build()), strand = design.strands[0]!;
+  const scene = sceneOf(design, { showModifications: true, showModificationConnectors: true });
+  const { zigzag } = modificationText(modificationsOf(scene, strand)[0]!, scene.settings), box = modificationBox(scene, strand).box;
+  const touches = ([x, y]: Point) =>
+    partsInRope(scene, design.strands, [[x - 1, y - 1], [x + 1, y - 1], [x, y + 1]], new Set(['modification']), true).length > 0;
+  // halfway from the bottom left corner of the text to the start of the connector
+  const start = zigzag[0]![0], corner: Point = [box.x - box.halfWidth, box.y + box.halfHeight];
+  expect(touches([(start[0] + corner[0]) / 2, (start[1] + corner[1]) / 2])).toBe(false);
+  expect(touches(start)).toBe(true);
+  expect(touches([box.x, box.y])).toBe(true);
 });

@@ -41,6 +41,8 @@ export interface ViewSettings {
   onlyDisplaySelectedHelices: boolean;
   /** Dropping strands past the ends of helices makes the helices longer. */
   dynamicallyUpdateHelices: boolean;
+  /** Selection boxes and ropes select also what is only partly inside them. */
+  selectionBoxIntersection: boolean;
 }
 
 /** As in the Dart version. */
@@ -77,4 +79,5 @@ export const DEFAULT_VIEW_SETTINGS: ViewSettings = {
   retainStrandColorOnSelection: false,
   onlyDisplaySelectedHelices: false,
   dynamicallyUpdateHelices: false,
+  selectionBoxIntersection: false,
 };

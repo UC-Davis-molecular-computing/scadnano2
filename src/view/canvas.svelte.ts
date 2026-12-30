@@ -82,7 +82,7 @@ export class Drawing<Layer extends string> {
   }
 }
 
-type Keys = Pick<MouseEvent, 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>;
+export type Keys = Pick<MouseEvent, 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>;
 
 /** Something dragged with the left button, from a press on it. */
 export interface Drag {
@@ -95,6 +95,8 @@ export interface Drag {
   drop(): void;
   /** Escape, leaving the window, or releasing without moving, which then clicks. */
   cancel(): void;
+  /** Whether releasing without moving clicks. Yes if left out. */
+  readonly clicks?: boolean;
 }
 
 /** What clicks and drags with the left button do, besides panning. */
@@ -105,6 +107,10 @@ export interface PointerHandler {
   click?(event: PointerEvent, at: Point, slop: number): void;
   /** Whether dragging with these keys held draws a selection box instead of panning. */
   boxes?(keys: Keys): boolean;
+  /** Whether the cursor is a crosshair with these keys held, as it also is where `boxes` says so. */
+  crosshair?(keys: Keys): boolean;
+  /** No Shift, Ctrl or Cmd is held any more, or the window lost the focus. */
+  keysReleased?(): void;
   /** A selection box released, on the page, with the keys held when it started. It is dropped if they are released first. */
   box?(box: Box, keys: Keys): void;
   /**
@@ -189,10 +195,20 @@ export class LayerCanvas<Layer extends string> {
       cancelled?: boolean;
     } | undefined;
     const cursor = (keys?: Keys) => {
-      canvas.style.cursor = drag?.pans ? 'grabbing' : drag?.handler ? 'default' : keys && this.pointer.boxes?.(keys) ? 'crosshair' : 'grab';
+      const { pointer } = this, crosshair = (k: Keys) => pointer.boxes?.(k) || pointer.crosshair?.(k);
+      canvas.style.cursor = drag?.pans ? 'grabbing' : drag?.handler ? crosshair(drag.keys) ? 'crosshair' : 'default'
+        : keys && crosshair(keys) ? 'crosshair' : 'grab';
     };
     const endBox = () => { boxElement.style.display = 'none'; };
+    /** Whether a key that `keysReleased` is about was held at the last event. */
+    let held = false;
+    const watchKeys = (e: Keys) => {
+      const holds = e.shiftKey || e.ctrlKey || e.metaKey;
+      if (held && !holds) this.pointer.keysReleased?.();
+      held = holds;
+    };
     const down = (e: PointerEvent) => {
+      watchKeys(e);
       if (drag) return;
       const boxes = e.button === 0 && !!this.pointer.boxes?.(e);
       const keys = { ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, altKey: e.altKey };
@@ -208,6 +224,8 @@ export class LayerCanvas<Layer extends string> {
     /** Where the pointer is while no button is pressed, for hover(). */
     let hovering: { clientX: number; clientY: number } | undefined;
     const move = (e: PointerEvent) => {
+      // the release of a key can be missed, e.g. in the browser's context menu
+      watchKeys(e);
       if (!drag) {
         // the main button pressed outside the canvas and still held: no hovering
         hovering = (e.buttons & 1) === 0 ? { clientX: e.clientX, clientY: e.clientY } : undefined;
@@ -245,7 +263,7 @@ export class LayerCanvas<Layer extends string> {
         ended.handler.drop();
       } else if (ended.handler) {
         ended.handler.cancel();
-        this.pointer.click?.(e, toPage(e), SLOP / this.view.zoom);
+        if (ended.handler.clicks !== false) this.pointer.click?.(e, toPage(e), SLOP / this.view.zoom);
       } else if (ended.box) {
         this.pointer.box?.(ended.box, ended.keys);
       } else if (!ended.moved) {
@@ -272,9 +290,10 @@ export class LayerCanvas<Layer extends string> {
     const keys = (e: KeyboardEvent) => {
       if (drag?.boxes && !this.pointer.boxes?.(e)) dropBox();
       if (e.type === 'keydown' && e.key === 'Escape') cancelDrag();
+      watchKeys(e);
       cursor(e);
     };
-    const blur = () => { dropBox(); cancelDrag(); cursor(); };
+    const blur = () => { dropBox(); cancelDrag(); held = false; this.pointer.keysReleased?.(); cursor(); };
     window.addEventListener('keydown', keys);
     window.addEventListener('keyup', keys);
     window.addEventListener('blur', blur);
@@ -283,7 +302,8 @@ export class LayerCanvas<Layer extends string> {
       e.preventDefault();
       // not while panning or drawing a box, but while dragging something, as in the Dart version
       if (drag && !drag.handler) return;
-      const pixels = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? this.height : 1);
+      // Chrome turns the wheel sideways while Shift is held, as for a rope
+      const pixels = (e.deltaY || (e.shiftKey ? e.deltaX : 0)) * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? this.height : 1);
       const rect = canvas.getBoundingClientRect();
       this.zoomAt(e.clientX - rect.left, e.clientY - rect.top, 1.235 ** (-pixels / 100));
       // what is dragged follows the point now under the pointer
@@ -291,6 +311,8 @@ export class LayerCanvas<Layer extends string> {
     };
     // after a zoom, a fit or a new design shown, the pointer is over another point
     this.rehover = () => { if (!drag && hovering) this.pointer.hover?.(toPage(hovering), SLOP / this.view.zoom); };
+    // on a Mac, Ctrl+click opens the browser's menu, also where it draws a box or a rope
+    canvas.addEventListener('contextmenu', (e) => { if (this.pointer.boxes?.(e) || this.pointer.crosshair?.(e)) e.preventDefault(); });
     canvas.addEventListener('pointerdown', down);
     canvas.addEventListener('pointermove', move);
     canvas.addEventListener('pointerup', up);
@@ -333,7 +355,7 @@ export class LayerCanvas<Layer extends string> {
   setView(view: View) {
     if (this.destroyed) return;
     this.view = view;
-    aimCamera(this.camera, this.gpu.pixel, view, this.width, this.height, this.renderer.getPixelRatio());
+    aimCamera(this.camera, this.gpu, view, this.width, this.height, this.renderer.getPixelRatio());
     this.requestRender();
     this.rehover?.();
   }

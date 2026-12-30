@@ -1,6 +1,7 @@
 // Loading designs from files, dropped files and the examples.
 
 import { readDesign } from '../state/readDesign.ts';
+import { cancelRope } from './rope.svelte.ts';
 import { app } from './store.svelte.ts';
 
 /** The examples in the Dart version's menu, in the same order. Their files are in public/examples. */
@@ -16,6 +17,8 @@ export const loaded = $state({ filename: null as string | null, error: null as s
 export function loadText(text: string, filename: string) {
   try {
     app.dispatch({ type: 'loadDesign', design: readDesign(text) });
+    // it was drawn over the design before, and would be fitted into the view with the new one
+    cancelRope();
     Object.assign(loaded, { filename, error: null, count: loaded.count + 1 });
   } catch (error) {
     loaded.error = `Could not load ${filename}: ${(error as Error).message}`;
