@@ -55,6 +55,13 @@ export const isSameAddress = (a: Address, b: Address): boolean =>
  * The strands in their new place, with the helices of the design, some of which may be longer. Undefined if there is
  * no helix, a helix is too short, or a strand of the design is in the way, except those in `ignored`.
  */
+/** The domain on another helix, maybe in the other direction, and `offsetsRight` further right. */
+export const shiftedDomain = (domain: Domain, helix: number, flip: boolean, offsetsRight: number): Domain => ({
+  ...domain, helix, forward: domain.forward !== flip, start: domain.start + offsetsRight, end: domain.end + offsetsRight,
+  deletions: domain.deletions.map((offset) => offset + offsetsRight),
+  insertions: domain.insertions.map(({ offset, length }) => ({ offset: offset + offsetsRight, length })),
+});
+
 export function placeStrands(
   design: Design, { strands, helicesViewOrder, from, to, extendHelices }: StrandsMove,
   ignored: ReadonlySet<Strand> = new Set(),
@@ -81,11 +88,7 @@ export function placeStrands(
       });
     }
     if (domainsBetween(design, idx, forward, start, end).some(({ strand }) => !ignored.has(strand))) return undefined;
-    return {
-      ...domain, helix: idx, forward, start, end,
-      deletions: domain.deletions.map((offset) => offset + offsetsRight),
-      insertions: domain.insertions.map(({ offset, length }) => ({ offset: offset + offsetsRight, length })),
-    };
+    return shiftedDomain(domain, idx, flip, offsetsRight);
   };
 
   const placed: Strand[] = [];

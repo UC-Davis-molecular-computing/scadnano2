@@ -1,6 +1,6 @@
 import type { Action, EditAction } from '../../src/actions.ts';
 import type { AppState } from '../../src/state/appState.ts';
-import type { Design } from '../../src/state/design.ts';
+import type { Design, Domain } from '../../src/state/design.ts';
 import { writeCopiedStrands } from '../../src/state/copiedStrands.ts';
 import { END_MODES, partsOf, type Part, type SelectMode } from '../../src/state/parts.ts';
 import { domainsOf, end3p, end5p, firstDomain, lastDomain, type Address, type DomainEnd } from '../../src/state/queries.ts';
@@ -44,6 +44,38 @@ export function randomMove(state: AppState, random: Random): Action | undefined 
   if (random(2) === 0) return { type: 'moveStrands', strands: [from, ...others], from, to, extendHelices: false };
   const text = state.lastPaste && random(2) === 0 ? state.lastPaste.text : writeCopiedStrands(design, strands)!;
   return { type: 'pasteStrands', text, keepColor: random(2) === 0, extendHelices: false, ...(random(2) === 0 ? { to } : {}) };
+}
+
+/** Moves one to three domains, or the ends of one to three domains. */
+export function randomDomainsEndsMove(design: Design, random: Random): EditAction | undefined {
+  const toAddress = ({ helix, forward, offset }: Address): Address => ({ helix, forward, offset });
+  const someDomains = (): readonly Domain[] => {
+    const picked = Array.from({ length: 1 + random(3) }, () => {
+      const strand = pickFrom(design.strands, random);
+      return strand && pickFrom(domainsOf(strand), random);
+    });
+    return [...new Set(picked.filter((domain) => domain !== undefined))];
+  };
+  const domains = someDomains();
+  if (domains.length === 0) return undefined;
+  if (random(2) === 0) {
+    const ends = domains.flatMap((domain) => random(3) === 0 ? [end5p(domain), end3p(domain)]
+      : random(2) === 0 ? [end5p(domain)] : [end3p(domain)]);
+    const delta = random(2) === 0 ? 1 + random(8) : -1 - random(8);
+    return { type: 'moveEnds', ends, delta };
+  }
+  const from = toAddress(end5p(domains[0]!));
+  const group = design.helices.get(from.helix)!.group;
+  const order = design.groups.get(group)!.helicesViewOrder;
+  const rowsDown = random(3) === 0 ? 0 : random(5) - 2;
+  const to: Address = {
+    // sometimes in another group
+    helix: random(4) === 0 ? pickFrom([...design.helices.keys()], random)! : order[order.indexOf(from.helix) + rowsDown] ?? from.helix,
+    offset: from.offset + (random(3) === 0 ? 0 : random(21) - 10),
+    forward: random(4) === 0 ? !from.forward : from.forward,
+  };
+  const inGroup = domains.filter((domain) => design.helices.get(domain.helix)!.group === group);
+  return { type: 'moveDomains', domains: inGroup.map((domain) => toAddress(end5p(domain))), from, to };
 }
 
 /** Selects some parts of strands, and deletes them. */

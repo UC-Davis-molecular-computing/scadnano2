@@ -45,6 +45,16 @@ export type EditAction =
     readonly keepColor: boolean; readonly extendHelices: boolean;
   }
   /**
+   * Moves domains as far as `to` is from `from`, while the rest of their strands stays where it is. `domains` has the
+   * address of any one base of each domain.
+   */
+  | {
+    readonly type: 'moveDomains'; readonly domains: readonly Address[];
+    readonly from: Address; readonly to: Address;
+  }
+  /** Moves the ends of domains by `delta` offsets, which makes the domains longer or shorter. */
+  | { readonly type: 'moveEnds'; readonly ends: readonly DomainEnd[]; readonly delta: number }
+  /**
    * Adds an insertion of 1 base, or a deletion, also in the other direction. With `allHelices`, also on the other
    * helices in the group.
    */
@@ -108,6 +118,8 @@ export function describeAction(action: EditAction): string {
     case 'deleteStrands': return 'delete strands';
     case 'moveStrands': return 'move strands';
     case 'pasteStrands': return 'paste strands';
+    case 'moveDomains': return 'move domains';
+    case 'moveEnds': return 'move DNA ends';
     case 'addInsertion': return 'add insertion';
     case 'addDeletion': return 'add deletion';
     case 'removeInsertion': return 'remove insertion';

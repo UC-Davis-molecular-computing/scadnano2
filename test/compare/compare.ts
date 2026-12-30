@@ -1,7 +1,7 @@
 // Compares the TypeScript port with the original Dart code: loads and saves every example design in both, then applies
 // the same random edits in both. Usage, after building the reference as described in README.md in this folder:
 //   node test/compare/compare.ts <reference.js> <folder of the Dart scadnano repository> [edits per design] [seed]
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join, relative } from 'node:path';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
@@ -11,11 +11,11 @@ import { INITIAL_STATE, type AppState } from '../../src/state/appState.ts';
 import { readCopiedStrands } from '../../src/state/copiedStrands.ts';
 import { IllegalDesignError, type Design, type Strand } from '../../src/state/design.ts';
 import { findParts } from '../../src/state/parts.ts';
-import { domainAt, domainsByHelix, domainWithStrandEnd, end3p, end5p, firstDomain, lastDomain, type DomainEnd } from '../../src/state/queries.ts';
+import { domainAt, domainsBetween, domainsByHelix, domainWithEnd, domainWithStrandEnd, end3p, end5p, firstDomain, lastDomain, type DomainEnd } from '../../src/state/queries.ts';
 import { readDesign } from '../../src/state/readDesign.ts';
 import { writeDesign } from '../../src/state/writeDesign.ts';
 import { firstDifference, ignoreIntendedDifferences } from './intendedDifferences.ts';
-import { createRandom, randomAction, randomLengthChange, randomMove, randomPartsDeletion, type PartsDeletion } from './randomActions.ts';
+import { createRandom, randomAction, randomDomainsEndsMove, randomLengthChange, randomMove, randomPartsDeletion, type PartsDeletion } from './randomActions.ts';
 import { loadReference, type RunReference } from './reference.ts';
 
 interface Task { readonly path: string; readonly name: string; readonly edits: number; readonly seed: number; readonly kind: Kind }
@@ -76,6 +76,59 @@ function dartJoinsUnrelatedParts(design: Design, action: Action | PartsDeletion)
   });
 }
 
+/**
+ * How far an end can go, as dna_ends_move_start.dart computes it if `likeDart`: there, any selected end at the same
+ * offset counts as moving, and ends that move to the end of the helix do not leave room for each other.
+ */
+function endLimit(design: Design, end: DomainEnd, selected: readonly DomainEnd[], toRight: boolean, likeDart: boolean): number {
+  const others = domainsByHelix(design).get(end.helix)!.filter(({ domain }) => domain.forward === end.forward)
+    .flatMap(({ domain }) => [{ offset: domain.start, is5p: domain.forward }, { offset: domain.end - 1, is5p: !domain.forward }])
+    .filter(({ offset }) => toRight ? offset > end.offset : offset < end.offset);
+  const isMoving = (other: { offset: number; is5p: boolean }): boolean => selected.some((s) => s.offset === other.offset &&
+    (likeDart || (s.helix === end.helix && s.forward === end.forward && s.is5p === other.is5p)));
+  const fixed = others.filter((other) => !isMoving(other)).map(({ offset }) => offset);
+  const helix = design.helices.get(end.helix)!;
+  if (fixed.length === 0 && likeDart) return toRight ? helix.maxOffset - 1 : helix.minOffset;
+  const nearest = fixed.length > 0
+    ? (toRight ? Math.min(...fixed) : Math.max(...fixed))
+    : (toRight ? helix.maxOffset : helix.minOffset - 1);
+  const between = others.filter((other) => isMoving(other) && (toRight ? other.offset < nearest : other.offset > nearest)).length;
+  return nearest + (toRight ? -1 - between : 1 + between);
+}
+
+/** How the Dart version moves ends wrongly: into another domain, keeping insertions it passed, or crashing. */
+function dartMovesEndsWrongly(design: Design, ends: readonly DomainEnd[], delta: number): string | undefined {
+  const found = ends.flatMap((end) => { const at = domainWithEnd(design, end); return at ? [{ end, at }] : []; });
+  if (found.some(({ at }) => at.strand.modificationsInt.size > 0)) {
+    return 'Dart keeps internal modifications at the same index of the strand when an end moves, also past its end (these edits are skipped)';
+  }
+  const selected = found.map(({ end }) => end);
+  for (const { end, at: { domain } } of found) {
+    const target = (likeDart: boolean): number => Math.min(Math.max(end.offset + delta,
+      endLimit(design, end, selected, false, likeDart)), endLimit(design, end, selected, true, likeDart));
+    const dartTarget = target(true);
+    if (dartTarget !== target(false)) {
+      return 'Dart treats ends at the same offset on other helices as moving too, and does not leave room for ends that move together to the end of a helix, so an end can go into another domain (these edits are skipped)';
+    }
+    const isStart = end.is5p === domain.forward;
+    if (domain.end - domain.start === 1 && found.filter((other) => other.at.domain === domain).length === 1 &&
+      (isStart ? dartTarget > end.offset : dartTarget < end.offset)) {
+      return 'Dart moves one end of a domain with one base past its other end (these edits are skipped)';
+    }
+    const offsets = [...domain.deletions, ...domain.insertions.map((insertion) => insertion.offset)];
+    if (offsets.length === 0) continue;
+    if (found.filter((other) => other.at.domain === domain).length > 1) {
+      return 'Dart keeps insertions and deletions that one end passed if both ends of a domain move (these edits are skipped)';
+    }
+    const inStrandWithOthers = offsets.some((offset) => domainsBetween(design, end.helix, !end.forward, offset, offset + 1)
+      .some(({ strand, substrandIdx }) => strand.substrands.slice(0, substrandIdx).some((ss) => ss.type !== 'domain')));
+    if (inStrandWithOthers) {
+      return 'Dart removes insertions and deletions from the wrong domain of a strand with loopouts or extensions (these edits are skipped)';
+    }
+  }
+  return undefined;
+}
+
 const deletePartsOf = (state: AppState, { modes, parts }: PartsDeletion): AppState =>
   ([{ type: 'addSelectModes', modes }, { type: 'select', parts, how: 'only' }, { type: 'deleteSelected' }] satisfies Action[])
     .reduce(appReducer, state);
@@ -106,10 +159,12 @@ function compare(task: Task, reference: RunReference): Result {
   let unevenHelices: ReadonlySet<number> = new Set();
   const random = createRandom(task.seed);
   for (let i = 0; i < task.edits; i++) {
-    const action = task.kind === 'moves' ? randomMove(state, random)
+    const action = task.kind === 'moves' ? (random(4) === 0 ? randomDomainsEndsMove(state.design!, random) : randomMove(state, random))
       : task.kind === 'parts' && i === task.edits - 1 ? { type: 'inlineInsertionsDeletions' } as const
       : task.kind === 'parts' && random(4) > 0
-        ? (random(3) === 0 ? randomPartsDeletion(state.design!, random) : randomLengthChange(state.design!, random))
+        ? (random(3) === 0 ? randomPartsDeletion(state.design!, random)
+          : random(3) === 0 ? randomDomainsEndsMove(state.design!, random)
+          : randomLengthChange(state.design!, random))
       : randomAction(state, random);
     if (!action) continue;
     const next = action.type === 'deleteParts' ? deletePartsOf(state, action) : appReducer(state, action);
@@ -125,6 +180,13 @@ function compare(task: Task, reference: RunReference): Result {
     if (action.type === 'deleteParts' && action.modes.includes('modification') &&
       Math.min(firstCircleEdit, firstReversal, firstInsertionDeletionEdit, firstLengthEdit) < Infinity) continue;
     const lastTo = state.lastPaste?.to;
+    if (action.type === 'pasteStrands' && !action.to && lastTo && state.lastPaste!.text === action.text && state.lastPaste!.step) {
+      const order = state.design!.groups.get(state.design!.helices.get(lastTo.helix)!.group)!.helicesViewOrder;
+      if (order.indexOf(lastTo.helix) + state.lastPaste!.step.rowsDown >= order.length) {
+        result.intended.push('Dart pastes again past the last helix of a group, on the helix with the next idx, even in another group (these edits are skipped)');
+        continue;
+      }
+    }
     if (action.type === 'pasteStrands' && !action.to && lastTo &&
       !readCopiedStrands(action.text)!.helicesViewOrder.includes(lastTo.helix)) {
       result.intended.push('Dart cannot paste again after pasting in another group (these edits are skipped)');
@@ -139,6 +201,16 @@ function compare(task: Task, reference: RunReference): Result {
       result.intended.push('Dart crashes when deleting the free end of an extension (these edits are skipped)');
       continue;
     }
+    const wrongEnds = action.type === 'moveEnds' ? dartMovesEndsWrongly(state.design!, action.ends, action.delta) : undefined;
+    if (wrongEnds) {
+      result.intended.push(wrongEnds);
+      continue;
+    }
+    if (action.type === 'moveDomains') {
+      const group = (helix: number): string | undefined => state.design!.helices.get(helix)?.group;
+      const groups = new Set([action.from, ...action.domains].map(({ helix }) => group(helix)));
+      if (groups.size > 1) continue; // Dart crashes, but the app may not let users try
+    }
     if (dartJoinsUnrelatedParts(state.design!, action)) {
       result.intended.push('Dart joins unrelated parts of a circular strand when deleting domains (these edits are skipped)');
       continue;
@@ -152,6 +224,7 @@ function compare(task: Task, reference: RunReference): Result {
     if (isInsertionDeletionEdit || (action.type === 'changeExtensions' && action.fields.numBases !== undefined)) {
       firstInsertionDeletionEdit = Math.min(firstInsertionDeletionEdit, saved.length);
     }
+    if (action.type === 'moveEnds') firstInsertionDeletionEdit = Math.min(firstInsertionDeletionEdit, saved.length);
     if (action.type === 'setLoopoutLengths' || action.type === 'addExtension' ||
       (action.type === 'deleteParts' && action.modes.includes('extension'))) {
       firstLengthEdit = Math.min(firstLengthEdit, saved.length);
@@ -176,7 +249,15 @@ function compare(task: Task, reference: RunReference): Result {
   result.sameText = saved[0] === theirs.ok[0];
   for (const [i, ours] of saved.entries()) {
     const other = theirs.ok[i];
-    if (other === undefined) return fail(`Dart crashed after edit ${i}, ${JSON.stringify(actions[i - 1])}: ${theirs.crash}`);
+    if (other === undefined) {
+      const modificationsDiffer = i > Math.min(firstCircleEdit, firstReversal, firstInsertionDeletionEdit, firstLengthEdit);
+      if (modificationsDiffer && theirs.crash?.includes('dna_idx cannot be greater than dna_length')) {
+        result.intended.push('Dart crashes after an edit that left internal modifications past the end of their strand');
+        return result;
+      }
+      save(task, saved[i - 1]!, actions, i - 1);
+      return fail(`Dart crashed after edit ${i}, ${JSON.stringify(actions[i - 1])}: ${theirs.crash}`);
+    }
     if (ours === other) continue;
     const [a, b] = ignoreIntendedDifferences(JSON.parse(ours), JSON.parse(other), {
       circleEdit: i >= firstCircleEdit, reversal: i >= firstReversal, insertionDeletionEdit: i >= firstInsertionDeletionEdit,
@@ -184,11 +265,25 @@ function compare(task: Task, reference: RunReference): Result {
     }, (what) => result.intended.push(what));
     const difference = firstDifference(a, b);
     if (difference) {
+      save(task, saved[i - 1]!, actions, i - 1);
       return fail(`${i === 0 ? 'after loading' : `after edit ${i}, ${JSON.stringify(actions[i - 1])}`}\n  ${difference}`);
     }
   }
   if (writeDesign(readDesign(saved.at(-1)!)) !== saved.at(-1)) return fail('changes when saved and loaded again');
   return result;
+}
+
+/**
+ * With the environment variable COMPARE_SAVE set to a folder, saves the design before a failing edit, the edit, and in
+ * `.all.json` the design as loaded with all edits up to the failing one.
+ */
+function save(task: Task, design: string, actions: readonly (Action | PartsDeletion)[], failing: number): void {
+  const folder = process.env.COMPARE_SAVE;
+  if (!folder) return;
+  const name = task.name.replace(/[^\w.]+/g, '_');
+  writeFileSync(join(folder, `${name}.sc`), design);
+  writeFileSync(join(folder, `${name}.json`), JSON.stringify(actions[failing]));
+  writeFileSync(join(folder, `${name}.all.json`), JSON.stringify({ text: readFileSync(task.path, 'utf8'), actions: actions.slice(0, failing + 1) }));
 }
 
 function findDesigns(folder: string): string[] {

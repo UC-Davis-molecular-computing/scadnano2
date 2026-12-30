@@ -5,10 +5,12 @@
 //   {"ok": [the .sc file after loading, then after each action]}, with "crash": "..." if an action failed,
 //   or {"error": "..."} if the design cannot be loaded
 import 'dart:convert';
+import 'dart:math' show max, min;
 import 'dart:js' as js;
 
 import 'package:built_collection/built_collection.dart';
 import 'package:scadnano_reducers/src/reducers/app_state_reducer.dart';
+import 'package:scadnano_reducers/src/reducers/domains_move_reducer.dart' as domains_move_reducer;
 import 'package:scadnano_reducers/src/reducers/strands_move_reducer.dart' show in_bounds_and_allowable;
 import 'package:scadnano_state_actions/src/actions/actions.dart' as actions;
 import 'package:scadnano_state_actions/src/json_serializable.dart';
@@ -18,9 +20,12 @@ import 'package:scadnano_state_actions/src/state/app_ui_state.dart';
 import 'package:scadnano_state_actions/src/state/design.dart';
 import 'package:scadnano_state_actions/src/state/crossover.dart';
 import 'package:scadnano_state_actions/src/state/dna_end.dart';
+import 'package:scadnano_state_actions/src/state/dna_ends_move.dart';
+import 'package:scadnano_state_actions/src/state/domains_move.dart';
 import 'package:scadnano_state_actions/src/state/domain.dart';
 import 'package:scadnano_state_actions/src/state/extension.dart';
 import 'package:scadnano_state_actions/src/state/grid_position.dart';
+import 'package:scadnano_state_actions/src/state/helix.dart';
 import 'package:scadnano_state_actions/src/state/loopout.dart';
 import 'package:scadnano_state_actions/src/state/position3d.dart';
 import 'package:scadnano_state_actions/src/state/select_mode.dart';
@@ -224,6 +229,98 @@ AppState change_extensions(AppState state, Map<String, dynamic> map) {
   return state;
 }
 
+// Moves domains. `allowable` is set by the middleware that follows the mouse, which cannot run here, so this does what
+// domains_adjust_address_reducer does.
+AppState move_domains(AppState state, Map<String, dynamic> map) {
+  var design = state.design;
+  var domains = {for (var address in map['domains']) domain_at(design, address)}.toBuiltList();
+  var strands = {for (var domain in domains) design.substrand_to_strand[domain]!}.toBuiltList();
+  var move = DomainsMove(
+    domains_moving: domains,
+    all_domains: design.all_domains,
+    strands_with_domains_moving: strands,
+    helices: design.helices,
+    groups: design.groups,
+    original_helices_view_order_inverse:
+        design.groups[design.helices[map['from']['helix']]!.group]!.helices_view_order_inverse,
+    original_address: parse_address(map['from']),
+  ).rebuild((b) => b..current_address.replace(parse_address(map['to'])));
+  bool allowable =
+      domains_move_reducer.in_bounds(design, move) && domains_move_reducer.is_allowable(design, move);
+  move = move.rebuild((b) => b..allowable = allowable);
+  return app_state_reducer(state, actions.DomainsMoveCommit(domains_move: move));
+}
+
+DNAEnd find_domain_end(Design design, Map<String, dynamic> map) {
+  Domain domain = domain_at(design, map);
+  return map['is5p'] ? domain.dnaend_5p : domain.dnaend_3p;
+}
+
+// Moves the ends of domains. The lowest and highest offsets come from dna_ends_move_start.dart, which cannot run here.
+AppState move_ends(AppState state, Map<String, dynamic> map) {
+  var design = state.design;
+  var ends = [for (var end in map['ends']) find_domain_end(design, end)];
+  var selected = BuiltSet<DNAEnd>(ends);
+  var moves = [
+    for (var end in ends)
+      DNAEndMove(
+        dna_end: end,
+        lowest_offset: find_allowable_offset(design, end, selected, false),
+        highest_offset: find_allowable_offset(design, end, selected, true),
+      ),
+  ];
+  if (moves.isEmpty) return state;
+  var helix = design.helices[design.end_to_domain[ends.first]!.helix]!;
+  var move = DNAEndsMove(
+    moves: moves.toBuiltList(),
+    original_offset: 0,
+    current_offset: map['delta'],
+    helix: helix,
+    geometry: design.groups[helix.group]!.geometry ?? design.geometry,
+  );
+  return app_state_reducer(state, actions.DNAEndsMoveCommit(dna_ends_move: move));
+}
+
+// Copied from dna_ends_move_start.dart, which imports the browser app.
+int find_allowable_offset(Design design, DNAEnd end, BuiltSet<DNAEnd> selected_ends, bool highest) {
+  Domain substrand = design.end_to_domain[end]!;
+  int helix_idx = substrand.helix;
+  Set<int> selected_offsets = selected_ends.map((e) => e.offset_inclusive).toSet();
+  List<int> unselected_end_offsets_to_one_side = [];
+  List<int> selected_end_offsets_to_one_side = [];
+  List<Domain> other_substrands_same_dir_same_helix = design
+      .domains_on_helix(helix_idx)
+      .where((ss) => ss.forward == substrand.forward)
+      .toList();
+  for (var ss in other_substrands_same_dir_same_helix) {
+    for (int other_offset in [ss.start, ss.end - 1]) {
+      if (highest && other_offset > end.offset_inclusive) {
+        if (selected_offsets.contains(other_offset)) {
+          selected_end_offsets_to_one_side.add(other_offset);
+        } else {
+          unselected_end_offsets_to_one_side.add(other_offset);
+        }
+      } else if (!highest && other_offset < end.offset_inclusive) {
+        if (selected_offsets.contains(other_offset)) {
+          selected_end_offsets_to_one_side.add(other_offset);
+        } else {
+          unselected_end_offsets_to_one_side.add(other_offset);
+        }
+      }
+    }
+  }
+  if (unselected_end_offsets_to_one_side.isEmpty) {
+    Helix helix = design.helices[helix_idx]!;
+    return highest ? helix.max_offset - 1 : helix.min_offset;
+  }
+  int closest_unselected_offset = unselected_end_offsets_to_one_side.reduce(highest ? min : max);
+  int num_selected_offsets_between = selected_end_offsets_to_one_side
+      .where((o) => highest ? o < closest_unselected_offset : o > closest_unselected_offset)
+      .length;
+  int adjust_factor = highest ? -1 - num_selected_offsets_between : 1 + num_selected_offsets_between;
+  return closest_unselected_offset + adjust_factor;
+}
+
 AppState move_strands(AppState state, Map<String, dynamic> map) {
   var design = state.design;
   var strands = {for (var address in map['strands']) strand_at(design, address)};
@@ -300,6 +397,10 @@ AppState apply(AppState state, Map<String, dynamic> map) {
       return delete_parts(state, map);
     case 'moveStrands':
       return move_strands(state, map);
+    case 'moveDomains':
+      return move_domains(state, map);
+    case 'moveEnds':
+      return move_ends(state, map);
     case 'pasteStrands':
       return paste_strands(state, map);
     default:

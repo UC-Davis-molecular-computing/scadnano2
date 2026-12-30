@@ -36,7 +36,13 @@ export function addInsertionOrDeletion(
 
 /** Removes an insertion or deletion, also in the other direction. */
 export const removeInsertionOrDeletion = (design: Design, kind: 'insertion' | 'deletion', address: Address): Design =>
-  changeAt(design, bothDirections(address), (domain, offsets) => without(domain, kind, offsets));
+  removeInsertionsDeletions(design, bothDirections(address).map((at) => ({ ...at, kind })));
+
+/** Removes insertions or deletions at these addresses only, in the direction each address gives. */
+export const removeInsertionsDeletions = (
+  design: Design, addresses: readonly (Address & { readonly kind: 'insertion' | 'deletion' })[],
+): Design => (['insertion', 'deletion'] as const).reduce((changed, kind) =>
+  changeAt(changed, addresses.filter((at) => at.kind === kind), (domain, offsets) => without(domain, kind, offsets)), design);
 
 /** `length` is the number of extra bases, at least 1. `alsoOpposite` also changes insertions in the other direction. */
 export function setInsertionLengths(
@@ -65,6 +71,7 @@ export function without(
 const bothDirections = (address: Address): Address[] => [address, { ...address, forward: !address.forward }];
 
 function changeAt(design: Design, addresses: readonly Address[], change: Change): Design {
+  if (addresses.length === 0) return design;
   const offsetsByDomain = new Map<Domain, Set<number>>();
   const changedStrands = new Set<Strand>();
   for (const { helix, forward, offset } of addresses) {
@@ -80,9 +87,12 @@ function changeAt(design: Design, addresses: readonly Address[], change: Change)
   }));
 }
 
-/** Changes insertions and deletions of domains of one strand. Returns the same strand if there is nothing to change. */
+/**
+ * Changes domains of one strand: their insertions, deletions, start or end. The DNA and modifications stay on the bases
+ * that are still there. Returns the same strand if there is nothing to change.
+ */
 export function changeInStrand(
-  strand: Strand, change: (domain: Domain, substrandIdx: number) => InsertionsDeletions | undefined,
+  strand: Strand, change: (domain: Domain, substrandIdx: number) => Partial<Domain> | undefined,
 ): Strand {
   let isChanged = false;
   const pieces = toPieces(strand).map((piece, i) => {
@@ -90,30 +100,37 @@ export function changeInStrand(
     const changed = substrand.type === 'domain' ? change(substrand, i) : undefined;
     if (substrand.type !== 'domain' || !changed) return piece;
     isChanged = true;
-    return changeInPiece({ ...piece, substrand }, changed);
+    return changeDomain({ ...piece, substrand }, { ...substrand, ...changed });
   });
   return isChanged ? { ...strand, ...joinPieces(pieces) } : strand;
 }
 
 /**
- * The DNA and internal modifications of the other bases stay where they are. New bases get wildcards. At the changed
- * offset, the leftmost bases on the helix stay, in both directions. Otherwise two strands with complementary DNA would
- * keep bases that were not paired with each other.
+ * The same domain with other insertions, deletions, start or end. Every base that is still there keeps its DNA and
+ * internal modification. New bases get wildcards. Where an insertion gets shorter, the leftmost bases on the helix
+ * stay, in both directions. Otherwise two strands with complementary DNA would keep bases that were not paired.
  */
-function changeInPiece(
-  { substrand: domain, modifications }: Piece & { readonly substrand: Domain }, changed: InsertionsDeletions,
+function changeDomain(
+  { substrand: domain, modifications }: Piece & { readonly substrand: Domain }, newDomain: Domain,
 ): Piece {
-  const newDomain = { ...domain, ...changed };
   const [oldCount, newCount] = [baseCounter(domain), baseCounter(newDomain)];
-  const newModifications = new Map<number, ModificationInternal>();
-  let sequence = '';
-  let [oldIdx, newIdx] = [0, 0];
+  const oldIdxByOffset = new Map<number, number>();
+  let idx = 0;
   for (let i = 0; i < domain.end - domain.start; i++) {
     const offset = domain.forward ? domain.start + i : domain.end - 1 - i;
-    const [before, after] = [oldCount(offset), newCount(offset)];
+    oldIdxByOffset.set(offset, idx);
+    idx += oldCount(offset);
+  }
+  const newModifications = new Map<number, ModificationInternal>();
+  let sequence = '';
+  let newIdx = 0;
+  for (let i = 0; i < newDomain.end - newDomain.start; i++) {
+    const offset = newDomain.forward ? newDomain.start + i : newDomain.end - 1 - i;
+    const oldIdx = oldIdxByOffset.get(offset);
+    const [before, after] = [oldIdx === undefined ? 0 : oldCount(offset), newCount(offset)];
     const kept = Math.min(before, after);
     // the leftmost bases come last in a domain that goes left
-    const [oldStart, newStart] = domain.forward ? [oldIdx, newIdx] : [oldIdx + before - kept, newIdx + after - kept];
+    const [oldStart, newStart] = domain.forward ? [oldIdx ?? 0, newIdx] : [(oldIdx ?? 0) + before - kept, newIdx + after - kept];
     if (domain.dnaSequence !== undefined) {
       const [keptDna, added] = [domain.dnaSequence.slice(oldStart, oldStart + kept), WILDCARD.repeat(after - kept)];
       sequence += domain.forward ? keptDna + added : added + keptDna;
@@ -122,7 +139,6 @@ function changeInPiece(
       const modification = modifications.get(oldStart + n);
       if (modification) newModifications.set(newStart + n, modification);
     }
-    oldIdx += before;
     newIdx += after;
   }
   return {

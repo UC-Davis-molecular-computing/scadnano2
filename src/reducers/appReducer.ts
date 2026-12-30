@@ -6,6 +6,7 @@ import { addHelix, removeHelices } from './helices.ts';
 import { inlineInsertionsDeletions } from './inlineInsertionsDeletions.ts';
 import { addInsertionOrDeletion, removeInsertionOrDeletion, setInsertionLengths } from './insertionsDeletions.ts';
 import { addExtension, changeExtensions, setLoopoutLengths } from './loopoutsExtensions.ts';
+import { moveDomains, moveEnds } from './moveDomainsEnds.ts';
 import { moveStrands } from './moveStrands.ts';
 import { paste } from './paste.ts';
 import {
@@ -79,6 +80,8 @@ function editDesign(
     case 'deleteSelected': return deleteParts(design, state.selection.values());
     case 'deleteStrands': return deleteStrands(design, action.strands);
     case 'moveStrands': return moveStrands(design, action);
+    case 'moveDomains': return moveDomains(design, action.domains, action.from, action.to);
+    case 'moveEnds': return moveEnds(design, action.ends, action.delta);
     case 'addInsertion': return addInsertionOrDeletion(design, 'insertion', action, action.allHelices);
     case 'addDeletion': return addInsertionOrDeletion(design, 'deletion', action, action.allHelices);
     case 'removeInsertion': return removeInsertionOrDeletion(design, 'insertion', action);
