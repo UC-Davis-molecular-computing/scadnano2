@@ -2,8 +2,8 @@
 
 import { geometryOfGroup, NM_TO_SVG, sizesOf, sliceBarOffset } from '../geometry/layout.ts';
 import { rotationForward } from '../reducers/rolls.ts';
-import type { Design } from '../state/design.ts';
-import { domainsByHelix, helixIdxsByGroup, helixPosition } from '../state/queries.ts';
+import type { Design, GridPosition, Position3D } from '../state/design.ts';
+import { domainsByHelix, helixIdxsByGroup, helixPosition, nearestGridPosition } from '../state/queries.ts';
 import type { Drawing } from './canvas.svelte.ts';
 import type { RGB } from './gpu.ts';
 import type { ViewSettings } from './settings.svelte.ts';
@@ -62,4 +62,75 @@ function arrow(d: Drawing<SideLayer>, cx: number, cy: number, length: number, de
   const at = (x: number, y: number) => [cx + x * cos - y * sin, cy + x * sin + y * cos];
   const tip = at(0, -length);
   d.add('rotations', color, (out) => out.push(cx, cy, ...tip, ...at(length / 6, -0.75 * length), ...tip, ...at(-length / 6, -0.75 * length), ...tip));
+}
+
+/** The circle of a helix under a point of the side view, within `slop`; the top one if they overlap. */
+export function sideCircleAt(design: Design, groupName: string, [x, y]: readonly [number, number], slop: number) {
+  return sideCircles(design, groupName).findLast(({ cx, cy, r }) => Math.hypot(x - cx, y - cy) <= r + slop);
+}
+
+/**
+ * The grid position of a group whose place is nearest to a point of the side view, and that place; undefined in a group
+ * without a grid. Unlike the Dart version, which rounds to a neighbor for some points of a honeycomb cell, it is always
+ * the nearest.
+ */
+function nearestCell(design: Design, groupName: string, p: readonly [number, number]) {
+  const group = design.groups.get(groupName);
+  if (!group || group.grid === 'none') return undefined;
+  const geometry = geometryOfGroup(design, group);
+  const [x, y] = [p[0] / NM_TO_SVG, p[1] / NM_TO_SVG];
+  // the nearest of the grid position that nearestGridPosition gives and its neighbors
+  const guess = nearestGridPosition({ x, y, z: 0 }, group.grid, geometry);
+  let best: { gridPosition: GridPosition; cx: number; cy: number; distance: number } | undefined;
+  for (let dh = -1; dh <= 1; dh++) {
+    for (let dv = -1; dv <= 1; dv++) {
+      const gridPosition = { h: guess.h + dh, v: guess.v + dv };
+      const at = helixPosition({ gridPosition, minOffset: 0 }, group.grid, geometry);
+      const distance = Math.hypot(at.x - x, at.y - y);
+      if (!best || distance < best.distance) best = { gridPosition, cx: at.x * NM_TO_SVG, cy: at.y * NM_TO_SVG, distance };
+    }
+  }
+  return best!;
+}
+
+/**
+ * The helix that the pencil shows as removable: the one whose circle is under the point, or in a group with a grid, the
+ * one at the grid position nearest to the point, as in the Dart version. A click removes it only on its circle.
+ */
+export function helixUnderPencil(design: Design, groupName: string, p: readonly [number, number]) {
+  const circle = sideCircleAt(design, groupName, p, 0);
+  if (circle) return circle;
+  const cell = nearestCell(design, groupName, p)?.gridPosition;
+  return cell && sideCircles(design, groupName).find(({ helix }) => helix.gridPosition?.h === cell.h && helix.gridPosition.v === cell.v);
+}
+
+/**
+ * Where the pencil would add a helix to a group, for a point of the side view: in a group with a grid, the grid position
+ * nearest to the point; without one, at the point. Undefined where a click would remove a helix.
+ */
+export function newHelixSpot(design: Design, groupName: string, p: readonly [number, number]):
+  { readonly cx: number; readonly cy: number; readonly r: number; readonly gridPosition?: GridPosition; readonly position?: Position3D } | undefined {
+  const group = design.groups.get(groupName);
+  if (!group || helixUnderPencil(design, groupName, p)) return undefined;
+  const { helixRadius: r } = sizesOf(geometryOfGroup(design, group));
+  const cell = nearestCell(design, groupName, p);
+  if (!cell) return { cx: p[0], cy: p[1], r, position: { x: p[0] / NM_TO_SVG, y: p[1] / NM_TO_SVG, z: 0 } };
+  return { cx: cell.cx, cy: cell.cy, r, gridPosition: cell.gridPosition };
+}
+
+/**
+ * What the pencil shows at a point of the side view: over a helix, that a click would remove it (light gray, as in the
+ * Dart version); elsewhere, where a click would add one (pale goldenrod).
+ */
+export function drawSidePencil(d: Drawing<SideLayer>, design: Design, groupName: string, p: readonly [number, number]) {
+  const over = helixUnderPencil(design, groupName, p);
+  if (over) {
+    d.items('removable').push(over.cx, over.cy, 2 * over.r, 2 * over.r, 0, over.r);
+    return;
+  }
+  const spot = newHelixSpot(design, groupName, p);
+  if (!spot) return;
+  const { cx, cy, r } = spot;
+  d.items('newHelixRim').push(cx, cy, 2 * r + 1, 2 * r + 1, 0, r + 0.5);
+  d.items('newHelix').push(cx, cy, 2 * r - 1, 2 * r - 1, 0, r - 0.5);
 }

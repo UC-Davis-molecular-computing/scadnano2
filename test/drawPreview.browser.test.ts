@@ -175,22 +175,22 @@ describe('extensions', () => {
 
   test("a 5' extension is a faint line from the attached end to the free end, and a square at the free end", () => {
     const d = preview(scene, { extensions: [{ strand, i: 0 }], allowed: true });
-    expect(layersOf(d)).toEqual(new Set(['movingExtensions', 'movingEnds5p']));
-    const e = extensionEnds(scene, strand, 0)!, [line] = items(d, 'movingExtensions');
-    expect(items(d, 'movingExtensions')).toHaveLength(1);
+    expect(layersOf(d)).toEqual(new Set(['faintLines', 'movingEnds5p']));
+    const e = extensionEnds(scene, strand, 0)!, [line] = items(d, 'faintLines');
+    expect(items(d, 'faintLines')).toHaveLength(1);
     expectNear(pointOf(line!, 0), e.attached);
     expectNear(pointOf(line!, 1), e.free);
     expectNear(e.attached, center(scene, 0, 2, true));
     expectNear(pointOf(items(d, 'movingEnds5p')[0]!, 0), e.free);
-    expect(colorsOf(d, 'movingExtensions')).toEqual([rgb(BLUE)]);
+    expect(colorsOf(d, 'faintLines')).toEqual([rgb(BLUE)]);
     expect(colorsOf(d, 'movingEnds5p')).toEqual([rgb(BLUE)]);
-    expect(MAIN_LAYERS.movingExtensions.opacity).toBeLessThan(1);
+    expect(MAIN_LAYERS.faintLines.opacity).toBeLessThan(1);
   });
 
   test("a 3' extension draws a triangle at its free end", () => {
     const d = preview(scene, { extensions: [{ strand, i: 2 }], allowed: true });
-    expect(layersOf(d)).toEqual(new Set(['movingExtensions', 'movingEnds3p']));
-    const e = extensionEnds(scene, strand, 2)!, [line] = items(d, 'movingExtensions');
+    expect(layersOf(d)).toEqual(new Set(['faintLines', 'movingEnds3p']));
+    const e = extensionEnds(scene, strand, 2)!, [line] = items(d, 'faintLines');
     expectNear(pointOf(line!, 0), e.attached);
     expectNear(pointOf(line!, 1), e.free);
     expectNear(e.attached, center(scene, 0, 9, true));
@@ -205,7 +205,7 @@ describe('extensions', () => {
     const longer: Strand = { ...strand, substrands: strand.substrands.map((ss, k) => k === 0 ? { ...ss, displayLength: 6, displayAngle: -45 } : ss) };
     const before = extensionEnds(scene, strand, 0)!, after = extensionEnds(scene, longer, 0)!;
     const d = preview(scene, { extensions: [{ strand: longer, i: 0 }], allowed: true });
-    expectNear(pointOf(items(d, 'movingExtensions')[0]!, 1), after.free);
+    expectNear(pointOf(items(d, 'faintLines')[0]!, 1), after.free);
     expectNear(pointOf(items(d, 'movingEnds5p')[0]!, 0), after.free);
     expect(Math.hypot(after.free[0] - before.free[0], after.free[1] - before.free[1])).toBeGreaterThan(1);
   });

@@ -109,6 +109,20 @@ export function closestAddress(places: Iterable<HelixPlace>, base: number, p: Po
   };
 }
 
+/** The base of a helix that a point on the page is on, inside the helix's rectangle; undefined if it is between helices. */
+export function addressUnder(places: Iterable<HelixPlace>, base: number, p: Point): Address | undefined {
+  for (const place of places) {
+    const [x, y] = place.placement.unapply(...p), { helix } = place;
+    if (x >= helix.minOffset * base && x < helix.maxOffset * base && y >= place.y && y < place.y + 2 * base) {
+      return { helix: helix.idx, offset: Math.floor(x / base), forward: y - place.y < base };
+    }
+  }
+  return undefined;
+}
+
+/** How far a point is from the line of a curve. */
+export const curveDistance = (curve: Cubic, p: Point): number => polylineDistance(p, curvePoints([curve]));
+
 function partsOfElement(strand: Strand, { modes, clickModes = [], substrandIdx, match }: Element, click = false): Part[] {
   const parts = [...modes, ...click ? clickModes : []].flatMap((mode) => partsOf(strand, mode))
     .filter((p) => (substrandIdx === undefined || p.substrandIdx === substrandIdx) && (!match || match(p.part)))

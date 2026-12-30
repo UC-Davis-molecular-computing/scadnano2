@@ -67,7 +67,10 @@ export const MAIN_LAYERS = {
   sliceBarEdges: { kind: 'lines', width: 0.5, color: DARK_GOLDENROD },
   sliceBarOffset: { kind: 'glyphs', color: DARK_GOLDENROD },
   // what is being dragged, over everything else, as in the Dart version
-  movingExtensions: { kind: 'lines', width: STRAND_WIDTH, opacity: 0.3 },
+  // faint: the line to the free end of an extension being dragged, or of a crossover being drawn, and a crossover that a
+  // click would add
+  faintLines: { kind: 'lines', width: STRAND_WIDTH, opacity: 0.3 },
+  faintCurves: { kind: 'curves', width: STRAND_WIDTH, opacity: 0.3 },
   movingLines: { kind: 'lines', width: STRAND_WIDTH, cap: 'round' },
   movingCurves: { kind: 'curves', width: STRAND_WIDTH },
   movingCaps: { kind: 'boxes' },
@@ -76,8 +79,13 @@ export const MAIN_LAYERS = {
 } as const satisfies Record<string, Style>;
 
 export const SIDE_LAYERS = {
+  // where the pencil would add a helix, under the helices, as in the Dart version
+  newHelixRim: { kind: 'boxes', color: GOLDENROD },
+  newHelix: { kind: 'boxes', color: [238, 232, 170] },
   rims: { kind: 'boxes', color: RED },
   circles: { kind: 'boxes' },
+  // a helix that a click with the pencil would remove
+  removable: { kind: 'boxes', color: [211, 211, 211] },
   idxs: { kind: 'glyphs', color: DARK_BLUE },
   gridPositions: { kind: 'glyphs', color: BLACK },
   // the backbone angles at the slice bar

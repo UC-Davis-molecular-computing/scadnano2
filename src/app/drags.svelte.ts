@@ -73,7 +73,7 @@ function notInOneGroup(design: Design, helices: Iterable<number>, what: string):
 }
 
 /** Whether the design is no longer the one the drag started on: then the drag stops, and its preview goes. */
-function edited(design: Design): boolean {
+export function edited(design: Design): boolean {
   if (app.state.design === design) return false;
   dragging.preview = undefined;
   return true;

@@ -6,13 +6,14 @@
     drawBasePairs, drawDna, drawDomainNameMismatches, drawHelices, drawLengths, drawMismatches, drawModifications, drawNames,
     drawPreview, drawSelection, drawSliceBar, drawStrands, drawUnpairedInsertionsDeletions, type MainScene,
   } from '../view/drawMain.ts';
-  import { drawSide } from '../view/drawSide.ts';
+  import { drawSide, drawSidePencil } from '../view/drawSide.ts';
   import { settings, type BasePairDisplay, type ViewSettings } from '../view/settings.svelte.ts';
   import AxisArrows from './AxisArrows.svelte';
   import { handleKey } from './keys.ts';
   import ModeButtons from './ModeButtons.svelte';
   import { mainPointer, sidePointer } from './mouse.ts';
   import { dragging } from './drags.svelte.ts';
+  import { pencil, pencilPreview } from './pencil.svelte.ts';
   import { MAIN_LAYERS, SIDE_LAYERS, type MainLayer, type SideLayer } from '../view/style.ts';
   import { chooseFile, EXAMPLES, loaded, loadExample, loadFile } from './files.svelte.ts';
   import { app } from './store.svelte.ts';
@@ -54,9 +55,13 @@
     canvas.show((d) => drawLengths(d, s, s.design.strands));
     canvas.show((d) => drawSliceBar(d, s, shownGroup));
     canvas.show((d) => { if (dragging.preview) drawPreview(d, s, dragging.preview); });
+    canvas.show((d) => { const preview = pencilPreview(s); if (preview) drawPreview(d, s, preview); });
   }
   function drawSideView(canvas: LayerCanvas<SideLayer>) {
-    if (design) { const d0 = design, g = shownGroup; canvas.show((d) => drawSide(d, d0, g, selectedHelices, settings)); }
+    if (!design) return;
+    const d0 = design, g = shownGroup;
+    canvas.show((d) => drawSide(d, d0, g, selectedHelices, settings));
+    canvas.show((d) => { if (app.state.editModes.has('pencil') && pencil.side) drawSidePencil(d, d0, g, pencil.side); });
   }
 
   $effect(() => { document.title = loaded.filename ?? 'scadnano'; });

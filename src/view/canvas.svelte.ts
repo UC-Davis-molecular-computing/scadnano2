@@ -107,6 +107,11 @@ export interface PointerHandler {
   boxes?(keys: Keys): boolean;
   /** A selection box released, on the page, with the keys held when it started. It is dropped if they are released first. */
   box?(box: Box, keys: Keys): void;
+  /**
+   * The point on the page under the pointer while no button is pressed, also when the view zooms under it, and undefined
+   * once it leaves the canvas. `slop` is a few pixels, on the page.
+   */
+  hover?(at: Point | undefined, slop: number): void;
 }
 
 /** How far the pointer can move, in CSS pixels, and still click, as the Dart version's drags start. */
@@ -131,6 +136,8 @@ export class LayerCanvas<Layer extends string> {
   private width = 1;
   private height = 1;
   private frame = 0;
+  /** Calls hover() again where the pointer is, after the view moved under it. */
+  private rehover?: () => void;
   private destroyed = false;
   private stop: () => void;
   pointer: PointerHandler = {};
@@ -198,8 +205,16 @@ export class LayerCanvas<Layer extends string> {
       try { canvas.setPointerCapture(e.pointerId); } catch { /* the drag still works inside the canvas */ }
       cursor(e);
     };
+    /** Where the pointer is while no button is pressed, for hover(). */
+    let hovering: { clientX: number; clientY: number } | undefined;
     const move = (e: PointerEvent) => {
-      if (!drag || e.pointerId !== drag.id) return;
+      if (!drag) {
+        // the main button pressed outside the canvas and still held: no hovering
+        hovering = (e.buttons & 1) === 0 ? { clientX: e.clientX, clientY: e.clientY } : undefined;
+        this.pointer.hover?.(hovering && toPage(e), SLOP / this.view.zoom);
+        return;
+      }
+      if (e.pointerId !== drag.id) return;
       if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) >= CLICK_DISTANCE) drag.moved = true;
       Object.assign(drag, { clientX: e.clientX, clientY: e.clientY });
       const { view } = drag;
@@ -222,12 +237,25 @@ export class LayerCanvas<Layer extends string> {
       drag = undefined;
       endBox();
       cursor(e);
-      if (ended.cancelled) return;
-      if (e.type !== 'pointerup' || e.button !== 0) { ended.handler?.cancel(); return; }
-      if (ended.handler && ended.moved) ended.handler.drop();
-      else if (ended.handler) { ended.handler.cancel(); this.pointer.click?.(e, toPage(e), SLOP / this.view.zoom); }
-      else if (ended.box) this.pointer.box?.(ended.box, ended.keys);
-      else if (!ended.moved) this.pointer.click?.(e, toPage(e), SLOP / this.view.zoom);
+      if (ended.cancelled) {
+        // nothing
+      } else if (e.type !== 'pointerup' || e.button !== 0) {
+        ended.handler?.cancel();
+      } else if (ended.handler && ended.moved) {
+        ended.handler.drop();
+      } else if (ended.handler) {
+        ended.handler.cancel();
+        this.pointer.click?.(e, toPage(e), SLOP / this.view.zoom);
+      } else if (ended.box) {
+        this.pointer.box?.(ended.box, ended.keys);
+      } else if (!ended.moved) {
+        this.pointer.click?.(e, toPage(e), SLOP / this.view.zoom);
+      }
+      // the pointer hovers again, after what the click did
+      if (e.type === 'pointerup') {
+        hovering = { clientX: e.clientX, clientY: e.clientY };
+        this.pointer.hover?.(toPage(e), SLOP / this.view.zoom);
+      }
     };
     // Releasing the keys of a selection box, or leaving the window, drops it, as in the Dart version.
     const dropBox = () => {
@@ -261,10 +289,18 @@ export class LayerCanvas<Layer extends string> {
       // what is dragged follows the point now under the pointer
       if (drag?.handler && drag.moved && !drag.cancelled) drag.handler.move(toPage({ clientX: drag.clientX, clientY: drag.clientY }));
     };
+    // after a zoom, a fit or a new design shown, the pointer is over another point
+    this.rehover = () => { if (!drag && hovering) this.pointer.hover?.(toPage(hovering), SLOP / this.view.zoom); };
     canvas.addEventListener('pointerdown', down);
     canvas.addEventListener('pointermove', move);
     canvas.addEventListener('pointerup', up);
     canvas.addEventListener('pointercancel', up);
+    const leave = () => {
+      if (drag) return;
+      hovering = undefined;
+      this.pointer.hover?.(undefined, SLOP / this.view.zoom);
+    };
+    canvas.addEventListener('pointerleave', leave);
     canvas.addEventListener('wheel', wheel, { passive: false });
     // Moving the window to a screen with another pixel ratio changes no CSS size, so the observer doesn't see it.
     let ratio: MediaQueryList | undefined;
@@ -299,6 +335,7 @@ export class LayerCanvas<Layer extends string> {
     this.view = view;
     aimCamera(this.camera, this.gpu.pixel, view, this.width, this.height, this.renderer.getPixelRatio());
     this.requestRender();
+    this.rehover?.();
   }
 
   /** Zooms by `factor` keeping the world point under the canvas point (x, y) in place. */

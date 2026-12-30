@@ -4,10 +4,12 @@ import type { Point } from '../geometry/layout.ts';
 import { isSelecting } from '../state/editModes.ts';
 import { isStrandSelectable, modeOf, type Part } from '../state/parts.ts';
 import type { Box, PointerHandler } from '../view/canvas.svelte.ts';
-import type { MainScene } from '../view/drawMain.ts';
+import { domainsBetween } from '../state/queries.ts';
+import { designBase, type MainScene } from '../view/drawMain.ts';
 import { sideCircles } from '../view/drawSide.ts';
-import { partsInBox, pick, pickHelixCircle, type Hit } from '../view/pick.ts';
+import { addressUnder, partsInBox, pick, pickHelixCircle, type Hit } from '../view/pick.ts';
 import { dragDomains, dragEnds, dragExtensionEnds, dragSliceBar, dragStrands, isExtensionEnd, onSliceBar } from './drags.svelte.ts';
+import { clickEnd, clickSide, dragNewStrand, hoverPencil, hoverSide, joinByVerticalCrossover, pencil, verticalCrossoverAt } from './pencil.svelte.ts';
 import { app } from './store.svelte.ts';
 
 type Keys = Pick<MouseEvent, 'ctrlKey' | 'metaKey' | 'shiftKey'>;
@@ -38,6 +40,7 @@ export function mainPointer(scene: () => MainScene | undefined, group: () => str
       // the slice bar is over everything, and can be dragged in every edit mode, as in the Dart version
       if (onSliceBar(s, group(), at, slop)) return dragSliceBar(scene, group());
       const { design, editModes } = app.state;
+      if (design && editModes.has('pencil')) return pressPencil(s, at, slop);
       if (!design || !isSelecting(editModes) || hasModifier(event)) return undefined;
       const top = topSelectable(pick(s, s.design.strands, at, slop));
       if (!top) return undefined;
@@ -52,8 +55,16 @@ export function mainPointer(scene: () => MainScene | undefined, group: () => str
     click(event, at, slop) {
       const s = scene();
       if (!s || onSliceBar(s, group(), at, slop) || clickHelix(pickHelixCircle(s, at, slop), event)) return;
+      if (app.state.editModes.has('pencil')) {
+        // the faint crossovers are over the strands, as in the Dart version
+        const vertical = verticalCrossoverAt(s, at, slop);
+        if (vertical) return joinByVerticalCrossover(vertical);
+        const top = pick(s, s.design.strands, at, slop)[0]?.parts[0];
+        if (top && clickEnd(s, top)) return;
+      }
       clickMain(pick(s, s.design.strands, at, slop), event);
     },
+    hover: hoverPencil,
     box(box, keys) {
       const s = scene();
       if (!s) return;
@@ -64,6 +75,19 @@ export function mainPointer(scene: () => MainScene | undefined, group: () => str
       if (parts.length > 0) app.dispatch({ type: 'select', parts, how: toggles(keys) ? 'toggle' : 'add' });
     },
   };
+}
+
+/**
+ * A press with the pencil on an empty row of a helix draws a strand from there. Elsewhere it starts nothing: a click on an
+ * end or a faint crossover adds a crossover.
+ */
+function pressPencil(s: MainScene, at: Point, slop: number) {
+  if (pencil.pending || verticalCrossoverAt(s, at, slop)) return undefined;
+  // a part of a strand is over the rows of helices; its names and labels are not, as in the Dart version
+  if (pick(s, s.design.strands, at, slop).some((hit) => hit.parts.length > 1)) return undefined;
+  const address = addressUnder(s.places.values(), designBase(s.design), at);
+  if (!address || domainsBetween(s.design, address.helix, address.forward, address.offset, address.offset + 1).length > 0) return undefined;
+  return dragNewStrand(() => s, address);
 }
 
 /** The top part under the pointer that can be selected, and its hit. */
@@ -125,9 +149,11 @@ export function sidePointer(group: () => string): PointerHandler {
   return {
     boxes,
     click(event, [x, y]: Point, slop) {
+      if (app.state.editModes.has('pencil')) return clickSide(group(), [x, y]);
       const hit = circles().findLast(({ cx, cy, r }) => Math.hypot(x - cx, y - cy) <= r + slop);
       clickHelix(hit?.helix.idx, event);
     },
+    hover: hoverSide,
     box({ left, top, right, bottom }: Box, keys) {
       const inside = circles().filter(({ cx, cy, r }) => cx - r >= left && cx + r <= right && cy - r >= top && cy + r <= bottom);
       if (inside.length > 0) app.dispatch({ type: 'selectHelices', helices: inside.map((c) => c.helix.idx), how: toggles(keys) ? 'toggle' : 'add' });

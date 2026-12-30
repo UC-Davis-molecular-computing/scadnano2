@@ -807,6 +807,10 @@ export interface Preview {
   readonly ends?: readonly { readonly strand: Strand; readonly end: EndAt }[];
   /** Extensions with moved free ends: faint lines to those ends, and the ends. */
   readonly extensions?: readonly { readonly strand: Strand; readonly i: number }[];
+  /** Faint lines on the page, as of a crossover being drawn. */
+  readonly lines?: readonly { readonly from: Point; readonly to: Point; readonly color: RGB }[];
+  /** Faint curves on the page, as of a crossover that a click would add. */
+  readonly curves?: readonly { readonly curve: Cubic; readonly color: RGB }[];
   /** If not, it is gray, as in the Dart version, and dropping it there does nothing. */
   readonly allowed: boolean;
 }
@@ -814,7 +818,9 @@ export interface Preview {
 const LIGHT_GRAY: RGB = [211, 211, 211];
 const NOTHING_BUT_LINES: Which = { substrand: () => true, crossover: () => true, insertion: () => false, deletion: () => false };
 
-export function drawPreview(d: D, scene: MainScene, { strands = [], domains = [], ends = [], extensions = [], allowed }: Preview) {
+export function drawPreview(
+  d: D, scene: MainScene, { strands = [], domains = [], ends = [], extensions = [], lines = [], curves = [], allowed }: Preview,
+) {
   const base = designBase(scene.design), gray = allowed ? undefined : LIGHT_GRAY;
   for (const strand of strands) {
     // one color for the whole strand, as the Dart version draws it as one path
@@ -830,7 +836,9 @@ export function drawPreview(d: D, scene: MainScene, { strands = [], domains = []
   for (const { strand, i } of extensions) {
     const e = extensionEnds(scene, strand, i);
     if (!e) continue;
-    d.add('movingExtensions', rgb(strand.color), (out) => out.push(...e.attached, ...e.free));
+    d.add('faintLines', rgb(strand.color), (out) => out.push(...e.attached, ...e.free));
     drawEnds(d, scene, strand, [{ i, is5p: i === 0 }], movingLook(gray));
   }
+  for (const { from, to, color } of lines) d.add('faintLines', color, (out) => out.push(...from, ...to));
+  for (const { curve, color } of curves) d.add('faintCurves', color, (out) => pushCubic(out, curve));
 }
