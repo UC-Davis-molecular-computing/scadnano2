@@ -4,6 +4,7 @@ import { sample, type Cubic } from '../geometry/curves.ts';
 import { baseCenter, type HelixPlace, type Point } from '../geometry/layout.ts';
 import type { Domain, Strand } from '../state/design.ts';
 import { modeOf, partsOf, type Part, type SelectMode } from '../state/parts.ts';
+import type { Address } from '../state/queries.ts';
 import {
   crossoverCurve, crossovers, designBase, domainLine, domainTexts, END_SIZE, endShape, extensionEnds, insertionLoop, loopoutCurve,
   modificationsOf, modificationText, type MainScene,
@@ -20,6 +21,8 @@ interface Element {
   readonly modes: readonly SelectMode[];
   readonly substrandIdx?: number;
   readonly match?: (part: Part) => boolean;
+  /** Kinds of parts it also is for a click or a press, after those of `modes`, but not for a selection box. */
+  readonly clickModes?: readonly SelectMode[];
   /** How far a point is from it, 0 inside. */
   readonly distance: (p: Point) => number;
   /** Its corners or the points along it, on the page. */
@@ -48,7 +51,7 @@ export function pick(scene: MainScene, strands: readonly Strand[], p: Point, slo
   strands.forEach((strand, order) => {
     for (const element of elementsOf(scene, strand)) {
       if (element.distance(p) > slop) continue;
-      const hit: Hit = { strand, parts: partsOfElement(strand, element) };
+      const hit: Hit = { strand, parts: partsOfElement(strand, element, true) };
       const d = element.domain;
       found.push({ hit: d ? { ...hit, domain: d.domain, offset: offsetAt(d.place, d.base, p) } : hit, layer: element.layer, order });
     }
@@ -85,8 +88,29 @@ export function offsetAt(place: HelixPlace, base: number, [x, y]: Point): number
   return Math.floor(place.placement.unapply(x, y)[0] / base);
 }
 
-function partsOfElement(strand: Strand, { modes, substrandIdx, match }: Element): Part[] {
-  const parts = modes.flatMap((mode) => partsOf(strand, mode))
+/**
+ * The base nearest to a point on the page, on one of `places`, as `find_closest_address` in the Dart version: on the
+ * helix nearest to the point, the offset across from it, in the top row (forward) or the bottom row. The offset is kept
+ * within the helix, unless `beyondEnds`.
+ */
+export function closestAddress(places: Iterable<HelixPlace>, base: number, p: Point, beyondEnds = false): Address | undefined {
+  let best: { place: HelixPlace; x: number; y: number; distance: number } | undefined;
+  for (const place of places) {
+    const [x, y] = place.placement.unapply(...p), { minOffset, maxOffset } = place.helix;
+    const dx = Math.max(minOffset * base - x, 0, x - maxOffset * base), dy = Math.max(place.y - y, 0, y - (place.y + 2 * base));
+    const distance = Math.hypot(dx, dy);
+    if (!best || distance < best.distance) best = { place, x, y, distance };
+  }
+  if (!best) return undefined;
+  const { place: { helix, y: top }, x, y } = best, offset = Math.floor(x / base);
+  return {
+    helix: helix.idx, forward: y - top < base,
+    offset: beyondEnds ? offset : Math.min(helix.maxOffset - 1, Math.max(helix.minOffset, offset)),
+  };
+}
+
+function partsOfElement(strand: Strand, { modes, clickModes = [], substrandIdx, match }: Element, click = false): Part[] {
+  const parts = [...modes, ...click ? clickModes : []].flatMap((mode) => partsOf(strand, mode))
     .filter((p) => (substrandIdx === undefined || p.substrandIdx === substrandIdx) && (!match || match(p.part)))
     .map((p) => p.part);
   return [...parts, partsOf(strand, 'strand')[0]!.part];
@@ -152,9 +176,12 @@ function elementsOf(scene: MainScene, strand: Strand): Element[] {
         if (!shape) continue;
         const { place, at: [x, y], rotation, triangle } = shape;
         const corners = is5p ? turnedSquare(place, x, y, END_SIZE, rotation) : triangle;
+        // The end of a domain covers the end of its line, which is shorter at the 3' end, so a click there in the domain
+        // mode is on the domain.
+        const onDomain = substrand.type === 'domain' ? { clickModes: ['domain'] as const, domain: { place, base, domain: substrand } } : {};
         elements.push({
           layer: is5p ? LAYERS.end5p : LAYERS.end3p, modes: is5p ? ['strandEnd5p', 'domainEnd5p'] : ['strandEnd3p', 'domainEnd3p'],
-          substrandIdx: i, distance: (p) => polygonDistance(p, corners), outline: () => corners,
+          substrandIdx: i, distance: (p) => polygonDistance(p, corners), outline: () => corners, ...onDomain,
         });
       }
     });

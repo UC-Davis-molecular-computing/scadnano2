@@ -4,7 +4,7 @@
   import type { LayerCanvas } from '../view/canvas.svelte.ts';
   import {
     drawBasePairs, drawDna, drawDomainNameMismatches, drawHelices, drawLengths, drawMismatches, drawModifications, drawNames,
-    drawSelection, drawSliceBar, drawStrands, drawUnpairedInsertionsDeletions, type MainScene,
+    drawPreview, drawSelection, drawSliceBar, drawStrands, drawUnpairedInsertionsDeletions, type MainScene,
   } from '../view/drawMain.ts';
   import { drawSide } from '../view/drawSide.ts';
   import { settings, type BasePairDisplay, type ViewSettings } from '../view/settings.svelte.ts';
@@ -12,6 +12,7 @@
   import { handleKey } from './keys.ts';
   import ModeButtons from './ModeButtons.svelte';
   import { mainPointer, sidePointer } from './mouse.ts';
+  import { dragging } from './drags.svelte.ts';
   import { MAIN_LAYERS, SIDE_LAYERS, type MainLayer, type SideLayer } from '../view/style.ts';
   import { chooseFile, EXAMPLES, loaded, loadExample, loadFile } from './files.svelte.ts';
   import { app } from './store.svelte.ts';
@@ -29,7 +30,7 @@
   const selection = $derived(app.state.selection);
   const scene: MainScene | undefined = $derived(design ? { design, places: placeHelices(design, settings.onlyDisplaySelectedHelices ? selectedHelices : undefined), settings } : undefined);
 
-  const mainClicks = mainPointer(() => scene);
+  const mainClicks = mainPointer(() => scene, () => shownGroup);
   const sideClicks = sidePointer(() => shownGroup);
 
   /** Strands are drawn in batches, so that the GPU gets fewer, larger buffers. */
@@ -52,6 +53,7 @@
     canvas.show((d) => drawDna(d, s, s.design.strands));
     canvas.show((d) => drawLengths(d, s, s.design.strands));
     canvas.show((d) => drawSliceBar(d, s, shownGroup));
+    canvas.show((d) => { if (dragging.preview) drawPreview(d, s, dragging.preview); });
   }
   function drawSideView(canvas: LayerCanvas<SideLayer>) {
     if (design) { const d0 = design, g = shownGroup; canvas.show((d) => drawSide(d, d0, g, selectedHelices, settings)); }
@@ -148,6 +150,23 @@
           {/each}
         </Menubar.SubContent>
       </Menubar.Sub>
+    </Menubar.Content>
+  </Menubar.Menu>
+  <Menubar.Menu>
+    <Menubar.Trigger class="menu-title">Edit</Menubar.Trigger>
+    <Menubar.Content class="menu" align="start">
+      <Menubar.Item class="menu-item" disabled={app.state.undoRedo.undo.length === 0} onSelect={() => app.dispatch({ type: 'undo', times: 1 })}>
+        <span>Undo</span><span class="shortcut">Ctrl+Z</span>
+      </Menubar.Item>
+      <Menubar.Item class="menu-item" disabled={app.state.undoRedo.redo.length === 0} onSelect={() => app.dispatch({ type: 'redo', times: 1 })}>
+        <span>Redo</span><span class="shortcut">Ctrl+Shift+Z</span>
+      </Menubar.Item>
+      <Menubar.Separator class="menu-separator" />
+      <Menubar.CheckboxItem class="menu-item" closeOnSelect={false}
+        bind:checked={() => settings.dynamicallyUpdateHelices, (value) => { settings.dynamicallyUpdateHelices = value; }}
+        title="Dropping strands past the ends of helices makes the helices longer.">
+        {#snippet children({ checked })}<span><span class="check">{checked ? '✓' : ''}</span>Dynamically update helices</span>{/snippet}
+      </Menubar.CheckboxItem>
     </Menubar.Content>
   </Menubar.Menu>
   <Menubar.Menu>

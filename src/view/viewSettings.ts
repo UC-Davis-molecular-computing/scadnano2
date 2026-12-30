@@ -39,6 +39,8 @@ export interface ViewSettings {
   retainStrandColorOnSelection: boolean;
   /** Shows only the helices selected in the side view, and none if none is selected. */
   onlyDisplaySelectedHelices: boolean;
+  /** Dropping strands past the ends of helices makes the helices longer. */
+  dynamicallyUpdateHelices: boolean;
 }
 
 /** As in the Dart version. */
@@ -74,4 +76,5 @@ export const DEFAULT_VIEW_SETTINGS: ViewSettings = {
   sliceBarOffset: undefined,
   retainStrandColorOnSelection: false,
   onlyDisplaySelectedHelices: false,
+  dynamicallyUpdateHelices: false,
 };

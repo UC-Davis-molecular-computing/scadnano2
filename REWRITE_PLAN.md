@@ -290,7 +290,8 @@ It was compared by eye with the Dart app on the examples. Known differences:
 - the select-mode and edit-mode buttons right of the main view, with the Dart version's icons, and their keys (s, r, p, n, l, i, d, m, and Alt with a letter for select modes);
 - clicking selects the top part under the pointer that the select modes allow: alone, or added with Shift, or toggled with Ctrl or Cmd. Shift or Ctrl and a drag draw a selection box, which selects what is entirely inside it, or helices in the side view. Shift or Ctrl and a click on a helix circle select the helix, in both views;
 - nick, ligate, insertion and deletion by clicking, Ctrl+click adding an insertion or deletion on all helices of the group;
-- Esc, Delete, undo and redo (Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y), and select all (Ctrl+A, with Shift only in the group shown in the side view).
+- Esc, Delete, undo and redo (Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y), and select all (Ctrl+A, with Shift only in the group shown in the side view);
+- dragging, in the select modes, the selected strands (to other offsets, helices, groups, or the other direction), domains, ends of domains, and free ends of extensions, with a preview that is gray where they can't go; dragging the slice bar in any mode. An Edit menu has undo, redo and "Dynamically update helices". The differences from the Dart version are listed at the top of src/app/drags.svelte.ts: mainly, pressing a part that is not selected selects only it, a drag starts after 4 pixels, nothing jumps to the pointer, and Escape stops every drag.
 
 Tests: Vitest runs the design and edit tests in Node, and the view tests in headless Chrome through Playwright, with the installed Chrome (`npm test` runs both, in about 8 seconds). The view tests check what the drawing functions draw, picking of text, the canvas's clicks, pans, selection boxes and wheel, the mode buttons, and the whole app with real clicks and keys. The mouse and key handlers are also tested in Node. Each set was checked by breaking the code on purpose and seeing a test fail.
 
@@ -299,7 +300,7 @@ Picking tests every shape of every strand, which takes well under a millisecond 
 - Shift or Ctrl and a click on a helix circle works in the select mode too, where in the Dart version the selection box takes the click.
 - A click selects the top part that can be selected, so in the domain mode a click on a domain's first or last base selects the domain; in the Dart version the end, hidden there, takes the click.
 
-Next: drags (moving strands, domains and ends, the slice bar), the pencil, rope select, moving groups, context menus, copy and paste, and saving the modes and settings.
+Next: the pencil (with moving the end of a crossover or loopout), rope select, moving groups, context menus, copy and paste, and saving the modes and settings.
 
 ## Phase 3: remaining features
 

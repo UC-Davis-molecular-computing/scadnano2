@@ -66,6 +66,13 @@ export const MAIN_LAYERS = {
   sliceBar: { kind: 'boxes', color: GOLDENROD, opacity: 0.5 },
   sliceBarEdges: { kind: 'lines', width: 0.5, color: DARK_GOLDENROD },
   sliceBarOffset: { kind: 'glyphs', color: DARK_GOLDENROD },
+  // what is being dragged, over everything else, as in the Dart version
+  movingExtensions: { kind: 'lines', width: STRAND_WIDTH, opacity: 0.3 },
+  movingLines: { kind: 'lines', width: STRAND_WIDTH, cap: 'round' },
+  movingCurves: { kind: 'curves', width: STRAND_WIDTH },
+  movingCaps: { kind: 'boxes' },
+  movingEnds5p: { kind: 'boxes', opacity: 0.5 },
+  movingEnds3p: { kind: 'triangles', opacity: 0.5 },
 } as const satisfies Record<string, Style>;
 
 export const SIDE_LAYERS = {

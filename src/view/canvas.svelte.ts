@@ -84,8 +84,23 @@ export class Drawing<Layer extends string> {
 
 type Keys = Pick<MouseEvent, 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>;
 
+/** Something dragged with the left button, from a press on it. */
+export interface Drag {
+  /**
+   * Once the pointer is a few pixels from the press, at each move, and when the view zooms under it: the point under it
+   * on the page.
+   */
+  move(at: Point): void;
+  /** Released after moving. */
+  drop(): void;
+  /** Escape, leaving the window, or releasing without moving, which then clicks. */
+  cancel(): void;
+}
+
 /** What clicks and drags with the left button do, besides panning. */
 export interface PointerHandler {
+  /** A press, at a point on the page, that may start dragging what is under it. Otherwise dragging pans. */
+  press?(event: PointerEvent, at: Point, slop: number): Drag | undefined;
   /** A press and release that hardly moved, at a point on the page. `slop` is a few pixels, on the page. */
   click?(event: PointerEvent, at: Point, slop: number): void;
   /** Whether dragging with these keys held draws a selection box instead of panning. */
@@ -142,7 +157,7 @@ export class LayerCanvas<Layer extends string> {
     resize.observe(parent);
     this.resize();
 
-    const toPage = (e: MouseEvent): Point => {
+    const toPage = (e: Pick<MouseEvent, 'clientX' | 'clientY'>): Point => {
       const rect = canvas.getBoundingClientRect(), { view } = this;
       return [view.x + (e.clientX - rect.left) / view.zoom, view.y + (e.clientY - rect.top) / view.zoom];
     };
@@ -153,23 +168,32 @@ export class LayerCanvas<Layer extends string> {
     });
     parent.append(boxElement);
 
-    /** A press of a button, until it is released. `box` is set once a selection box is being drawn. */
+    /**
+     * A press of a button, until it is released. `box` is set once a selection box is being drawn, `handler` if it drags
+     * something.
+     */
     let drag: {
-      x: number; y: number; view: View; id: number; pans: boolean; moved: boolean; box?: Box; boxes: boolean;
+      x: number; y: number; view: View; id: number; pans: boolean; moved: boolean; box?: Box; boxes: boolean; handler?: Drag;
+      /** Where the pointer is. */
+      clientX: number; clientY: number;
       /** The keys held at the press. */
       keys: Keys;
       /** After a selection box is dropped, releasing the button does nothing. */
       cancelled?: boolean;
     } | undefined;
     const cursor = (keys?: Keys) => {
-      canvas.style.cursor = drag?.pans ? 'grabbing' : keys && this.pointer.boxes?.(keys) ? 'crosshair' : 'grab';
+      canvas.style.cursor = drag?.pans ? 'grabbing' : drag?.handler ? 'default' : keys && this.pointer.boxes?.(keys) ? 'crosshair' : 'grab';
     };
     const endBox = () => { boxElement.style.display = 'none'; };
     const down = (e: PointerEvent) => {
       if (drag) return;
       const boxes = e.button === 0 && !!this.pointer.boxes?.(e);
       const keys = { ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, altKey: e.altKey };
-      drag = { x: e.clientX, y: e.clientY, view: this.view, id: e.pointerId, pans: !boxes, moved: false, boxes, keys };
+      const handler = e.button === 0 && !boxes ? this.pointer.press?.(e, toPage(e), SLOP / this.view.zoom) : undefined;
+      drag = {
+        x: e.clientX, y: e.clientY, clientX: e.clientX, clientY: e.clientY, view: this.view, id: e.pointerId,
+        pans: !boxes && !handler, moved: false, boxes, keys, handler,
+      };
       // fails for a pointer that is already gone
       try { canvas.setPointerCapture(e.pointerId); } catch { /* the drag still works inside the canvas */ }
       cursor(e);
@@ -177,8 +201,11 @@ export class LayerCanvas<Layer extends string> {
     const move = (e: PointerEvent) => {
       if (!drag || e.pointerId !== drag.id) return;
       if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) >= CLICK_DISTANCE) drag.moved = true;
+      Object.assign(drag, { clientX: e.clientX, clientY: e.clientY });
       const { view } = drag;
-      if (drag.pans) {
+      if (drag.handler) {
+        if (drag.moved && !drag.cancelled) drag.handler.move(toPage(e));
+      } else if (drag.pans) {
         this.setView({ ...view, x: view.x - (e.clientX - drag.x) / view.zoom, y: view.y - (e.clientY - drag.y) / view.zoom });
       } else if (drag.boxes && drag.moved) {
         const rect = canvas.getBoundingClientRect(), x0 = drag.x - rect.left, y0 = drag.y - rect.top;
@@ -195,8 +222,11 @@ export class LayerCanvas<Layer extends string> {
       drag = undefined;
       endBox();
       cursor(e);
-      if (e.type !== 'pointerup' || e.button !== 0 || ended.cancelled) return;
-      if (ended.box) this.pointer.box?.(ended.box, ended.keys);
+      if (ended.cancelled) return;
+      if (e.type !== 'pointerup' || e.button !== 0) { ended.handler?.cancel(); return; }
+      if (ended.handler && ended.moved) ended.handler.drop();
+      else if (ended.handler) { ended.handler.cancel(); this.pointer.click?.(e, toPage(e), SLOP / this.view.zoom); }
+      else if (ended.box) this.pointer.box?.(ended.box, ended.keys);
       else if (!ended.moved) this.pointer.click?.(e, toPage(e), SLOP / this.view.zoom);
     };
     // Releasing the keys of a selection box, or leaving the window, drops it, as in the Dart version.
@@ -205,22 +235,31 @@ export class LayerCanvas<Layer extends string> {
       Object.assign(drag, { boxes: false, box: undefined, cancelled: true });
       endBox();
     };
+    // Escape, or leaving the window, stops dragging something, and releasing the button then does nothing.
+    const cancelDrag = () => {
+      if (!drag?.handler || drag.cancelled) return;
+      drag.cancelled = true;
+      drag.handler.cancel();
+    };
     const keys = (e: KeyboardEvent) => {
       if (drag?.boxes && !this.pointer.boxes?.(e)) dropBox();
+      if (e.type === 'keydown' && e.key === 'Escape') cancelDrag();
       cursor(e);
     };
-    const blur = () => { dropBox(); cursor(); };
+    const blur = () => { dropBox(); cancelDrag(); cursor(); };
     window.addEventListener('keydown', keys);
     window.addEventListener('keyup', keys);
     window.addEventListener('blur', blur);
     // About 1.235 times per notch of a mouse wheel (100 pixels), as svg-pan-zoom in the Dart version, and smoothly for touchpads.
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
-      // not while panning or drawing a box, as in the Dart version
-      if (drag) return;
+      // not while panning or drawing a box, but while dragging something, as in the Dart version
+      if (drag && !drag.handler) return;
       const pixels = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? this.height : 1);
       const rect = canvas.getBoundingClientRect();
       this.zoomAt(e.clientX - rect.left, e.clientY - rect.top, 1.235 ** (-pixels / 100));
+      // what is dragged follows the point now under the pointer
+      if (drag?.handler && drag.moved && !drag.cancelled) drag.handler.move(toPage({ clientX: drag.clientX, clientY: drag.clientY }));
     };
     canvas.addEventListener('pointerdown', down);
     canvas.addEventListener('pointermove', move);

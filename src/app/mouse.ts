@@ -7,6 +7,7 @@ import type { Box, PointerHandler } from '../view/canvas.svelte.ts';
 import type { MainScene } from '../view/drawMain.ts';
 import { sideCircles } from '../view/drawSide.ts';
 import { partsInBox, pick, pickHelixCircle, type Hit } from '../view/pick.ts';
+import { dragDomains, dragEnds, dragExtensionEnds, dragSliceBar, dragStrands, isExtensionEnd, onSliceBar } from './drags.svelte.ts';
 import { app } from './store.svelte.ts';
 
 type Keys = Pick<MouseEvent, 'ctrlKey' | 'metaKey' | 'shiftKey'>;
@@ -27,12 +28,30 @@ function clickHelix(idx: number | undefined, keys: Keys): boolean {
   return true;
 }
 
-export function mainPointer(scene: () => MainScene | undefined): PointerHandler {
+/** The main view. `group` is the group shown in the side view, whose slice bar the main view shows. */
+export function mainPointer(scene: () => MainScene | undefined, group: () => string = () => ''): PointerHandler {
   return {
     boxes,
+    press(event, at, slop) {
+      const s = scene();
+      if (!s) return undefined;
+      // the slice bar is over everything, and can be dragged in every edit mode, as in the Dart version
+      if (onSliceBar(s, group(), at, slop)) return dragSliceBar(scene, group());
+      const { design, editModes } = app.state;
+      if (!design || !isSelecting(editModes) || hasModifier(event)) return undefined;
+      const top = topSelectable(pick(s, s.design.strands, at, slop));
+      if (!top) return undefined;
+      const { hit, part } = top;
+      if (part.kind === 'strand') return dragStrands(scene, part, hit.strand, at);
+      if (part.kind === 'domain' && hit.domain) return dragDomains(scene, part, hit.domain, at);
+      if (part.kind === 'strandEnd5p' || part.kind === 'strandEnd3p' || part.kind === 'domainEnd5p' || part.kind === 'domainEnd3p') {
+        return isExtensionEnd(design, part) ? dragExtensionEnds(scene, part, at) : dragEnds(scene, part, at);
+      }
+      return undefined;
+    },
     click(event, at, slop) {
       const s = scene();
-      if (!s || clickHelix(pickHelixCircle(s, at, slop), event)) return;
+      if (!s || onSliceBar(s, group(), at, slop) || clickHelix(pickHelixCircle(s, at, slop), event)) return;
       clickMain(pick(s, s.design.strands, at, slop), event);
     },
     box(box, keys) {
@@ -47,20 +66,25 @@ export function mainPointer(scene: () => MainScene | undefined): PointerHandler 
   };
 }
 
+/** The top part under the pointer that can be selected, and its hit. */
+function topSelectable(hits: readonly Hit[]): { hit: Hit; part: Part } | undefined {
+  const { design, selectModes } = app.state;
+  if (!design) return undefined;
+  for (const hit of hits) {
+    if (!isStrandSelectable(design, selectModes, hit.strand)) continue;
+    const part = hit.parts.find((p) => selectModes.has(modeOf(p.kind)));
+    if (part) return { hit, part };
+  }
+  return undefined;
+}
+
 function clickMain(hits: readonly Hit[], keys: Keys) {
-  const { design, editModes, selectModes } = app.state;
+  const { design, editModes } = app.state;
   if (!design) return;
   if (isSelecting(editModes)) {
-    // The top part that can be selected. A plain click selects only it, as the Dart version means to, though there it
-    // adds strands and domains to the selection.
-    for (const { strand, parts } of hits) {
-      if (!isStrandSelectable(design, selectModes, strand)) continue;
-      const part = parts.find((p) => selectModes.has(modeOf(p.kind)));
-      if (part) {
-        app.dispatch({ type: 'select', parts: [part], how: toggles(keys) ? 'toggle' : keys.shiftKey ? 'add' : 'only' });
-        return;
-      }
-    }
+    // A plain click selects only it, as the Dart version means to, though there it adds strands and domains to the selection.
+    const top = topSelectable(hits);
+    if (top) app.dispatch({ type: 'select', parts: [top.part], how: toggles(keys) ? 'toggle' : keys.shiftKey ? 'add' : 'only' });
     return;
   }
   if (editModes.has('ligate')) {

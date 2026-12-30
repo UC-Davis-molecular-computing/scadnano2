@@ -34,9 +34,10 @@ test('a click on a domain gives the domain, then the strand, and the base under 
 });
 
 test('ends, insertions and deletions are on top of the line of their domain', () => {
-  expect(topKinds(at(0, 0, true))).toEqual([['strandEnd5p', 'strand'], ['domain', 'strand']]);
+  // a click on an end is also on its domain, after the end, for the domain mode
+  expect(topKinds(at(0, 0, true))).toEqual([['strandEnd5p', 'domain', 'strand'], ['domain', 'strand']]);
   // the end of the domain before the crossover is hidden, but it can be clicked, as in the Dart version
-  expect(topKinds(at(0, 7, true))[0]).toEqual(['domainEnd3p', 'strand']);
+  expect(topKinds(at(0, 7, true))[0]).toEqual(['domainEnd3p', 'domain', 'strand']);
   expect(topKinds(at(0, 2, true))).toEqual([['deletion', 'strand'], ['domain', 'strand']]);
   expect(topKinds(at(0, 5, true))[0]).toEqual(['insertion', 'strand']);
   // above the base, on the loop

@@ -90,19 +90,30 @@ interface Look {
   readonly crossovers: MainLayer;
   readonly insertions: MainLayer;
   readonly deletions: MainLayer;
+  readonly ends5p: MainLayer;
+  readonly ends3p: MainLayer;
+  /** Whether ends have a red outline, if they have `color`. */
+  readonly rims: boolean;
   readonly width: number;
   readonly color?: RGB | undefined;
 }
 
 const NORMAL: Look = {
   lines: 'domains', curves: 'loopouts', caps: 'loopoutCaps', crossovers: 'crossovers', insertions: 'insertions',
-  deletions: 'deletions', width: STRAND_WIDTH,
+  deletions: 'deletions', ends5p: 'ends5p', ends3p: 'ends3p', rims: false, width: STRAND_WIDTH,
 };
 
 /** Selected parts are pink, or keep their color if `retainColor`, and are wider, as in the Dart version. */
 const selectedLook = (retainColor: boolean): Look => ({
   lines: 'selectedLines', curves: 'selectedCurves', caps: 'selectedCaps', crossovers: 'selectedCrossovers',
-  insertions: 'selectedInsertions', deletions: 'selectedDeletions', width: STRAND_WIDTH + 1, color: retainColor ? undefined : HOT_PINK,
+  insertions: 'selectedInsertions', deletions: 'selectedDeletions', ends5p: 'selectedEnds5p', ends3p: 'selectedEnds3p', rims: true,
+  width: STRAND_WIDTH + 1, color: retainColor ? undefined : HOT_PINK,
+});
+
+/** What is being moved, over everything else, in `color` if given. Its ends are half transparent, as in the Dart version. */
+const movingLook = (color?: RGB): Look => ({
+  lines: 'movingLines', curves: 'movingCurves', caps: 'movingCaps', crossovers: 'movingCurves', insertions: 'movingCurves',
+  deletions: 'movingLines', ends5p: 'movingEnds5p', ends3p: 'movingEnds3p', rims: false, width: STRAND_WIDTH, color,
 });
 
 /** Which parts of a strand to draw. `i` is the index of a substrand; a crossover is the one after substrand `i`. */
@@ -302,23 +313,22 @@ export function endShape(scene: MainScene, strand: Strand, { i, is5p }: EndAt) {
 
 /** The square of a 5' end, the triangle of a 3' end. Selected, they are pink with a red outline, or keep their color. */
 function drawEnds(d: D, scene: MainScene, strand: Strand, ends: readonly EndAt[], look: Look) {
-  const selected = look !== NORMAL;
   for (const end of ends) {
     const shape = endShape(scene, strand, end);
     if (!shape) continue;
     const { place, at, rotation, substrand, triangle } = shape, color = look.color ?? colorOf(substrand, strand);
     // a stroke of 1pt, half inside and half outside the shape
-    const rim = selected && look.color ? POINT / 2 : 0;
+    const rim = look.rims && look.color ? POINT / 2 : 0;
     const angle = place.placement.angle + rotation;
     if (end.is5p) {
       const box = (layer: MainLayer, c: RGB, grow: number) => d.add(layer, c, (out) =>
         out.push(...toPage(place, at), END_SIZE + 2 * grow, END_SIZE + 2 * grow, angle, Math.max(0, END_CORNER + grow)));
       if (rim) box('selectedEndRims5p', RED, rim);
-      box(selected ? 'selectedEnds5p' : 'ends5p', color, -rim);
+      box(look.ends5p, color, -rim);
       continue;
     }
     if (rim) d.add('selectedEndRims3p', RED, (out) => { for (const p of grown(triangle, rim)) out.push(...p); });
-    d.add(selected ? 'selectedEnds3p' : 'ends3p', color, (out) => { for (const p of grown(triangle, -rim)) out.push(...p); });
+    d.add(look.ends3p, color, (out) => { for (const p of grown(triangle, -rim)) out.push(...p); });
   }
 }
 
@@ -719,16 +729,26 @@ export function drawLengths(d: D, scene: MainScene, strands: readonly Strand[]) 
 
 // ---- Slice bar
 
-/** A bar across the helices of the group shown in the side view, at the offset whose backbone angles the side view shows. */
-export function drawSliceBar(d: D, { design, places, settings }: MainScene, groupName: string) {
-  if (!settings.showSliceBar) return;
+/**
+ * Where the slice bar of a group is drawn, in the group's coordinates, and the place of one of its helices for turning
+ * it onto the page. Undefined if it is not shown, or no helix of the group is.
+ */
+export function sliceBarRect({ design, places, settings }: MainScene, groupName: string) {
+  if (!settings.showSliceBar) return undefined;
   const offset = sliceBarOffset(design, groupName, settings.sliceBarOffset);
   const shown = [...places.values()].filter((p) => p.helix.group === groupName);
-  if (offset === undefined || shown.length === 0) return;
+  if (offset === undefined || shown.length === 0) return undefined;
   // the Dart version measures it with the design's geometry
-  const { base, helixRadius } = sizesOf(design.geometry), place = shown[0]!, angle = place.placement.angle;
+  const { base, helixRadius } = sizesOf(design.geometry);
   const minY = Math.min(...shown.map((p) => p.y)), maxY = Math.max(...shown.map((p) => p.y));
-  const left = offset * base, top = minY - helixRadius + base, width = base, height = maxY - minY + 2 * helixRadius;
+  return { place: shown[0]!, offset, base, left: offset * base, top: minY - helixRadius + base, width: base, height: maxY - minY + 2 * helixRadius };
+}
+
+/** A bar across the helices of the group shown in the side view, at the offset whose backbone angles the side view shows. */
+export function drawSliceBar(d: D, scene: MainScene, groupName: string) {
+  const bar = sliceBarRect(scene, groupName);
+  if (!bar) return;
+  const { place, offset, left, top, width, height } = bar, angle = place.placement.angle;
   d.items('sliceBar').push(...toPage(place, [left + width / 2, top + height / 2]), width, height, angle, 0);
   const corners: Point[] = [[left, top], [left + width, top], [left + width, top + height], [left, top + height]];
   for (let k = 0; k < 4; k++) d.items('sliceBarEdges').push(...toPage(place, corners[k]!), ...toPage(place, corners[(k + 1) % 4]!));
@@ -773,4 +793,44 @@ function drawSelectedParts(d: D, scene: MainScene, strand: Strand, parts: readon
   // the Dart version draws no ends of a circular strand, selected or not
   if (!strand.circular) drawEnds(d, scene, strand, ends, look);
   if (showModifications && modifications.size > 0) drawStrandModifications(d, scene, strand, (kind, baseIdx) => modifications.has(`${kind} ${baseIdx ?? ''}`));
+}
+
+// ---- Dragging
+
+/** What a drag would do, drawn over everything else. Strands, or pieces of them, in their new places. */
+export interface Preview {
+  /** Moved strands: their lines, crossovers, loopouts and extensions, and their ends, in the color of the strand. */
+  readonly strands?: readonly Strand[];
+  /** Moved domains: lines from their 5' to their 3' base, in their color. */
+  readonly domains?: readonly { readonly domain: Domain; readonly strand: Strand }[];
+  /** Moved ends of domains, of `strand`, which can be a piece of a strand. */
+  readonly ends?: readonly { readonly strand: Strand; readonly end: EndAt }[];
+  /** Extensions with moved free ends: faint lines to those ends, and the ends. */
+  readonly extensions?: readonly { readonly strand: Strand; readonly i: number }[];
+  /** If not, it is gray, as in the Dart version, and dropping it there does nothing. */
+  readonly allowed: boolean;
+}
+
+const LIGHT_GRAY: RGB = [211, 211, 211];
+const NOTHING_BUT_LINES: Which = { substrand: () => true, crossover: () => true, insertion: () => false, deletion: () => false };
+
+export function drawPreview(d: D, scene: MainScene, { strands = [], domains = [], ends = [], extensions = [], allowed }: Preview) {
+  const base = designBase(scene.design), gray = allowed ? undefined : LIGHT_GRAY;
+  for (const strand of strands) {
+    // one color for the whole strand, as the Dart version draws it as one path
+    const look = movingLook(gray ?? rgb(strand.color));
+    drawStrand(d, scene, strand, look, NOTHING_BUT_LINES);
+    if (!strand.circular) drawEnds(d, scene, strand, visibleEnds(strand), look);
+  }
+  for (const { domain, strand } of domains) {
+    const place = scene.places.get(domain.helix);
+    if (place) d.add('movingLines', gray ?? colorOf(domain, strand), (out) => out.push(...domainLine(place, base, domain, false).flat()));
+  }
+  for (const { strand, end } of ends) drawEnds(d, scene, strand, [end], movingLook(gray));
+  for (const { strand, i } of extensions) {
+    const e = extensionEnds(scene, strand, i);
+    if (!e) continue;
+    d.add('movingExtensions', rgb(strand.color), (out) => out.push(...e.attached, ...e.free));
+    drawEnds(d, scene, strand, [{ i, is5p: i === 0 }], movingLook(gray));
+  }
 }

@@ -13,31 +13,46 @@ import { domainsBetween, domainsByHelix, mapStrands, offset3p, offset5p, type Ad
 export function moveDomains(design: Design, addresses: readonly Address[], from: Address, to: Address): Design {
   const moving = new Set(addresses.flatMap(({ helix, forward, offset }) =>
     domainsBetween(design, helix, forward, offset, offset + 1).map(({ domain }) => domain)));
+  if (isSameAddress(from, to)) return design;
+  const placed = placeDomains(design, moving, from, to);
+  if (!placed?.fits) return design;
+  const { newDomains } = placed;
+  return mapStrands(design, (strand) => {
+    if (!strand.substrands.some((ss) => ss.type === 'domain' && newDomains.has(ss))) return strand;
+    return { ...strand, substrands: strand.substrands.map((ss) => ss.type === 'domain' ? newDomains.get(ss) ?? ss : ss) };
+  });
+}
+
+/**
+ * Where the domains go when moved as far as `to` is from `from`, and whether they fit there: whether they stay off the
+ * domains that are not moving, and off each other. Undefined if there are none, they are in several groups, or one
+ * would go past the last helix of the group or outside its helix.
+ */
+export function placeDomains(
+  design: Design, moving: ReadonlySet<Domain>, from: Address, to: Address,
+): { readonly newDomains: ReadonlyMap<Domain, Domain>; readonly fits: boolean } | undefined {
   const orderOf = (idx: number): readonly number[] | undefined => {
     const group = design.helices.get(idx)?.group;
     return group === undefined ? undefined : design.groups.get(group)?.helicesViewOrder;
   };
   const [oldOrder, newOrder] = [orderOf(from.helix), orderOf(to.helix)];
-  if (moving.size === 0 || isSameAddress(from, to) || !oldOrder || !newOrder) return design;
-  if ([...moving].some((domain) => orderOf(domain.helix) !== oldOrder)) return design;
+  if (moving.size === 0 || !oldOrder || !newOrder) return undefined;
+  if ([...moving].some((domain) => orderOf(domain.helix) !== oldOrder)) return undefined;
   const rowsDown = newOrder.indexOf(to.helix) - oldOrder.indexOf(from.helix);
   const offsetsRight = to.offset - from.offset;
   const newDomains = new Map<Domain, Domain>();
+  let fits = true;
   for (const domain of moving) {
     const idx = newOrder[oldOrder.indexOf(domain.helix) + rowsDown];
     const helix = idx === undefined ? undefined : design.helices.get(idx);
-    if (idx === undefined || !helix) return design;
+    if (idx === undefined || !helix) return undefined;
     const newDomain = shiftedDomain(domain, idx, to.forward !== from.forward, offsetsRight);
     const { forward, start, end } = newDomain;
-    if (start < helix.minOffset || end > helix.maxOffset) return design;
-    if (domainsBetween(design, idx, forward, start, end).some(({ domain: other }) => !moving.has(other))) return design;
+    if (start < helix.minOffset || end > helix.maxOffset) return undefined;
+    if (domainsBetween(design, idx, forward, start, end).some(({ domain: other }) => !moving.has(other))) fits = false;
     newDomains.set(domain, newDomain);
   }
-  if (overlapAmongThemselves([...newDomains.values()])) return design;
-  return mapStrands(design, (strand) => {
-    if (!strand.substrands.some((ss) => ss.type === 'domain' && newDomains.has(ss))) return strand;
-    return { ...strand, substrands: strand.substrands.map((ss) => ss.type === 'domain' ? newDomains.get(ss) ?? ss : ss) };
-  });
+  return { newDomains, fits: fits && !overlapAmongThemselves([...newDomains.values()]) };
 }
 
 type InsertionOrDeletion = Address & { readonly kind: 'insertion' | 'deletion' };
@@ -50,14 +65,8 @@ type InsertionOrDeletion = Address & { readonly kind: 'insertion' | 'deletion' }
  */
 export function moveEnds(design: Design, ends: readonly DomainEnd[], delta: number): Design {
   if (delta === 0) return design;
-  const found = ends.flatMap((end) => {
-    const at = domainsBetween(design, end.helix, end.forward, end.offset, end.offset + 1)[0];
-    return at && (end.is5p ? offset5p : offset3p)(at.domain) === end.offset ? [{ end, ...at }] : [];
-  });
-  const selected = new Set(found.map(({ end }) => endKey(end.helix, end.forward, end.offset, end.is5p)));
   const places = new Map<Domain, { start: number; end: number; readonly strand: Strand }>();
-  for (const { end, domain, strand } of found) {
-    const offset = Math.min(Math.max(end.offset + delta, limit(design, end, selected, false)), limit(design, end, selected, true));
+  for (const { end, domain, strand, offset } of movedEnds(design, ends, delta)) {
     if (offset === end.offset) continue;
     const place = places.get(domain) ?? { start: domain.start, end: domain.end, strand };
     if (end.is5p === domain.forward) place.start = offset; // the end on the left of the helix
@@ -86,6 +95,22 @@ export function moveEnds(design: Design, ends: readonly DomainEnd[], delta: numb
   const changed = mapStrands(design, (strand) =>
     changedStrands.has(strand) ? changeInStrand(strand, (domain) => newDomains.get(domain)) : strand);
   return removeInsertionsDeletions(changed, removed);
+}
+
+/** A moving end: where it is, and the offset it moves to, which may be where it is. */
+export interface MovedEnd { readonly end: DomainEnd; readonly domain: Domain; readonly strand: Strand; readonly offset: number }
+
+/** Where each end goes when moved by `delta`, as `moveEnds` moves them. Leaves out those that are not ends of domains. */
+export function movedEnds(design: Design, ends: readonly DomainEnd[], delta: number): MovedEnd[] {
+  const found = ends.flatMap((end) => {
+    const at = domainsBetween(design, end.helix, end.forward, end.offset, end.offset + 1)[0];
+    return at && (end.is5p ? offset5p : offset3p)(at.domain) === end.offset ? [{ end, ...at }] : [];
+  });
+  const selected = new Set(found.map(({ end }) => endKey(end.helix, end.forward, end.offset, end.is5p)));
+  return found.map(({ end, domain, strand }) => ({
+    end, domain, strand,
+    offset: Math.min(Math.max(end.offset + delta, limit(design, end, selected, false)), limit(design, end, selected, true)),
+  }));
 }
 
 function overlapAmongThemselves(domains: readonly Domain[]): boolean {
