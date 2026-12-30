@@ -292,6 +292,8 @@ It was compared by eye with the Dart app on the examples. Known differences:
 - nick, ligate, insertion and deletion by clicking, Ctrl+click adding an insertion or deletion on all helices of the group;
 - Esc, Delete, undo and redo (Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y), and select all (Ctrl+A, with Shift only in the group shown in the side view).
 
+Tests: Vitest runs the design and edit tests in Node, and the view tests in headless Chrome through Playwright, with the installed Chrome (`npm test` runs both, in about 8 seconds). The view tests check what the drawing functions draw, picking of text, the canvas's clicks, pans, selection boxes and wheel, the mode buttons, and the whole app with real clicks and keys. The mouse and key handlers are also tested in Node. Each set was checked by breaking the code on purpose and seeing a test fail.
+
 Picking tests every shape of every strand, which takes well under a millisecond for the examples; the grid index from Phase 0 can come in if large designs need it. Differences from the Dart version, where it has bugs:
 - A plain click on a strand or domain selects only it. The Dart version adds it to the selection, though its code means to select only it.
 - Shift or Ctrl and a click on a helix circle works in the select mode too, where in the Dart version the selection box takes the click.
