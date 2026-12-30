@@ -9,6 +9,9 @@ import {
 /** Position of a base on a helix. */
 export interface Address { readonly helix: number; readonly offset: number; readonly forward: boolean }
 
+/** The way from one address to another. */
+export interface AddressStep { readonly rowsDown: number; readonly offsetsRight: number; readonly flip: boolean }
+
 /** One end of a domain. `offset` is that of the last base before the end. */
 export interface DomainEnd extends Address { readonly is5p: boolean }
 
@@ -113,6 +116,38 @@ export function domainAt(design: Design, { helix, offset, forward }: Address): D
   return undefined;
 }
 
+/**
+ * The domains in this direction that have a base from `start` up to but not including `end`. The first call for a design
+ * is slow, because it sorts all domains. After that it is fast, also if there are many domains on the helix.
+ */
+export function domainsBetween(
+  design: Design, helix: number, forward: boolean, start: number, end: number,
+): readonly DomainInDesign[] {
+  const domains = domainsByHelix(design).get(helix) ?? [];
+  // find how many domains start before `end`, by halving the range where the answer can be
+  let [low, high] = [0, domains.length];
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (domains[middle]!.domain.start < end) low = middle + 1;
+    else high = middle;
+  }
+  const found: DomainInDesign[] = [];
+  for (let i = low - 1; i >= 0; i--) {
+    const { domain } = domains[i]!;
+    if (domain.forward !== forward) continue;
+    if (domain.end <= start) break; // domains do not overlap, so those further left also end before `start`
+    found.push(domains[i]!);
+  }
+  return found;
+}
+
+/** The strands that have a base at one of these addresses, in the order of the design. */
+export function strandsAt(design: Design, addresses: readonly Address[]): ReadonlySet<Strand> {
+  const found = new Set(addresses.flatMap(({ helix, offset, forward }) =>
+    domainsBetween(design, helix, forward, offset, offset + 1).map(({ strand }) => strand)));
+  return new Set(design.strands.filter((strand) => found.has(strand)));
+}
+
 /** The domain with this end, if any. */
 export function domainWithEnd(design: Design, end: DomainEnd): DomainInDesign | undefined {
   const found = domainAt(design, end);
@@ -133,6 +168,13 @@ export const helixIdxsByGroup = remember((design: Design): ReadonlyMap<string, r
   for (const helix of design.helices.values()) byGroup.get(helix.group)?.push(helix.idx);
   return byGroup;
 });
+
+/** The group that all these strands are in. Undefined if they are in several, or on a helix that is not in the design. */
+export function groupOfStrands(design: Design, strands: readonly Strand[]): HelixGroup | undefined {
+  const helixIdxs = new Set(strands.flatMap(domainsOf).map((domain) => domain.helix));
+  const [name, ...others] = new Set([...helixIdxs].map((idx) => design.helices.get(idx)?.group));
+  return name === undefined || others.length > 0 ? undefined : design.groups.get(name);
+}
 
 /** The group, if the design has only one and nothing about it is special, so that a file need not mention groups. */
 export function onlyDefaultGroup(design: Design): HelixGroup | undefined {

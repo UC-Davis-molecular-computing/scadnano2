@@ -8,15 +8,23 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 import type { Action } from '../../src/actions.ts';
 import { appReducer } from '../../src/reducers/appReducer.ts';
 import { INITIAL_STATE, type AppState } from '../../src/state/appState.ts';
+import { readCopiedStrands } from '../../src/state/copiedStrands.ts';
 import { IllegalDesignError, type Design, type Strand } from '../../src/state/design.ts';
 import { domainAt, domainWithStrandEnd, end3p, end5p, firstDomain, lastDomain, type DomainEnd } from '../../src/state/queries.ts';
 import { readDesign } from '../../src/state/readDesign.ts';
 import { writeDesign } from '../../src/state/writeDesign.ts';
 import { firstDifference, ignoreIntendedDifferences } from './intendedDifferences.ts';
-import { createRandom, randomAction } from './randomActions.ts';
+import { createRandom, randomAction, randomMove } from './randomActions.ts';
 import { loadReference, type RunReference } from './reference.ts';
 
-interface Task { readonly path: string; readonly name: string; readonly edits: number; readonly seed: number; readonly circles: boolean }
+interface Task { readonly path: string; readonly name: string; readonly edits: number; readonly seed: number; readonly kind: Kind }
+
+/**
+ * Which edits are chosen: those that leave circular strands alone, all of them, or mostly moving and pasting, also to
+ * places where the strands do not fit.
+ */
+const KINDS = ['no circles', 'all', 'moves'] as const;
+type Kind = typeof KINDS[number];
 interface Result {
   readonly name: string;
   readonly outcome: 'loaded' | 'refused by both' | 'failed';
@@ -82,14 +90,24 @@ function compare(task: Task, reference: RunReference): Result {
   const saved = [writeDesign(design)];
   const actions: Action[] = [];
   let firstCircleEdit = Infinity;
+  let firstReversal = Infinity;
   const random = createRandom(task.seed);
   for (let i = 0; i < task.edits; i++) {
-    const action = randomAction(state, random);
+    const action = task.kind === 'moves' ? randomMove(state, random) : randomAction(state, random);
     if (!action) continue;
     const next = appReducer(state, action);
-    if (next === state) continue; // Dart would still add this to the list of edits to undo
+    if (next === state) {
+      if (task.kind !== 'moves') continue; // Dart would still add this to the list of edits to undo
+      result.edits.push('refused');
+    }
     if (action.type === 'ligate' && dartLigatesWrongDomain(state.design!, action.end)) {
       result.intended.push('Dart ligates the wrong domains (these edits are skipped)');
+      continue;
+    }
+    const lastTo = state.lastPaste?.to;
+    if (action.type === 'pasteStrands' && !action.to && lastTo &&
+      !readCopiedStrands(action.text)!.helicesViewOrder.includes(lastTo.helix)) {
+      result.intended.push('Dart cannot paste again after pasting in another group (these edits are skipped)');
       continue;
     }
     if (action.type === 'removeHelix' && dartJoinsUnrelatedParts(state.design!, action.helix)) {
@@ -97,8 +115,13 @@ function compare(task: Task, reference: RunReference): Result {
       continue;
     }
     if (changesCircle(state.design!, next.design!)) {
-      if (!task.circles) continue;
+      if (task.kind === 'no circles') continue;
       firstCircleEdit = Math.min(firstCircleEdit, saved.length);
+    }
+    if (action.type === 'moveStrands' || action.type === 'pasteStrands') {
+      const from = action.type === 'moveStrands' ? action.from : readCopiedStrands(action.text)!.from;
+      const to = action.to ?? next.lastPaste?.to;
+      if (to && to.forward !== from.forward) firstReversal = Math.min(firstReversal, saved.length);
     }
     state = next;
     actions.push(action);
@@ -113,7 +136,7 @@ function compare(task: Task, reference: RunReference): Result {
     const other = theirs.ok[i];
     if (other === undefined) return fail(`Dart crashed after edit ${i}, ${JSON.stringify(actions[i - 1])}: ${theirs.crash}`);
     if (ours === other) continue;
-    const [a, b] = ignoreIntendedDifferences(JSON.parse(ours), JSON.parse(other), i >= firstCircleEdit,
+    const [a, b] = ignoreIntendedDifferences(JSON.parse(ours), JSON.parse(other), { circleEdit: i >= firstCircleEdit, reversal: i >= firstReversal },
       (what) => result.intended.push(what));
     const difference = firstDifference(a, b);
     if (difference) {
@@ -137,8 +160,8 @@ async function main(): Promise<void> {
   if (!referencePath || !dartFolder) throw new Error('Give the compiled reference and the folder of the Dart repository');
   const paths = ['example_designs', 'tutorial', 'test', 'web'].flatMap((folder) => findDesigns(join(dartFolder, folder)));
   // the largest first, so that no thread is left with a long task at the end
-  const tasks = paths.sort((a, b) => statSync(b).size - statSync(a).size).flatMap((path, i) => [false, true].map((circles): Task =>
-    ({ path, name: `${relative(dartFolder, path)}${circles ? ' (with circles)' : ''}`, edits: Number(edits), seed: Number(seed) * 1000 + i, circles })));
+  const tasks = paths.sort((a, b) => statSync(b).size - statSync(a).size).flatMap((path, i) => KINDS.map((kind): Task =>
+    ({ path, name: `${relative(dartFolder, path)}${` (${kind})`}`, edits: Number(edits), seed: Number(seed) * 1000 + i, kind })));
 
   const results: Result[] = [];
   const count = Math.min(8, Math.ceil(availableParallelism() / 2));
@@ -158,7 +181,7 @@ async function main(): Promise<void> {
   const loaded = results.filter((result) => result.outcome === 'loaded');
   const failures = results.flatMap(({ name, failures }) => failures.map((message) => `DIFFERENT ${name}\n  ${message}`));
   console.log(failures.join('\n'));
-  console.log(`${paths.length} files, each compared without and with edits that make or open a circular strand:`, tally(results.map((r) => r.outcome)));
+  console.log(`${paths.length} files, each compared with three kinds of edits:`, tally(results.map((r) => r.outcome)));
   console.log(`${loaded.filter((r) => r.sameText).length} of ${loaded.length} are saved as exactly the same text after loading`);
   console.log('random edits:', tally(results.flatMap((r) => r.edits)));
   console.log('intended differences:', tally(results.flatMap((r) => r.intended)));

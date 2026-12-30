@@ -6,17 +6,21 @@
 // - Dart ligates through an extension, and adds a helix where there already is one. These make illegal designs.
 // - Dart accepts domains with start >= end, circular strands with extensions, and extensions with a negative length.
 // - Dart keeps internal modifications beyond the end of their strand.
+// - Dart cannot paste strands if two of their modifications have the same code but are at different ends.
 // - Dart ignores modifications of strands if the design has no list of modifications. This refuses the file instead.
 
 type Json = Record<string, any>;
 
-/**
- * Returns copies of both saved designs without the intended differences, and reports the ones it finds.
- * `hadCircleEdit` says whether an earlier edit made a strand circular, or a circular strand linear.
- * Only then can DNA sequences and internal modifications differ.
- */
+export interface EarlierEdits {
+  /** Made a strand circular, or a circular strand linear. Only then can DNA sequences differ. */
+  readonly circleEdit: boolean;
+  /** Changed the direction of strands. After either of these, internal modifications can differ. */
+  readonly reversal: boolean;
+}
+
+/** Returns copies of both saved designs without the intended differences, and reports the ones it finds. */
 export function ignoreIntendedDifferences(
-  ours: Json, theirs: Json, hadCircleEdit: boolean, found: (what: string) => void,
+  ours: Json, theirs: Json, had: EarlierEdits, found: (what: string) => void,
 ): [Json, Json] {
   [ours, theirs] = [structuredClone(ours), structuredClone(theirs)];
   if (!ours.geometry && theirs.geometry && isDefaultGeometry(theirs.geometry)) {
@@ -30,7 +34,15 @@ export function ignoreIntendedDifferences(
       delete strand.label;
       found('Dart loses the labels of strands');
     }
-    if (!hadCircleEdit) continue;
+    // later edits can then put the modification on another strand, or delete it; basesStayInPlace.test.ts checks these
+    if ((had.circleEdit || had.reversal) && firstDifference(strand.internal_modifications, other.internal_modifications)) {
+      delete strand.internal_modifications;
+      delete other.internal_modifications;
+      delete ours.modifications_int_in_design;
+      delete theirs.modifications_int_in_design;
+      found('Dart leaves internal modifications on the wrong bases when a circle is made or opened, or a strand reversed');
+    }
+    if (!had.circleEdit) continue;
     if (!strand.circular && other.circular) {
       delete other.circular;
       found('Dart still writes "circular" for a strand that was made linear');
@@ -38,14 +50,6 @@ export function ignoreIntendedDifferences(
     if (strand.sequence !== other.sequence && onlyWildcardsDiffer(strand.sequence, other.sequence)) {
       strand.sequence = other.sequence;
       found('Dart loses DNA when making a strand circular or linear');
-    }
-    // later edits can then put the modification on another strand, or delete it; basesStayInPlace.test.ts checks these
-    if (firstDifference(strand.internal_modifications, other.internal_modifications)) {
-      delete strand.internal_modifications;
-      delete other.internal_modifications;
-      delete ours.modifications_int_in_design;
-      delete theirs.modifications_int_in_design;
-      found('Dart leaves internal modifications on the wrong bases when making a strand circular or linear');
     }
   }
   return [ours, theirs];

@@ -7,7 +7,9 @@
 import 'dart:convert';
 import 'dart:js' as js;
 
+import 'package:built_collection/built_collection.dart';
 import 'package:scadnano_reducers/src/reducers/app_state_reducer.dart';
+import 'package:scadnano_reducers/src/reducers/strands_move_reducer.dart' show in_bounds_and_allowable;
 import 'package:scadnano_state_actions/src/actions/actions.dart' as actions;
 import 'package:scadnano_state_actions/src/json_serializable.dart';
 import 'package:scadnano_state_actions/src/state/address.dart';
@@ -18,12 +20,100 @@ import 'package:scadnano_state_actions/src/state/dna_end.dart';
 import 'package:scadnano_state_actions/src/state/domain.dart';
 import 'package:scadnano_state_actions/src/state/grid_position.dart';
 import 'package:scadnano_state_actions/src/state/position3d.dart';
+import 'package:scadnano_state_actions/src/state/select_mode.dart';
+import 'package:scadnano_state_actions/src/state/strand.dart';
+import 'package:scadnano_state_actions/src/state/strands_move.dart';
 import 'package:scadnano_state_actions/src/util_state.dart' as util;
 
 DNAEnd find_end(Design design, Map<String, dynamic> end) {
   var address = Address(helix_idx: end['helix'], offset: end['offset'], forward: end['forward']);
   bool is_5p = end['is5p'];
   return design.end_to_address.keys.firstWhere((e) => e.is_5p == is_5p && design.end_to_address[e] == address);
+}
+
+Strand strand_at(Design design, Map<String, dynamic> map) {
+  Domain domain = design
+      .domains_on_helix(map['helix'])
+      .firstWhere((d) => d.forward == map['forward'] && d.start <= map['offset'] && map['offset'] < d.end);
+  return design.substrand_to_strand[domain]!;
+}
+
+Address parse_address(Map<String, dynamic> map) =>
+    Address(helix_idx: map['helix'], offset: map['offset'], forward: map['forward']);
+
+AppState delete_strands(AppState state, Map<String, dynamic> map) {
+  var strands = [for (var address in map['strands']) strand_at(state.design, address)];
+  state = app_state_reducer(state, actions.SelectModesSet([SelectModeChoice.strand]));
+  state = app_state_reducer(state, actions.SelectAll(selectables: strands.toBuiltList(), only: true));
+  return app_state_reducer(state, actions.DeleteAllSelected());
+}
+
+AppState move_strands(AppState state, Map<String, dynamic> map) {
+  var design = state.design;
+  var strands = {for (var address in map['strands']) strand_at(design, address)};
+  var move = StrandsMove(
+    strands_moving: strands.toBuiltList(),
+    all_strands: design.strands,
+    helices: design.helices,
+    groups: design.groups,
+    original_helices_view_order_inverse:
+        design.groups[design.helices[map['from']['helix']]!.group]!.helices_view_order_inverse,
+    original_address: parse_address(map['from']),
+  ).rebuild((b) => b..current_address.replace(parse_address(map['to'])));
+  return app_state_reducer(state, actions.StrandsMoveCommit(strands_move: move, autopaste: false));
+}
+
+// What system_clipboard.dart does, which cannot run outside of a browser. If nothing can be pasted, this returns the
+// same state, although the app remembers some things about the attempt. If the next place for a paste without `to` is
+// not free, the app pastes nothing, but the next attempt goes to the place after it. This tries them all at once.
+AppState paste_strands(AppState state, Map<String, dynamic> map) {
+  var original_state = state;
+  String text = map['text'];
+  if (text != last_text) state = app_state_reducer(state, actions.CopySelectedStrands());
+  state = state.rebuild((b) => b..ui_state.storables.strand_paste_keep_color = map['keepColor']);
+  bool autopaste = map['to'] == null;
+  StrandsMove move;
+  if (autopaste) {
+    state = app_state_reducer(state, actions.AutoPasteInitiate(clipboard_content: text));
+    var copy_info = state.ui_state.copy_info!;
+    move = copy_info.create_strands_move(state, start_at_copied: true);
+    if (!in_bounds_and_allowable(state.design, move)) {
+      if (!copy_info.has_translation()) return original_state;
+      for (int i = 0; i < 1000; i++) {
+        try {
+          move = copy_info.create_strands_move(state, start_at_copied: false);
+          if (in_bounds_and_allowable(state.design, move)) break;
+        } catch (e) {
+          return original_state; // there is no such helix
+        }
+        copy_info = copy_info.rebuild((b) => b..prev_paste_address.replace(move.current_address));
+        if (!move.is_nontrivial) return original_state;
+      }
+    }
+  } else {
+    state = app_state_reducer(state, actions.ManualPasteInitiate(clipboard_content: text));
+    move = state.ui_state.copy_info!
+        .create_strands_move(state, start_at_copied: true)
+        .rebuild((b) => b..current_address.replace(parse_address(map['to'])));
+  }
+  if (!in_bounds_and_allowable(state.design, move)) return original_state;
+  last_text = text;
+  return app_state_reducer(state, actions.StrandsMoveCommit(strands_move: move, autopaste: autopaste));
+}
+
+String? last_text = null;
+
+AppState apply(AppState state, Map<String, dynamic> map) {
+  switch (map['type']) {
+    case 'deleteStrands':
+      return delete_strands(state, map);
+    case 'moveStrands':
+      return move_strands(state, map);
+    case 'pasteStrands':
+      return paste_strands(state, map);
+    default:
+      return app_state_reducer(state, parse_action(state.design, map));
+  }
 }
 
 actions.Action parse_action(Design design, Map<String, dynamic> map) {
@@ -60,6 +150,7 @@ String run(String json, String actions_json) {
   List<String> results = [];
   try {
     util.color_cycler.idx = 0;
+    last_text = null;
     var design = Design.from_json_str(json)!;
     results.add(json_encode(design));
     var state =
@@ -74,7 +165,7 @@ String run(String json, String actions_json) {
       if (group != null) {
         state = state.rebuild((b) => b..ui_state.storables.displayed_group_name = group);
       }
-      state = app_state_reducer(state, parse_action(state.design, map));
+      state = apply(state, map);
       results.add(json_encode(state.design));
     }
     return jsonEncode({'ok': results});

@@ -1,4 +1,5 @@
 import type { Design } from './design.ts';
+import type { Address, AddressStep } from './queries.ts';
 
 export interface AppState {
   /** Null until a design is loaded. */
@@ -6,6 +7,16 @@ export interface AppState {
   readonly undoRedo: UndoRedo;
   /** Which of STAPLE_COLORS the next new staple gets. */
   readonly nextStapleColor: number;
+  /** Null if nothing was pasted yet. */
+  readonly lastPaste: LastPaste | null;
+}
+
+export interface LastPaste {
+  /** The clipboard at that time. If it has changed, the rest does not matter anymore. */
+  readonly text: string;
+  readonly to: Address;
+  /** How far the next copy goes from this one. Undefined if there was no place for it. */
+  readonly step: AddressStep | undefined;
 }
 
 export interface UndoRedo {
@@ -23,4 +34,4 @@ export interface UndoItem {
 
 export const EMPTY_UNDO_REDO: UndoRedo = { undo: [], redo: [] };
 
-export const INITIAL_STATE: AppState = { design: null, undoRedo: EMPTY_UNDO_REDO, nextStapleColor: 0 };
+export const INITIAL_STATE: AppState = { design: null, undoRedo: EMPTY_UNDO_REDO, nextStapleColor: 0, lastPaste: null };

@@ -257,9 +257,9 @@ Not tried yet: opening files from a menu, dialogs with many dependent fields, th
 
 **Done when** ported tests pass and comparison tests agree on all example designs.
 
-**So far:** design data, reading and writing `.sc` files, nick, ligate, crossovers, adding and removing helices, undo and redo, with their tests. Loading, saving and random edits agree with the Dart version on all example designs, except where the Dart version has a bug; `test/compare/intendedDifferences.ts` lists these. Edits use readonly types and spread. Immer and Redux Toolkit are not added yet.
+**So far:** design data, reading and writing `.sc` files, nick, ligate, crossovers, moving, copying, pasting and deleting strands, adding and removing helices, undo and redo, with their tests. Loading, saving and random edits agree with the Dart version on all example designs, except where the Dart version has a bug; `test/compare/intendedDifferences.ts` lists these. Edits use readonly types and spread. Immer and Redux Toolkit are not added yet.
 
-**Next:** the other edits (moving, copying and deleting strands, insertions and deletions, loopouts, extensions, DNA sequences, modifications) and selection.
+**Next:** selection, and the other edits (deleting parts of strands, moving domains and ends, insertions and deletions, loopouts, extensions, DNA sequences, modifications).
 
 ## Phase 2: usable editor
 

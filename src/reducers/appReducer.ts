@@ -1,8 +1,10 @@
 import { describeAction, type Action, type EditAction } from '../actions.ts';
 import { EMPTY_UNDO_REDO, INITIAL_STATE, type AppState, type UndoItem } from '../state/appState.ts';
-import { STAPLE_COLORS, type Design } from '../state/design.ts';
+import { STAPLE_COLORS, type Color, type Design } from '../state/design.ts';
 import { addHelix, removeHelix } from './helices.ts';
-import { joinStrandsByCrossover, ligate, nick } from './strands.ts';
+import { moveStrands } from './moveStrands.ts';
+import { paste } from './paste.ts';
+import { deleteStrands, joinStrandsByCrossover, ligate, nick } from './strands.ts';
 
 /** Returns the state after the action. If the action changes nothing, returns the same state. */
 export function appReducer(state: AppState = INITIAL_STATE, action: Action): AppState {
@@ -25,23 +27,31 @@ export function appReducer(state: AppState = INITIAL_STATE, action: Action): App
 function edit(state: AppState, action: EditAction): AppState {
   if (action.type === 'batch') return action.actions.reduce(edit, state);
   if (!state.design) return state;
-  const color = STAPLE_COLORS[state.nextStapleColor]!;
-  const design = editDesign(state.design, action, color);
-  if (design === state.design) return state;
-  const usedColor = action.type === 'nick' && design.strands.length > state.design.strands.length &&
-    !design.strands.at(-1)!.isScaffold;
-  return usedColor
-    ? { ...state, design, nextStapleColor: (state.nextStapleColor + 1) % STAPLE_COLORS.length }
-    : { ...state, design };
+  let { nextStapleColor } = state;
+  const takeStapleColor = (): Color => {
+    const color = STAPLE_COLORS[nextStapleColor]!;
+    nextStapleColor = (nextStapleColor + 1) % STAPLE_COLORS.length;
+    return color;
+  };
+  if (action.type === 'pasteStrands') {
+    const pasted = paste(state.design, state.lastPaste, action, takeStapleColor);
+    return pasted ? { ...state, ...pasted, nextStapleColor } : state;
+  }
+  const design = editDesign(state.design, action, takeStapleColor);
+  return design === state.design ? state : { ...state, design, nextStapleColor };
 }
 
-function editDesign(design: Design, action: Exclude<EditAction, { type: 'batch' }>, newStapleColor: string): Design {
+function editDesign(
+  design: Design, action: Exclude<EditAction, { type: 'batch' | 'pasteStrands' }>, takeStapleColor: () => Color,
+): Design {
   switch (action.type) {
-    case 'nick': return nick(design, action, newStapleColor);
+    case 'nick': return nick(design, action, takeStapleColor);
     case 'ligate': return ligate(design, action.end);
     case 'joinStrandsByCrossover': return joinStrandsByCrossover(design, action.firstEnd, action.secondEnd);
     case 'addHelix': return addHelix(design, action);
     case 'removeHelix': return removeHelix(design, action.helix);
+    case 'deleteStrands': return deleteStrands(design, action.strands);
+    case 'moveStrands': return moveStrands(design, action);
   }
 }
 

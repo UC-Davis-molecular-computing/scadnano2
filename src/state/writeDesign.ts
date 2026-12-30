@@ -33,9 +33,7 @@ export function writeDesign(design: Design): string {
       min_offset: helix.minOffset === (minOffsets.get(helix.idx) ?? 0) ? undefined : helix.minOffset,
     })),
     helices_view_order: defaultGroup && viewOrderJson(defaultGroup, [...design.helices.keys()]),
-    modifications_5p_in_design: modificationsJson(design.strands.map((strand) => strand.modification5p)),
-    modifications_3p_in_design: modificationsJson(design.strands.map((strand) => strand.modification3p)),
-    modifications_int_in_design: modificationsJson(design.strands.flatMap((strand) => [...strand.modificationsInt.values()])),
+    ...modificationListsJson(design.strands),
     strands: design.strands.map(strandJson),
   });
 }
@@ -101,8 +99,14 @@ function helixJson(helix: Helix, offsets: Json): Json | OneLine {
   return oneLine ? new OneLine(json) : json;
 }
 
+export const modificationListsJson = (strands: readonly Strand[]): Json => ({
+  modifications_5p_in_design: modificationsJson(strands.map((strand) => strand.modification5p)),
+  modifications_3p_in_design: modificationsJson(strands.map((strand) => strand.modification3p)),
+  modifications_int_in_design: modificationsJson(strands.flatMap((strand) => [...strand.modificationsInt.values()])),
+});
+
 /** One entry for each vendor code. Undefined if there are none. */
-function modificationsJson(modifications: readonly (Modification | undefined)[]): Json | undefined {
+export function modificationsJson(modifications: readonly (Modification | undefined)[]): Json | undefined {
   const byCode = new Map<string, Json>();
   for (const mod of modifications) if (mod && !byCode.has(mod.vendorCode)) byCode.set(mod.vendorCode, modificationJson(mod));
   return byCode.size === 0 ? undefined : Object.fromEntries(byCode);
@@ -117,7 +121,7 @@ const modificationJson = (mod: Modification): Json => ({
   allowed_bases: mod.location === 'internal' && mod.allowedBases ? new OneLine(mod.allowedBases) : undefined,
 });
 
-const strandJson = (strand: Strand): Json => ({
+export const strandJson = (strand: Strand): Json => ({
   name: strand.name,
   circular: strand.circular || undefined,
   color: strand.color,
@@ -170,7 +174,7 @@ class OneLine {
 const isDefined = ([, value]: [string, unknown]): boolean => value !== undefined;
 
 /** Like JSON.stringify with an indent of 2 spaces, except for values marked with OneLine. */
-function stringify(value: unknown, indent = ''): string {
+export function stringify(value: unknown, indent = ''): string {
   if (value instanceof OneLine) return stringifyOnOneLine(value.value);
   if (typeof value !== 'object' || value === null) return JSON.stringify(value);
   const inner = `${indent}  `;

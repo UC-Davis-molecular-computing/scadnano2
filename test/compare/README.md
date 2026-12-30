@@ -18,4 +18,4 @@ In the root of this repository:
 node test/compare/compare.ts <reference.js> <Dart repository> [edits per design] [seed]
 ```
 
-It takes about half a minute. A different seed gives different edits.
+It takes about a minute. A different seed gives different edits.

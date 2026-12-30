@@ -248,7 +248,7 @@ function swapXAndZ(helices: readonly HelixFields[], groups: Groups): { helices: 
 // modifications
 
 /** Every modification in the design's lists, by vendor code. */
-interface Modifications {
+export interface Modifications {
   readonly fivePrime: ReadonlyMap<string, Modification>;
   readonly threePrime: ReadonlyMap<string, Modification>;
   readonly internal: ReadonlyMap<string, Modification>;
@@ -256,24 +256,31 @@ interface Modifications {
 
 function readModifications(fields: Fields): Modifications {
   const all = fields.object('modifications_in_design'); // older files have one list instead of three
-  const lists = {
-    fivePrime: fields.object('modifications_5p_in_design'),
-    threePrime: fields.object('modifications_3p_in_design'),
-    internal: fields.object('modifications_int_in_design'),
-  };
+  const lists = readModificationLists(fields);
   if (all && Object.keys(all).length > 0) {
     const map = readModificationList(all);
     if (map.size < Object.keys(all).length) throw new IllegalDesignError('Several modifications have the same vendor code');
     return { fivePrime: map, threePrime: map, internal: map };
   }
+  return lists ?? { fivePrime: new Map(), threePrime: new Map(), internal: new Map() };
+}
+
+/** Undefined if there are none. */
+export function readModificationLists(fields: Fields): Modifications | undefined {
+  const [fivePrime, threePrime, internal] = [
+    fields.object('modifications_5p_in_design'),
+    fields.object('modifications_3p_in_design'),
+    fields.object('modifications_int_in_design'),
+  ];
+  if (!fivePrime && !threePrime && !internal) return undefined;
   return {
-    fivePrime: readModificationList(lists.fivePrime ?? {}),
-    threePrime: readModificationList(lists.threePrime ?? {}),
-    internal: readModificationList(lists.internal ?? {}),
+    fivePrime: readModificationList(fivePrime ?? {}),
+    threePrime: readModificationList(threePrime ?? {}),
+    internal: readModificationList(internal ?? {}),
   };
 }
 
-const readModificationList = (json: Json): ReadonlyMap<string, Modification> =>
+export const readModificationList = (json: Json): ReadonlyMap<string, Modification> =>
   new Map(Object.entries(json).map(([key, value]) => {
     const modification = readModification(value, `modification "${key}"`);
     return [modification.vendorCode, modification];
@@ -313,7 +320,7 @@ function findModification<L extends Modification['location']>(
 // ---------------------------------------------------------------------------------------------------------------------
 // strands
 
-function readStrand(json: unknown, what: string, modifications: Modifications): Strand {
+export function readStrand(json: unknown, what: string, modifications: Modifications): Strand {
   const fields = new Fields(json, what);
   const substrands = fields.required('domains', fields.list('domains', 'substrands'))
     .map((ss, i) => readSubstrand(ss, `domain ${i} of ${what}`));

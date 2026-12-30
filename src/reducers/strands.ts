@@ -1,18 +1,25 @@
-// Cutting and joining strands.
+// Deleting, cutting and joining strands.
 
 import { assignSequence, createStrand } from '../state/createDesign.ts';
 import { WILDCARD, type Color, type Design, type Domain, type ModificationInternal, type Strand, type Substrand } from '../state/design.ts';
 import {
   dnaLength, domainAt, domainWithStrandEnd, hasCrossover, strandDnaLength, strandDnaSequence, totalLength, unreachable,
-  type Address, type DomainEnd,
+  strandsAt, type Address, type DomainEnd,
 } from '../state/queries.ts';
+
+/** Deletes the strands that have a base at one of these addresses. */
+export function deleteStrands(design: Design, addresses: readonly Address[]): Design {
+  const deleted = strandsAt(design, addresses);
+  if (deleted.size === 0) return design;
+  return { ...design, strands: design.strands.filter((strand) => !deleted.has(strand)) };
+}
 
 /**
  * Cuts a domain between `offset - 1` and `offset`. This splits a linear strand in two, and makes a circular strand
  * linear. Does nothing if no domain has bases on both sides of the cut.
- * If a staple is split, the new strand on the 3' side gets `newStapleColor`.
+ * If a staple is split, the new strand on the 3' side gets the next staple color.
  */
-export function nick(design: Design, { helix, forward, offset }: Address, newStapleColor: Color): Design {
+export function nick(design: Design, { helix, forward, offset }: Address, nextStapleColor: () => Color): Design {
   const found = domainAt(design, { helix, forward, offset });
   if (!found || found.domain.start === offset) return design;
   const { domain, strand, substrandIdx } = found;
@@ -45,7 +52,7 @@ export function nick(design: Design, { helix, forward, offset }: Address, newSta
     modificationsInt: new Map(modifications.filter(([idx]) => idx < length5p)),
   }, sequence?.slice(0, length5p));
   const strand3p = createStrand({
-    substrands: substrands3p, name, isScaffold, color: isScaffold ? strand.color : newStapleColor,
+    substrands: substrands3p, name, isScaffold, color: isScaffold ? strand.color : nextStapleColor(),
     modification3p: strand.modification3p,
     modificationsInt: new Map(modifications.filter(([idx]) => idx >= length5p).map(([idx, mod]) => [idx - length5p, mod])),
   }, sequence?.slice(length5p));

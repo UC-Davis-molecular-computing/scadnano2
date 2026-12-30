@@ -1,6 +1,8 @@
 import type { Action, EditAction } from '../../src/actions.ts';
 import type { AppState } from '../../src/state/appState.ts';
-import { domainsOf, end3p, end5p, type DomainEnd } from '../../src/state/queries.ts';
+import type { Design } from '../../src/state/design.ts';
+import { writeCopiedStrands } from '../../src/state/copiedStrands.ts';
+import { domainsOf, end3p, end5p, firstDomain, type Address, type DomainEnd } from '../../src/state/queries.ts';
 
 /** Random numbers that are the same every time for the same seed. */
 export function createRandom(seed: number): (below: number) => number {
@@ -13,6 +15,36 @@ export function createRandom(seed: number): (below: number) => number {
   };
 }
 
+type Random = (below: number) => number;
+
+const pickFrom = <T>(items: readonly T[], random: Random): T | undefined => items[random(items.length || 1)];
+
+function randomDeletion(design: Design, random: Random): Action | undefined {
+  const strand = pickFrom(design.strands, random);
+  return strand && { type: 'deleteStrands', strands: [end5p(firstDomain(strand))] };
+}
+
+/** Moves or pastes one to three strands, sometimes to a place where they do not fit. */
+export function randomMove(state: AppState, random: Random): Action | undefined {
+  const design = state.design!;
+  if (design.strands.length === 0) return undefined;
+  if (random(6) === 0) return randomDeletion(design, random);
+  const strands = [...new Set(Array.from({ length: 1 + random(3) }, () => pickFrom(design.strands, random)!))];
+  const [address, ...others] = strands.map((strand) => end5p(firstDomain(strand)));
+  const from: Address = { helix: address!.helix, offset: address!.offset, forward: address!.forward };
+  const order = design.groups.get(design.helices.get(from.helix)!.group)!.helicesViewOrder;
+  if (strands.some((strand) => domainsOf(strand).some((domain) => !order.includes(domain.helix)))) return undefined;
+  const rowsDown = random(3) === 0 ? 0 : random(5) - 2;
+  const to: Address = {
+    helix: (random(8) === 0 ? pickFrom([...design.helices.keys()], random) : order[order.indexOf(from.helix) + rowsDown]) ?? from.helix,
+    offset: from.offset + (random(3) === 0 ? 0 : random(41) - 20),
+    forward: random(3) === 0 ? !from.forward : from.forward,
+  };
+  if (random(2) === 0) return { type: 'moveStrands', strands: [from, ...others], from, to, extendHelices: false };
+  const text = state.lastPaste && random(2) === 0 ? state.lastPaste.text : writeCopiedStrands(design, strands)!;
+  return { type: 'pasteStrands', text, keepColor: random(2) === 0, extendHelices: false, ...(random(2) === 0 ? { to } : {}) };
+}
+
 /** An action that makes sense for the current design, or undefined if this kind of action is not possible. */
 export function randomAction(state: AppState, random: (below: number) => number): Action | undefined {
   const { undoRedo } = state;
@@ -23,7 +55,8 @@ export function randomAction(state: AppState, random: (below: number) => number)
   if (kind < 8) return undoRedo.undo.length > 0 ? { type: 'undo', times: 1 + random(Math.min(3, undoRedo.undo.length)) } : undefined;
   if (kind < 14) return undoRedo.redo.length > 0 ? { type: 'redo', times: 1 + random(Math.min(3, undoRedo.redo.length)) } : undefined;
   if (kind < 18) return pick([...design.helices.keys()].map((helix): EditAction => ({ type: 'removeHelix', helix })));
-  if (kind < 24) {
+  if (kind < 45) return kind < 25 ? randomDeletion(design, random) : randomMove(state, random);
+  if (kind < 50) {
     const entry = pick([...design.groups]);
     if (!entry) return undefined;
     const [group, { grid }] = entry;
@@ -32,7 +65,7 @@ export function randomAction(state: AppState, random: (below: number) => number)
       : { type: 'addHelix', group, gridPosition: { h: random(40) - 20, v: random(40) + 60 } };
   }
   if (!strand) return undefined;
-  if (kind < 55) {
+  if (kind < 72) {
     const domain = pick(domainsOf(strand))!;
     if (domain.end - domain.start < 2) return undefined;
     const offset = domain.start + 1 + random(domain.end - domain.start - 1);
@@ -43,7 +76,7 @@ export function randomAction(state: AppState, random: (below: number) => number)
     if (s.circular) return [];
     return [...(first.type === 'domain' ? [end5p(first)] : []), ...(last.type === 'domain' ? [end3p(last)] : [])];
   };
-  if (kind < 85) {
+  if (kind < 90) {
     const end = pick(strandEnds(strand));
     return end && { type: 'ligate', end };
   }

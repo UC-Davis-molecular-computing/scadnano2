@@ -1,7 +1,7 @@
 // Everything the user can do, as plain objects. An action says what to do; the reducers do it.
 
 import type { Design, GridPosition, Position3D } from './state/design.ts';
-import type { DomainEnd } from './state/queries.ts';
+import type { Address, DomainEnd } from './state/queries.ts';
 
 /** An action that edits the design, and that can be undone. */
 export type EditAction =
@@ -19,6 +19,25 @@ export type EditAction =
   | { readonly type: 'addHelix'; readonly group: string; readonly position: Position3D }
   /** Also deletes the domains on the helix. */
   | { readonly type: 'removeHelix'; readonly helix: number }
+  /** `strands` has the address of any one base of each strand. */
+  | { readonly type: 'deleteStrands'; readonly strands: readonly Address[] }
+  /**
+   * Moves strands as far as `to` is from `from`. If these have different directions, all domains change direction.
+   * `extendHelices` makes helices longer where needed.
+   */
+  | {
+    readonly type: 'moveStrands'; readonly strands: readonly Address[];
+    readonly from: Address; readonly to: Address; readonly extendHelices: boolean;
+  }
+  /**
+   * Adds the strands in `text`, which is from `writeCopiedStrands`. Without `to`, they go where they were copied from if
+   * that place is free. Otherwise the first copy goes to the first free place below, or else to the right. Each later
+   * copy goes as far from the one before, or again as far if that place is not free.
+   */
+  | {
+    readonly type: 'pasteStrands'; readonly text: string; readonly to?: Address;
+    readonly keepColor: boolean; readonly extendHelices: boolean;
+  }
   /** Several edits that are undone together. */
   | { readonly type: 'batch'; readonly description: string; readonly actions: readonly EditAction[] };
 
@@ -38,6 +57,9 @@ export function describeAction(action: EditAction): string {
     case 'joinStrandsByCrossover': return 'add crossover';
     case 'addHelix': return 'create helix';
     case 'removeHelix': return 'delete helix';
+    case 'deleteStrands': return 'delete strands';
+    case 'moveStrands': return 'move strands';
+    case 'pasteStrands': return 'paste strands';
     case 'batch': return action.description;
   }
 }
