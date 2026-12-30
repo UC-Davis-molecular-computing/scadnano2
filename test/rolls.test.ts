@@ -71,3 +71,15 @@ test('relaxed rolls do not depend on the order of strands, even when two angles 
   const relax = (order: number[]) => roll(edit(createDesign({ helices, grid: 'square', strands: order.map((k) => strands[k]!) }), { type: 'relaxRolls', helices: [0] }), 0);
   expect(relax([0, 1, 3, 2])).toBe(relax([0, 1, 2, 3]));
 });
+
+test('relaxing rolls counts insertions, deletions and the smallest offset, as unstraining does', () => {
+  const shifted = createDesign({
+    helices: createHelices(2, 'square').map((h) => ({ ...h, minOffset: 2 })),
+    grid: 'square',
+    strands: [drawStrand(0, 2).to(10).deletions(4).insertions({ offset: 6, length: 3 }).cross(1).to(2).build()],
+  });
+  const relaxed = edit(shifted, { type: 'relaxRolls', helices: 'all' });
+  const unstrained = edit(shifted, { type: 'unstrainCrossover', rolls: [{ helix: 0, other: 1, forward: true, anchor: 9 }, { helix: 1, other: 0, forward: false, anchor: 9 }] });
+  expect(rotationForward(relaxed, relaxed.helices.get(0)!, 9)).toBeCloseTo(180);
+  for (const idx of [0, 1]) expect(roll(relaxed, idx)).toBeCloseTo(roll(unstrained, idx));
+});

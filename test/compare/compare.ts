@@ -274,6 +274,11 @@ function compare(task: Task, reference: RunReference): Result {
         continue;
       }
     }
+    if (action.type === 'moveEnds' && action.ends.some((e) => !e.is5p && action.ends.some((f) => f.is5p &&
+      f.helix === e.helix && f.forward === e.forward && f.offset === e.offset))) {
+      result.intended.push('Dart moves a domain of one base the wrong way when both of its ends move (these edits are skipped)');
+      continue;
+    }
     if (action.type === 'removeInsertion' || action.type === 'removeDeletion') {
       const { helix, forward, offset } = action;
       const atEnd = domainsBetween(state.design!, helix, !forward, offset, offset + 1).some(({ domain }) =>
@@ -296,6 +301,11 @@ function compare(task: Task, reference: RunReference): Result {
     }
     if ((action.type === 'relaxRolls' || action.type === 'unstrainCrossover') && staleHelixGrid) {
       result.intended.push('Dart places a helix moved to a group with another grid by its old grid (these edits are skipped)');
+      continue;
+    }
+    if (action.type === 'relaxRolls' && [...state.design!.helices.values()].some((h) => h.minOffset !== 0) ||
+      action.type === 'relaxRolls' && state.design!.strands.flatMap(domainsOf).some((d) => d.insertions.length > 0 || d.deletions.length > 0)) {
+      result.intended.push('Dart counts the backbone angle from offset 0 without insertions and deletions when relaxing rolls (these edits are skipped)');
       continue;
     }
     if (action.type === 'relaxRolls' && state.design!.strands.some((strand) => strand.circular)) {

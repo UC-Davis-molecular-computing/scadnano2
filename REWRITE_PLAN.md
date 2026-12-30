@@ -259,6 +259,8 @@ Not tried yet: opening files from a menu, dialogs with many dependent fields, th
 
 **So far:** design data, reading and writing `.sc` files, nick, ligate, crossovers, moving crossovers and loopouts to other strands, selecting, moving, copying, pasting and deleting strands, deleting parts of strands, insertions, deletions, loopouts and extensions, moving domains and their ends, assigning and removing DNA, naming domains after bound domains, modifications, names, labels and colors, scaffolds, vendor fields, converting extensions to domains, drawing new strands, joining ends by several crossovers at once, mirroring strands, adding and removing helices, helix offsets, major ticks, rolls (also fitted to crossovers), indices and positions, adding, changing and removing groups, grids, moving helices to other groups, geometry, undo and redo, with their tests. Loading, saving and random edits agree with the Dart version on all example designs, except where the Dart version has a bug; `test/compare/intendedDifferences.ts` lists these. Edits use readonly types and spread. Immer and Redux Toolkit are not added yet.
 
+**Still to port:** autostaple, from the Dart version's `Design.autostaple()` (itself translated from cadnano2, and also in the Python package), compared with Dart like the other edits. It comes after the read-only view.
+
 **Next:** settings, then the first page with the WebGL view. Dragging helix groups and the free ends of extensions comes with the view.
 
 ## Phase 2: usable editor
@@ -298,7 +300,7 @@ Taken from the current menus, actions and middleware. It needs your review.
 
 **Decide**
 
-- Autostaple and autobreak (both marked experimental)
+- Autobreak: the Dart app still sends the design to a server running cadnano2. Write our own instead (scadnano#1063), perhaps from a newer algorithm such as https://www.biorxiv.org/content/10.1101/2024.03.18.585609
 - Embedded oxView window
 - CanDo export
 - Separate font size settings for each kind of label

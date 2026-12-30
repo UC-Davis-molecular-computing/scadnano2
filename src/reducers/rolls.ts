@@ -103,7 +103,8 @@ function averageAngle(angles: readonly number[]): number {
 /**
  * Turns each helix to make the backbone at its crossovers point, on average, toward the helices they go to. Only
  * crossovers to other helices in the same group count; helices without such crossovers stay as they are. The angle of the
- * backbone is counted from offset 0 without insertions and deletions, as the Dart and Python versions do.
+ * backbone is counted as everywhere else, from the smallest offset of the helix and with its insertions and deletions. The
+ * Dart and Python versions count from offset 0 without insertions and deletions.
  */
 export function relaxRolls(design: Design, which: readonly number[] | 'all'): Design {
   const idxs = which === 'all' ? [...design.helices.keys()] : which.filter((idx) => design.helices.has(idx));
@@ -114,7 +115,7 @@ export function relaxRolls(design: Design, which: readonly number[] | 'all'): De
     if (found.length === 0) continue;
     const geometry = geometryOf(design, helix);
     const adjusted = found.map(({ offset, forward, other }) => {
-      const backbone = mod360(helix.roll + offset * 360 / geometry.basesPerTurn + (forward ? 0 : geometry.minorGrooveAngle));
+      const backbone = mod360(rotationForward(design, helix, offset) + (forward ? 0 : geometry.minorGrooveAngle));
       return backbone - angleBetween(design, helix, design.helices.get(other)!);
     });
     const roll = mod360(helix.roll + mod360(-averageAngle(adjusted)));
