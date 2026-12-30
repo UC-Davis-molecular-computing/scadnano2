@@ -49,3 +49,10 @@ test('a group is turned by its pitch about its origin and moved by its position'
   expect([x, y].map((n) => +n.toFixed(6))).toEqual([60.24, 40.12]);
   expect(baseCenter(0, 10, 3, false)).toEqual([35, 15]);
 });
+
+test('Placement.unapply undoes apply', () => {
+  const placement = new Placement({ position: { x: 0, y: 2, z: -3 }, pitch: 37 });
+  const [x, y] = placement.unapply(...placement.apply(12.5, -7));
+  expect(x).toBeCloseTo(12.5, 10);
+  expect(y).toBeCloseTo(-7, 10);
+});

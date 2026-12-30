@@ -45,6 +45,11 @@ export class Placement {
   apply(x: number, y: number): Point {
     return [this.dx + x * this.cos - y * this.sin, this.dy + x * this.sin + y * this.cos];
   }
+  /** From the page back to the group's own coordinates. */
+  unapply(x: number, y: number): Point {
+    const u = x - this.dx, v = y - this.dy;
+    return [u * this.cos + v * this.sin, -u * this.sin + v * this.cos];
+  }
 }
 
 /** Where one helix is drawn in the main view. */
