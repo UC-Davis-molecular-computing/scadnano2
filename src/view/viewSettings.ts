@@ -46,6 +46,7 @@ export interface ViewSettings {
   dynamicallyUpdateHelices: boolean;
   /** Selection boxes and ropes select also what is only partly inside them. */
   selectionBoxIntersection: boolean;
+  pastedStrandsKeepColor: boolean;
   saveDesign: typeof SAVE_DESIGN[number];
   /** The seconds between saving the design, for `periodic`. */
   saveDesignPeriod: number;
@@ -90,6 +91,7 @@ export const DEFAULT_VIEW_SETTINGS: ViewSettings = {
   onlyDisplaySelectedHelices: false,
   dynamicallyUpdateHelices: false,
   selectionBoxIntersection: false,
+  pastedStrandsKeepColor: true,
   saveDesign: 'onEdit',
   saveDesignPeriod: 30,
   shownGroup: '',

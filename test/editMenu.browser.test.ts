@@ -1,0 +1,229 @@
+// The Edit menu's items and dialogs, and pasting in the whole app in Chrome with real pointer input. The clipboard is
+// replaced and pastes are made events, so that the tests leave the real clipboard alone.
+
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type {} from '@vitest/browser-playwright';
+import { page, userEvent } from 'vitest/browser';
+import { render } from 'vitest-browser-svelte';
+import App from '../src/app/App.svelte';
+import { editMenu } from '../src/app/barMenus.ts';
+import { cancelPaste, clipboard, copyStrands } from '../src/app/clipboard.svelte.ts';
+import type { MenuItem } from '../src/app/contextMenu.svelte.ts';
+import { dialogs, type FieldValue } from '../src/app/dialog.svelte.ts';
+import { loadText } from '../src/app/files.svelte.ts';
+import { app } from '../src/app/store.svelte.ts';
+import '../src/app/style.css';
+import { INITIAL_STATE } from '../src/state/appState.ts';
+import type { Part, SelectMode } from '../src/state/parts.ts';
+import { settings } from '../src/view/settings.svelte.ts';
+import { DEFAULT_VIEW_SETTINGS } from '../src/view/viewSettings.ts';
+
+/** Two helices. On helix 0 a strand forward from 0 to 10, with a deletion; on helix 1 one back from 10 to 0, and a red one from 30 to 40. */
+const FILE = JSON.stringify({
+  grid: 'square', helices: [{ max_offset: 40, grid_position: [0, 0] }, { max_offset: 40, grid_position: [0, 1] }],
+  strands: [
+    { color: '#0066cc', domains: [{ helix: 0, forward: true, start: 0, end: 10, deletions: [4] }] },
+    { color: '#0066cc', domains: [{ helix: 1, forward: false, start: 0, end: 10 }] },
+    { color: '#cc0000', domains: [{ helix: 1, forward: true, start: 30, end: 40 }] },
+  ],
+});
+const STRAND: Part = { kind: 'strand', helix: 0, forward: true, offset: 0 };
+
+let target: HTMLDivElement, written: string;
+const frames = async (n = 2) => { for (let i = 0; i < n; i++) await new Promise((resolve) => requestAnimationFrame(resolve)); };
+const now = () => app.state.design!;
+const find = (label: string, items: readonly MenuItem[] = editMenu()): MenuItem =>
+  items.flatMap((item) => [item, ...item.items ?? []]).find((item) => item.label === label)!;
+const select = (modes: SelectMode[], ...parts: Part[]) => {
+  app.state = { ...app.state, selectModes: new Set<SelectMode>([...modes, 'scaffold', 'staple']) };
+  app.dispatch({ type: 'select', parts, how: 'only' });
+};
+/** Chooses the item, and answers its dialog with these changes to its values. */
+async function answer(label: string, changes: Record<string, FieldValue>) {
+  const done = find(label).run!();
+  const { question, answer } = dialogs.open!;
+  const values = { ...Object.fromEntries(Object.entries(question.fields).map(([key, field]) => [key, field.value])), ...changes };
+  const problem = question.problem?.(values);
+  answer(problem ? undefined : values);
+  await done;
+  return problem;
+}
+
+beforeEach(async () => {
+  app.state = INITIAL_STATE;
+  Object.assign(settings, DEFAULT_VIEW_SETTINGS);
+  written = '';
+  vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(async (text) => { written = text; });
+  vi.spyOn(window, 'alert').mockImplementation(() => {});
+  target = document.body.appendChild(document.createElement('div'));
+  Object.assign(target.style, { display: 'flex', flexDirection: 'column', flex: '1', minHeight: '0' });
+  loadText(FILE, 'two.sc');
+  render(App, { target });
+  await frames(4);
+});
+afterEach(async () => {
+  cancelPaste();
+  dialogs.open?.answer(undefined);
+  await userEvent.cleanup();
+  target.remove();
+  vi.restoreAllMocks();
+});
+
+const paste = (on: Element = document.body) => {
+  const clipboardData = new DataTransfer();
+  clipboardData.setData('text/plain', written);
+  const event = new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true });
+  on.dispatchEvent(event);
+  return event.defaultPrevented;
+};
+
+test('a paste follows the pointer from the start, and a real click puts the strands there', async () => {
+  const canvas = document.querySelector<HTMLCanvasElement>('.main canvas')!, { width, height } = canvas.getBoundingClientRect();
+  const position = { x: Math.round(width * 0.45), y: Math.round(height / 2) };
+  await userEvent.hover(canvas, { position });
+  select(['strand'], STRAND);
+  copyStrands();
+  expect(paste()).toBe(true);
+  await frames();
+  const { to } = clipboard.pasting!.place!;
+  expect(to.offset).toBeGreaterThan(5);
+  await userEvent.click(canvas, { position });
+  expect(clipboard.pasting).toBeUndefined();
+  expect(now().strands[3]!.substrands[0]).toMatchObject({ helix: to.helix, start: to.offset });
+});
+
+test('after Ctrl+Shift+V the paste is automatic, and after Ctrl+V it is not', async () => {
+  select(['strand'], STRAND);
+  copyStrands();
+  const down = (shiftKey: boolean) => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', ctrlKey: true, shiftKey, bubbles: true }));
+  down(true);
+  paste();
+  expect(clipboard.pasting).toBeUndefined();
+  expect(now().strands).toHaveLength(4);
+  down(false);
+  paste();
+  expect(clipboard.pasting).toBeDefined();
+  expect(now().strands).toHaveLength(4);
+});
+
+test('a paste into a text field, or while a dialog is open, is left to the browser', () => {
+  select(['strand'], STRAND);
+  copyStrands();
+  const input = document.body.appendChild(document.createElement('input'));
+  expect(paste(input)).toBe(false);
+  input.remove();
+  void find('Set geometric parameters…').run!();
+  expect(paste()).toBe(false);
+  expect(clipboard.pasting).toBeUndefined();
+});
+
+test('only Ctrl+Shift+V makes the next paste automatic, not Shift with another key, or long before', async () => {
+  select(['strand'], STRAND);
+  copyStrands();
+  const down = (init: KeyboardEventInit) => document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+  for (const key of ['Shift', 'Insert']) {
+    down({ key, shiftKey: true });
+    paste();
+    expect(clipboard.pasting).toBeDefined();
+    cancelPaste();
+  }
+  down({ key: 'V', ctrlKey: true, shiftKey: true });
+  paste();
+  expect(now().strands).toHaveLength(4);
+  paste();
+  expect(clipboard.pasting).toBeDefined();
+  // a repeated key does not even give a paste
+  expect(down({ key: 'V', ctrlKey: true, shiftKey: true, repeat: true })).toBe(false);
+});
+
+test('releasing the middle button, which pastes on Linux, pastes nothing', () => {
+  select(['strand'], STRAND);
+  copyStrands();
+  window.dispatchEvent(new PointerEvent('pointerup', { button: 1 }));
+  paste();
+  expect(clipboard.pasting).toBeUndefined();
+});
+
+test('Escape stops a paste that was chosen in the menu with the keyboard', async () => {
+  select(['strand'], STRAND);
+  copyStrands();
+  vi.spyOn(navigator.clipboard, 'readText').mockImplementation(async () => written);
+  await userEvent.click(page.getByRole('menuitem', { name: 'Edit' }));
+  await userEvent.hover(page.getByRole('menuitem', { name: /^Copy\/Paste\/Select/ }));
+  const item = page.getByRole('menuitem', { name: /^Paste/ });
+  await expect.element(item).toBeVisible();
+  (item.element() as HTMLElement).focus();
+  await userEvent.keyboard('{Enter}');
+  await expect.poll(() => clipboard.pasting).toBeDefined();
+  await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
+  page.getByRole('menuitem', { name: 'Edit' }).element().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  expect(clipboard.pasting).toBeUndefined();
+});
+
+test('Chrome sends a paste for both keys', async () => {
+  let count = 0;
+  const stop = (event: Event) => { count++; event.stopImmediatePropagation(); event.preventDefault(); };
+  window.addEventListener('paste', stop, true);
+  try {
+    await userEvent.keyboard('{Control>}v{/Control}');
+    await expect.poll(() => count).toBe(1);
+    await userEvent.keyboard('{Control>}{Shift>}v{/Shift}{/Control}');
+    await expect.poll(() => count).toBe(2);
+  } finally {
+    window.removeEventListener('paste', stop, true);
+  }
+});
+
+test('items that would do nothing are disabled', () => {
+  const disabled = (label: string) => find(label).disabled;
+  expect(disabled('Copy')).toBe(true);
+  expect(disabled('Connect selected ends by crossovers')).toBe(true);
+  expect(disabled('Set *selected* helix rolls to unstrain crossovers')).toBe(true);
+  expect(disabled('Inline insertions/deletions')).toBe(false);
+  void find('Inline insertions/deletions').run!();
+  expect(now().strands[0]!.substrands[0]).toMatchObject({ start: 0, end: 9, deletions: [] });
+  expect(disabled('Inline insertions/deletions')).toBe(true);
+  select(['strand'], STRAND);
+  expect(disabled('Copy')).toBe(false);
+  app.state = INITIAL_STATE;
+  for (const label of ['Paste', 'Autopaste', 'Select all', 'Select all in helix group', 'Select all with same…', 'Set geometric parameters…']) {
+    expect(disabled(label), label).toBe(true);
+  }
+});
+
+test('connects the selected ends, and turns helices to fit', () => {
+  select(['strandEnd5p', 'strandEnd3p'], { kind: 'strandEnd3p', helix: 0, forward: true, offset: 9 }, { kind: 'strandEnd5p', helix: 1, forward: false, offset: 9 });
+  void find('Connect selected ends by crossovers').run!();
+  expect(now().strands).toHaveLength(2);
+  app.dispatch({ type: 'selectHelices', helices: [1], how: 'only' });
+  void find('Set *selected* helix rolls to unstrain crossovers').run!();
+  expect(now().helices.get(0)!.roll).toBe(0);
+  expect(now().helices.get(1)!.roll).not.toBe(0);
+  void find('Set helix rolls to unstrain crossovers').run!();
+  expect(now().helices.get(0)!.roll).not.toBe(0);
+});
+
+test('selects all with the same traits', async () => {
+  select(['strand'], STRAND);
+  expect(await answer('Select all with same…', {})).toContain('at least one');
+  expect(app.state.selection.size).toBe(1);
+  await answer('Select all with same…', { color: true });
+  expect(app.state.selection.size).toBe(2);
+  app.dispatch({ type: 'clearSelection' });
+  void find('Select all with same…').run!();
+  expect(window.alert).toHaveBeenCalledOnce();
+  expect(dialogs.open).toBeUndefined();
+});
+
+test('Alt+Shift+A asks for the traits too', async () => {
+  select(['strand'], STRAND);
+  await userEvent.keyboard('{Alt>}{Shift>}a{/Shift}{/Alt}');
+  expect(dialogs.open?.question.title).toContain('same traits');
+});
+
+test('sets the geometry, but none that cannot be drawn', async () => {
+  expect(await answer('Set geometric parameters…', { risePerBasePair: 0 })).toContain('more than 0');
+  expect(app.state.undoRedo.undo).toEqual([]);
+  await answer('Set geometric parameters…', { risePerBasePair: 0.34, interHelixGap: 0 });
+  expect(now().geometry).toMatchObject({ risePerBasePair: 0.34, helixRadius: 1, interHelixGap: 0 });
+});

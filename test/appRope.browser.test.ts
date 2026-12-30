@@ -191,7 +191,11 @@ test("the Edit menu's Selection box intersection checkbox changes the setting, a
   expect(app.state.selection.size).toBe(0);
 
   expect(settings.selectionBoxIntersection).toBe(false);
-  await userEvent.click(page.getByRole('menuitem', { name: 'Edit' }));
+  const openSubmenu = async () => {
+    await userEvent.click(page.getByRole('menuitem', { name: 'Edit' }));
+    await userEvent.hover(page.getByRole('menuitem', { name: /^Copy\/Paste\/Select/ }));
+  };
+  await openSubmenu();
   // a check mark comes before the label when it is checked
   const checkbox = page.getByRole('menuitemcheckbox', { name: /^(✓ ?)?Selection box intersection$/ });
   await expect.element(checkbox).toHaveAttribute('aria-checked', 'false');
@@ -199,12 +203,13 @@ test("the Edit menu's Selection box intersection checkbox changes the setting, a
   expect(settings.selectionBoxIntersection).toBe(true);
   await expect.element(checkbox).toHaveAttribute('aria-checked', 'true');
   await userEvent.keyboard('{Escape}');
+  await userEvent.keyboard('{Escape}');
   await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
 
   await ropeAroundHalf();
   expect(selected()).toEqual([TOP]);
 
-  await userEvent.click(page.getByRole('menuitem', { name: 'Edit' }));
+  await openSubmenu();
   await userEvent.click(checkbox);
   expect(settings.selectionBoxIntersection).toBe(false);
   await expect.element(checkbox).toHaveAttribute('aria-checked', 'false');

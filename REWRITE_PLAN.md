@@ -309,8 +309,9 @@ Picking tests every shape of every strand, which takes well under a millisecond 
 - what is under the pointer: what a click would select glows, as selected parts do, there is an arrow over anything that can be clicked, and tooltips in the views, menus, dialogs and mode buttons say what the Dart version's do. The differences are listed at the top of src/app/hover.svelte.ts. The View menu has the Dart version's submenus; still missing are autofit, stroke width and crossover opacity, showing helices in the main view, zoom speed, inverting the y-axis, details in the footer and oxView. Menus are lists of items (`src/app/barMenus.ts`, `src/app/menus.ts`), drawn by one component.
 
 - saving the design, the modes, the settings and the selected helices in the browser (`src/app/storage.svelte.ts`), so that they come back on reload, with the Dart version's options for when. The differences are listed at the top of that file.
+- copying and pasting strands, with the mouse and automatically (`src/app/clipboard.svelte.ts`), and the Edit menu, except copying an image, autostaple, autobreak, and setting helix coordinates based on crossovers (see "Decide").
 
-Next: copy and paste, and the rest of the Edit menu.
+Next: saving files, the rest of the File and View menus, and exports. Saving could write to the opened file itself with the browser's File System Access API where there is one, which also says when the user cancels (https://github.com/UC-Davis-molecular-computing/scadnano/issues/619 and https://github.com/UC-Davis-molecular-computing/scadnano/issues/292).
 
 ## Phase 3: remaining features
 

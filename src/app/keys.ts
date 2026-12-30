@@ -3,6 +3,8 @@
 import { EDIT_MODES, isSelecting, type EditMode } from '../state/editModes.ts';
 import { END_MODES, type SelectMode } from '../state/parts.ts';
 import { domainsByHelix } from '../state/queries.ts';
+import { cancelPaste, clipboard, copyStrands } from './clipboard.svelte.ts';
+import { askSelectSimilar } from './editDialogs.ts';
 import { cancelPencil } from './pencil.svelte.ts';
 import { cancelRope } from './rope.svelte.ts';
 import { app } from './store.svelte.ts';
@@ -21,7 +23,7 @@ const SELECT_KEYS: Readonly<Record<string, SelectMode>> = {
  * The letter of a key, as the Dart version's key codes give it: the letter the layout puts there, or for a key that
  * gives no Latin letter (with Option on a Mac, or a Cyrillic layout), the letter at its place on a US keyboard.
  */
-function letterOf(event: KeyboardEvent): string {
+export function letterOf(event: KeyboardEvent): string {
   const key = event.key.toLowerCase();
   if (/^[a-z]$/.test(key)) return key;
   return /^Key[A-Z]$/.test(event.code) ? event.code.slice(3).toLowerCase() : key;
@@ -32,6 +34,12 @@ const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 /** Handles a key pressed anywhere but in a text field. Returns whether it did something. */
 export function handleKey(event: KeyboardEvent, shownGroup: string): boolean {
   const { target } = event;
+  // Before the check below, because the focus can still be on what was used last: the Edit menu's button or the list of
+  // groups. In an open menu, Escape closes the menu.
+  if (event.key === 'Escape' && clipboard.pasting && !(target instanceof Element && target.closest('[role="menu"], [aria-expanded="true"]'))) {
+    cancelPaste();
+    return true;
+  }
   // nor in a menu, where letters choose items
   if (target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="menubar"]')) return false;
   const { state } = app, ctrl = event.ctrlKey || event.metaKey, { shiftKey: shift, altKey: alt } = event, key = letterOf(event);
@@ -52,6 +60,12 @@ export function handleKey(event: KeyboardEvent, shownGroup: string): boolean {
     return true;
   }
   if (event.repeat) return false;
+  // Ctrl+V comes as an event of its own, with what is on the clipboard; see App.svelte
+  if (ctrl && !alt && key === 'c') return copyStrands();
+  if (alt && shift && !ctrl && key === 'a') {
+    void askSelectSimilar();
+    return true;
+  }
   if (!ctrl && !shift && !alt && EDIT_KEYS[key]) {
     app.dispatch({ type: 'toggleEditMode', mode: EDIT_KEYS[key] });
     return true;

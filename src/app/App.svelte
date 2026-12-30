@@ -11,12 +11,13 @@
   import { settings } from '../view/settings.svelte.ts';
   import AxisArrows from './AxisArrows.svelte';
   import { editMenu, fileMenu, viewMenu } from './barMenus.ts';
+  import { clipboard, hoverPaste, pasteText } from './clipboard.svelte.ts';
   import ContextMenu from './ContextMenu.svelte';
   import { contextMenu } from './contextMenu.svelte.ts';
   import Dialog from './Dialog.svelte';
   import { dialogs } from './dialog.svelte.ts';
   import { hovering } from './hover.svelte.ts';
-  import { handleKey } from './keys.ts';
+  import { handleKey, letterOf } from './keys.ts';
   import MenuItems from './MenuItems.svelte';
   import ModeButtons from './ModeButtons.svelte';
   import { mainPointer, sidePointer } from './mouse.ts';
@@ -41,7 +42,7 @@
   const scene: MainScene | undefined = $derived(design ? { design, places: placeHelices(design, settings.onlyDisplaySelectedHelices ? selectedHelices : undefined), settings } : undefined);
 
   /** What decides which things are under the pointer, and what a click on them does. */
-  const underPointer = $derived([scene, shownGroup, app.state.editModes, app.state.selectModes, pencil.pending, { ...settings }]);
+  const underPointer = $derived([scene, shownGroup, app.state.editModes, app.state.selectModes, pencil.pending, clipboard.pasting?.text, { ...settings }]);
 
   const mainClicks = mainPointer(() => scene, () => shownGroup);
   const sideClicks = sidePointer(() => shownGroup);
@@ -68,6 +69,7 @@
     canvas.show((d) => drawLengths(d, s, s.design.strands));
     canvas.show((d) => drawSliceBar(d, s, shownGroup));
     canvas.show((d) => { if (dragging.preview) drawPreview(d, s, dragging.preview); });
+    canvas.show((d) => { const preview = clipboard.pasting?.place?.preview; if (preview) drawPreview(d, s, preview); });
     canvas.show((d) => { const preview = pencilPreview(s); if (preview) drawPreview(d, s, preview); });
     canvas.show((d) => drawRope(d, rope.corners, rope.pointer));
   }
@@ -77,6 +79,9 @@
     canvas.show((d) => drawSide(d, d0, g, selectedHelices, settings));
     canvas.show((d) => { if (app.state.editModes.has('pencil') && pencil.side) drawSidePencil(d, d0, g, pencil.side); });
   }
+
+  // where the pasted strands are until the pointer is in the main view
+  $effect(() => hoverPaste(scene));
 
   $effect(() => { document.title = loaded.filename ?? 'scadnano'; });
 
@@ -99,9 +104,26 @@
     if (design && !confirm('Are you sure you want to replace the current design?')) return;
     void loadFile(file);
   }
+  const isInField = ({ target }: Event) => target instanceof Element && !!target.closest('input, textarea');
+  /** Whether the paste that comes next is by Ctrl+Shift+V. The paste itself doesn't say. */
+  let isAutopaste = false;
+  /** When the middle button was released last. On Linux that pastes too, though here it ends panning. */
+  let middleReleased = -Infinity;
+  function onpointerup(event: PointerEvent) { if (event.button === 1) middleReleased = event.timeStamp; }
+  function onpaste(event: ClipboardEvent) {
+    const automatic = isAutopaste;
+    isAutopaste = false;
+    if (dialogs.open || contextMenu.open || !design || isInField(event)) return;
+    event.preventDefault();
+    if (event.timeStamp - middleReleased > 200) pasteText(event.clipboardData?.getData('text/plain') ?? '', automatic);
+  }
   function onkeydown(event: KeyboardEvent) {
     const isBusy = dialogs.open || contextMenu.open;
-    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'o') {
+    const isPaste = (event.ctrlKey || event.metaKey) && letterOf(event) === 'v';
+    isAutopaste = isPaste && event.shiftKey;
+    // holding the keys pastes once
+    if (isPaste && event.repeat && !isBusy && !isInField(event)) event.preventDefault();
+    else if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'o') {
       // always, because the browser would open the file in place of the app
       event.preventDefault();
       if (!isBusy) chooseFile();
@@ -123,7 +145,7 @@
   }
 </script>
 
-<svelte:window {onkeydown} {ondragover} {ondrop} />
+<svelte:window {onkeydown} {onpaste} {onpointerup} {ondragover} {ondrop} />
 
 <Menubar.Root class="menu-bar">
   <b>scadnano</b>

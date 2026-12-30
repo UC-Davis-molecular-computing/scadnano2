@@ -10,6 +10,7 @@ import { designBase, type MainScene } from '../view/drawMain.ts';
 import { newHelixSpot, sideCircles } from '../view/drawSide.ts';
 import { addressUnder, partsInBox, partsInRope, pick, pickHelixCircle, type Hit } from '../view/pick.ts';
 import { dragDomains, dragEnds, dragExtensionEnds, dragGroup, dragSliceBar, dragStrands, isExtensionEnd, onSliceBar } from './drags.svelte.ts';
+import { clickPaste, clipboard, hoverPaste } from './clipboard.svelte.ts';
 import { clickEnd, clickSide, dragNewStrand, hoverPencil, hoverSide, isInCircle, joinByVerticalCrossover, pencil, verticalCrossoverAt } from './pencil.svelte.ts';
 import { contextMenu, type MenuItem } from './contextMenu.svelte.ts';
 import { helixMenu, menuForHit } from './menus.ts';
@@ -58,6 +59,7 @@ export function mainPointer(scene: () => MainScene | undefined, group: () => str
   };
   const click = (keys: Keys, at: Point, slop: number) => {
     const s = scene();
+    if (clickPaste(s, at)) return;
     if (!s || onSliceBar(s, group(), at, slop) || clickHelix(pickHelixCircle(s, at, slop), keys)) return;
     if (app.state.editModes.has('pencil')) {
       // the faint crossovers are over the strands, as in the Dart version
@@ -69,11 +71,12 @@ export function mainPointer(scene: () => MainScene | undefined, group: () => str
     clickMain(pick(s, s.design.strands, at, slop), keys);
   };
   return {
-    boxes,
-    crosshair: (keys) => ropes(keys) || movesGroup(keys),
+    boxes: (keys) => !clipboard.pasting && boxes(keys),
+    crosshair: (keys) => !clipboard.pasting && (ropes(keys) || movesGroup(keys)),
     press(event, at, slop) {
       const s = scene();
-      if (!s) return undefined;
+      // during a paste, a drag only pans
+      if (!s || clipboard.pasting) return undefined;
       if (ropes(event)) return pressRope(at, slop, event);
       if (movesGroup(event)) return dragGroup(scene, group(), at);
       // the slice bar is over everything, and can be dragged in every edit mode, as in the Dart version
@@ -94,6 +97,12 @@ export function mainPointer(scene: () => MainScene | undefined, group: () => str
     click,
     /** As in the Dart version, the hand is only over empty space, where dragging pans; over anything else there is an arrow. */
     hover(at, slop) {
+      if (clipboard.pasting) {
+        hoverPaste(scene(), at);
+        hoverPencil(undefined, slop);
+        hovering.part = undefined;
+        return at && { cursor: 'default' };
+      }
       hoverPencil(at, slop);
       hoverRope(at);
       const s = at && scene();

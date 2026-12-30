@@ -1,10 +1,15 @@
 // The menus of the menu bar, arranged as in the Dart version, with its explanations as tooltips.
 
+import { isSelecting } from '../state/editModes.ts';
+import { DEFAULT_GEOMETRY } from '../state/design.ts';
+import { domainsOf, type DomainEnd } from '../state/queries.ts';
 import type { UndoItem } from '../state/appState.ts';
 import { settings } from '../view/settings.svelte.ts';
 import type { BasePairDisplay, ViewSettings } from '../view/viewSettings.ts';
 import type { MenuItem } from './contextMenu.svelte.ts';
 import { chooseFile, EXAMPLES, loadExample } from './files.svelte.ts';
+import { copyStrands, pasteFromClipboard, selectedStrands } from './clipboard.svelte.ts';
+import { askGeometry, askSelectSimilar } from './editDialogs.ts';
 import { NAME_MISMATCHES } from './hover.svelte.ts';
 import { reset } from './storage.svelte.ts';
 import { app } from './store.svelte.ts';
@@ -51,7 +56,14 @@ export const fileMenu = (): MenuItem[] => [
 ];
 
 export function editMenu(): MenuItem[] {
-  const { undo, redo } = app.state.undoRedo;
+  const { design, undoRedo: { undo, redo }, editModes, selection, selectedHelices } = app.state;
+  const ends = [...selection.values()].flatMap(({ kind, helix, forward, offset }): DomainEnd[] => {
+    const is5p = kind === 'strandEnd5p' || kind === 'domainEnd5p';
+    return is5p || kind === 'strandEnd3p' || kind === 'domainEnd3p' ? [{ helix, forward, offset, is5p }] : [];
+  });
+  const hasInsertionsOrDeletions = !!design?.strands.some((strand) =>
+    domainsOf(strand).some((domain) => domain.insertions.length > 0 || domain.deletions.length > 0));
+  const { risePerBasePair, helixRadius, interHelixGap, basesPerTurn, minorGrooveAngle } = DEFAULT_GEOMETRY;
   /** What can be undone or redone, the latest first. Choosing one also does those above it. */
   const history = (type: 'undo' | 'redo', name: string, items: readonly UndoItem[]): MenuItem[] => items.toReversed().map(({ description }, i) =>
     ({ label: `${name} “${description}”${i === 0 ? ' [most recent]' : ''}`, run: () => app.dispatch({ type, times: i + 1 }) }));
@@ -59,16 +71,102 @@ export function editMenu(): MenuItem[] {
     { label: 'Undo', shortcut: 'Ctrl+Z', disabled: undo.length === 0, title: 'Undo the latest change, or go back several changes at once.', items: history('undo', 'Undo', undo) },
     { label: 'Redo', shortcut: 'Ctrl+Shift+Z', disabled: redo.length === 0, title: 'Redo the change undone last, or several at once.', items: history('redo', 'Redo', redo) },
     {
+      label: 'Copy/Paste/Select', separated: true, items: [
+        {
+          label: 'Copy', shortcut: 'Ctrl+C', disabled: selectedStrands().length === 0, run: copyStrands,
+          title: 'Copy the currently selected strand(s). They can be pasted into this design, or into another design in another browser or tab. You can '
+            + 'also paste into a text document to see a JSON description of the copied strand(s).',
+        },
+        {
+          label: 'Paste', shortcut: 'Ctrl+V', disabled: !design, run: () => pasteFromClipboard(false),
+          title: 'Paste the previously copied strand(s): they follow the pointer, and a click puts them there. Press Escape to stop. They can be '
+            + 'pasted into this design, or into another design in another browser or tab. You can also paste into a text document to see a JSON '
+            + 'description of the copied strand(s).',
+        },
+        {
+          label: 'Autopaste', shortcut: 'Ctrl+Shift+V', disabled: !design, run: () => pasteFromClipboard(true),
+          title: 'This automatically pastes copied strands to an automatically selected position in the design, which can be faster to create many '
+            + 'copies of strand(s) than manually selecting each position to paste. First copy some strand(s), then manually paste them using the menu '
+            + 'Edit → Paste or pressing Ctrl+V. Once this is done once, by selecting Edit → Autopaste (or pressing Ctrl+Shift+V), another copy of the '
+            + 'same strand(s) are pasted, in the same “direction” as the first paste.\n\n'
+            + 'For example, if the first paste was one helix down from the copied strand(s), and 10 offset positions to the right, then Autopaste will '
+            + 'make the next paste also one helix down from the first paste, and 10 offset positions to its right.\n\n'
+            + 'You can also Autopaste immediately after copying, without having pasted first, with some default direction chosen. Play with it and see!',
+        },
+        {
+          label: 'Select all', shortcut: 'Ctrl+A', separated: true, disabled: !design || !isSelecting(editModes), run: () => app.dispatch({ type: 'selectAll' }),
+          title: 'Select everything in the design that the select modes allow. Only in select mode and rope select mode.',
+        },
+        {
+          label: 'Select all in helix group', shortcut: 'Ctrl+Shift+A', disabled: !design || !isSelecting(editModes),
+          run: () => app.dispatch({ type: 'selectAll', group: settings.shownGroup }),
+          title: 'Select everything in the helix group shown in the side view that the select modes allow. Only in select mode and rope select mode.',
+        },
+        {
+          label: 'Select all with same…', shortcut: 'Alt+Shift+A', disabled: !design, run: askSelectSimilar,
+          title: 'Select all strands that share given trait(s) as the currently selected strand(s).',
+        },
+        {
+          ...check('selectionBoxIntersection', 'Selection box intersection',
+            'In select mode, Shift+drag draws a selection box, and in rope select mode, one can draw a more general polygon, a “rope”. '
+            + 'This determines which objects these shapes select.\n\n'
+            + 'If unchecked, any object entirely contained in the shape.\n\n'
+            + 'If checked, any object that intersects the shape, even if some parts of it are outside.\n\n'
+            + 'In the side view, a box always selects only the helices entirely inside.'),
+          separated: true,
+        },
+        check('pastedStrandsKeepColor', 'Pasted strands keep original color',
+          'If checked, when copying and pasting a strand, the color is preserved. If unchecked, then a new color is generated.'),
+      ],
+    },
+    {
       ...check('dynamicallyUpdateHelices', 'Dynamically update helices',
-        'If checked, helices get longer when strands are moved or created past their ends.'),
+        'If checked, helices get longer when strands are moved, pasted or created past their ends.'),
       separated: true,
     },
-    check('selectionBoxIntersection', 'Selection box intersection',
-      'In select mode, Shift+drag draws a selection box, and in rope select mode, one can draw a more general polygon, a “rope”. '
-      + 'This determines which objects these shapes select.\n\n'
-      + 'If unchecked, any object entirely contained in the shape.\n\n'
-      + 'If checked, any object that intersects the shape, even if some parts of it are outside.\n\n'
-      + 'In the side view, a box always selects only the helices entirely inside.'),
+    {
+      label: 'Inline insertions/deletions', separated: true, disabled: !hasInsertionsOrDeletions, run: () => app.dispatch({ type: 'inlineInsertionsDeletions' }),
+      title: 'Remove insertions and deletions from the design and replace them with domains whose lengths correspond to the true strand length. Also moves '
+        + 'major tick marks on helices so that they are adjacent to the same bases as before.',
+    },
+    {
+      label: 'Connect selected ends by crossovers', disabled: ends.length === 0, run: () => app.dispatch({ type: 'joinEndsByCrossovers', ends }),
+      title: 'Ends of strands are connected by crossovers as follows. Within each helix group:\n\n'
+        + 'Iterate over ends in the following order: first by helix, then by forward/reverse, then by offset. For each end e1 in this order, join it to '
+        + 'the first end e2 after it in this order, if\n'
+        + '1) e1 and e2 have the same offset (making a “vertical” crossover),\n'
+        + '2) e1 is “above” e2 (earlier in the order of helices in the group),\n'
+        + '3) opposite direction (one is forward and the other reverse), and\n'
+        + "4) opposite side of a strand (i.e., one is 5' and the other 3').",
+    },
+    {
+      label: 'Helix rolls', items: [
+        {
+          label: 'Set helix rolls to unstrain crossovers', disabled: !design, run: () => app.dispatch({ type: 'relaxRolls', helices: 'all' }),
+          title: 'Sets all helix rolls to “relax” them based on their crossovers.\n\n'
+            + 'The “strain” of a crossover is the angle between where its backbone points, given the current helix roll, and the direction of the helix it '
+            + 'goes to. This minimizes the sum of the squares of the strains (if modeling crossovers as rotational springs, this minimizes the total '
+            + 'energy stored in the springs). This can be used to create a design with “reasonable” crossover locations and then set the rolls to match '
+            + 'the crossover locations as best as possible.',
+        },
+        {
+          label: 'Set *selected* helix rolls to unstrain crossovers', disabled: selectedHelices.size === 0,
+          run: () => app.dispatch({ type: 'relaxRolls', helices: [...selectedHelices] }),
+          title: 'Same as the option above, but changes the rolls only of selected helices.',
+        },
+      ],
+    },
+    {
+      label: 'Set geometric parameters…', separated: true, disabled: !design, run: askGeometry,
+      title: 'Set geometric parameters affecting how the design is displayed.\n\n'
+        + `- rise per base pair: the number of nanometers a single base pair occupies (i.e., width in main view). Default ${risePerBasePair} nm\n`
+        + `- helix radius: the radius of a helix in nanometers. Default ${helixRadius} nm\n`
+        + '- inter-helix gap: the distance between two adjacent helices. The value 2 × helix radius + inter-helix gap is the distance between the centers '
+        + `of two adjacent helices. Default ${interHelixGap} nm\n`
+        + `- bases per turn: the number of bases in a single full turn of DNA. Default ${basesPerTurn}\n`
+        + '- minor groove angle: the angle in degrees of the minor groove, when looking at the helix in the direction of its long axis. '
+        + `Default ${minorGrooveAngle} degrees`,
+    },
   ];
 }
 

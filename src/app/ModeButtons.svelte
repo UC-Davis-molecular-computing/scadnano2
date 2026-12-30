@@ -8,7 +8,7 @@
   type Button = { icon: string; tip: string; mode: SelectMode | 'allEnds' };
   // the explanations are the Dart version's, except where this version differs
   const SELECT: Button[] = [
-    { mode: 'strand', icon: 'strand', tip: 'strand: The whole strand can be selected. Groups of strands can be moved, but only if they are all in the same helix group. (Though they can be moved to a different helix group.)\n[Alt+S]' },
+    { mode: 'strand', icon: 'strand', tip: 'strand: The whole strand can be selected. Groups of strands can be copy/pasted or moved, but only if they are all in the same helix group. (Though they can be copied/moved to a different helix group.)\n[Alt+S]' },
     { mode: 'domain', icon: 'domain', tip: 'domain: A single bound domain can be selected. Groups of domains can be moved, but only if they are all in the same helix group. (Though they can be moved to a different helix group.)\n[Alt+O or Alt+D]' },
     { mode: 'allEnds', icon: 'allends', tip: "all ends: Selects all of 5' strand, 3' strand, 5' domain, 3' domain.\n[Alt+E]" },
     { mode: 'strandEnd5p', icon: '5pstrand', tip: "5' strand: Allows one to select the 5' end (square) of a whole strand. If many 5' ends are selected, then one can add a 5' modification to all of them by right-clicking and selecting “add modification”. This will add only to the type of end picked. For example, if both 5' and 3' ends are selected, and a 5' modification is added, then only the 5' ends are modified." },
@@ -27,7 +27,7 @@
     { mode: 'staple', icon: 'staple', tip: 'staple: All non-scaffold strands are called staples. This option allows one to select staples. The option is not shown in a non-origami design.' },
   ];
   const EDIT: Readonly<Record<EditMode, [icon: string, key: string, tip: string]>> = {
-    select: ['select', 's', '(s)elect: This is similar to the Select edit mode in cadnano. It allows one to select one or more items and delete or move them. Which are allowed to be selected depends on the “select modes”, shown when in select edit mode or rope select edit mode. By holding Shift or Ctrl and dragging, a rectangular box can be drawn that will select everything in the box.'],
+    select: ['select', 's', '(s)elect: This is similar to the Select edit mode in cadnano. It allows one to select one or more items and delete, move, or copy/paste them. Which are allowed to be selected depends on the “select modes”, shown when in select edit mode or rope select edit mode. By holding Shift or Ctrl and dragging, a rectangular box can be drawn that will select everything in the box.'],
     ropeSelect: ['rope_select', 'r', '(r)ope select: This is similar to select mode, but when holding Shift or Ctrl, it allows one to draw a general polygon (a “rope”) by clicking its corners, rather than just a rectangle. Releasing the key selects what is in it. This is useful, for example, for selecting many objects along a diagonal, where a rectangle containing all of them would also contain many objects off the diagonal that are not intended to be selected.'],
     pencil: ['pencil', 'p', '(p)encil: Allows one to add new strands (with a single domain) by clicking and dragging, and crossovers by clicking the ends of two strands. In the side view, clicking adds a helix, or removes the one clicked.'],
     nick: ['nick', 'n', '(n)ick: Clicking on a bound domain will split it into two at that position.'],
