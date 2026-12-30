@@ -16,6 +16,8 @@ export interface EarlierEdits {
   readonly circleEdit: boolean;
   /** Changed the direction of strands. After either of these, internal modifications can differ. */
   readonly reversal: boolean;
+  /** Deleted insertions or deletions. After this, DNA sequences and internal modifications can differ. */
+  readonly insertionDeletionEdit: boolean;
 }
 
 /** Returns copies of both saved designs without the intended differences, and reports the ones it finds. */
@@ -34,13 +36,18 @@ export function ignoreIntendedDifferences(
       delete strand.label;
       found('Dart loses the labels of strands');
     }
+    if (had.insertionDeletionEdit && strand.sequence !== other.sequence && strand.sequence?.length === other.sequence?.length) {
+      delete strand.sequence;
+      delete other.sequence;
+      found('Dart moves DNA to other bases when an insertion or deletion is deleted');
+    }
     // later edits can then put the modification on another strand, or delete it; basesStayInPlace.test.ts checks these
-    if ((had.circleEdit || had.reversal) && firstDifference(strand.internal_modifications, other.internal_modifications)) {
+    if ((had.circleEdit || had.reversal || had.insertionDeletionEdit) && firstDifference(strand.internal_modifications, other.internal_modifications)) {
       delete strand.internal_modifications;
       delete other.internal_modifications;
       delete ours.modifications_int_in_design;
       delete theirs.modifications_int_in_design;
-      found('Dart leaves internal modifications on the wrong bases when a circle is made or opened, or a strand reversed');
+      found('Dart leaves internal modifications on the wrong bases when a circle is made or opened, a strand reversed, or an insertion or deletion deleted');
     }
     if (!had.circleEdit) continue;
     if (!strand.circular && other.circular) {

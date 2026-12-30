@@ -21,6 +21,7 @@ import 'package:scadnano_state_actions/src/state/domain.dart';
 import 'package:scadnano_state_actions/src/state/grid_position.dart';
 import 'package:scadnano_state_actions/src/state/position3d.dart';
 import 'package:scadnano_state_actions/src/state/select_mode.dart';
+import 'package:scadnano_state_actions/src/state/selectable.dart';
 import 'package:scadnano_state_actions/src/state/strand.dart';
 import 'package:scadnano_state_actions/src/state/strands_move.dart';
 import 'package:scadnano_state_actions/src/util_state.dart' as util;
@@ -45,6 +46,74 @@ AppState delete_strands(AppState state, Map<String, dynamic> map) {
   var strands = [for (var address in map['strands']) strand_at(state.design, address)];
   state = app_state_reducer(state, actions.SelectModesSet([SelectModeChoice.strand]));
   state = app_state_reducer(state, actions.SelectAll(selectables: strands.toBuiltList(), only: true));
+  return app_state_reducer(state, actions.DeleteAllSelected());
+}
+
+// `kind` is as in parts.ts, except that the Dart version has no domain ends on circular strands: there, the first 5' and
+// last 3' end count as ends of the strand.
+Selectable find_part(Design design, Map<String, dynamic> part) {
+  var address = parse_address(part);
+  var strand = strand_at(design, part);
+  Domain domain = strand.domains.firstWhere(
+    (d) =>
+        d.helix == address.helix_idx &&
+        d.forward == address.forward &&
+        d.start <= address.offset &&
+        address.offset < d.end,
+  );
+  int idx = strand.substrands.indexOf(domain);
+  switch (part['kind']) {
+    case 'domain':
+      return domain;
+    case 'strandEnd5p':
+      return strand.has_5p_extension ? strand.extensions.first.dnaend_free : domain.dnaend_5p;
+    case 'strandEnd3p':
+      return strand.has_3p_extension ? strand.extensions.last.dnaend_free : domain.dnaend_3p;
+    case 'domainEnd5p':
+      return domain.dnaend_5p;
+    case 'domainEnd3p':
+      return domain.dnaend_3p;
+    case 'crossover':
+      return strand.crossovers.firstWhere((crossover) => crossover.prev_domain_idx == idx);
+    case 'loopout':
+      return strand.loopouts.firstWhere((loopout) => loopout.prev_domain_idx == idx);
+    case 'extension5p':
+      return strand.extensions.first;
+    case 'extension3p':
+      return strand.extensions.last;
+    case 'deletion':
+      return strand.selectable_deletions.firstWhere((deletion) => deletion.address == address);
+    case 'insertion':
+      return strand.selectable_insertions.firstWhere((insertion) => insertion.address == address);
+    case 'modification5p':
+      return strand.selectable_modification_5p!;
+    case 'modification3p':
+      return strand.selectable_modification_3p!;
+    case 'modificationInt':
+      return strand.selectable_modifications_int_by_dna_idx[part['baseIdx']]!;
+    default:
+      throw ArgumentError('unknown part ${part['kind']}');
+  }
+}
+
+const select_modes = {
+  'domain': SelectModeChoice.domain,
+  'strandEnd5p': SelectModeChoice.end_5p_strand,
+  'strandEnd3p': SelectModeChoice.end_3p_strand,
+  'domainEnd5p': SelectModeChoice.end_5p_domain,
+  'domainEnd3p': SelectModeChoice.end_3p_domain,
+  'crossover': SelectModeChoice.crossover,
+  'loopout': SelectModeChoice.loopout,
+  'extension': SelectModeChoice.extension_,
+  'insertion': SelectModeChoice.insertion,
+  'deletion': SelectModeChoice.deletion,
+  'modification': SelectModeChoice.modification,
+};
+
+AppState delete_parts(AppState state, Map<String, dynamic> map) {
+  var parts = [for (var part in map['parts']) find_part(state.design, part)];
+  state = app_state_reducer(state, actions.SelectModesSet([for (var mode in map['modes']) select_modes[mode]!]));
+  state = app_state_reducer(state, actions.SelectAll(selectables: parts.toBuiltList(), only: true));
   return app_state_reducer(state, actions.DeleteAllSelected());
 }
 
@@ -107,6 +176,8 @@ AppState apply(AppState state, Map<String, dynamic> map) {
   switch (map['type']) {
     case 'deleteStrands':
       return delete_strands(state, map);
+    case 'deleteParts':
+      return delete_parts(state, map);
     case 'moveStrands':
       return move_strands(state, map);
     case 'pasteStrands':

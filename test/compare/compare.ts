@@ -10,20 +10,21 @@ import { appReducer } from '../../src/reducers/appReducer.ts';
 import { INITIAL_STATE, type AppState } from '../../src/state/appState.ts';
 import { readCopiedStrands } from '../../src/state/copiedStrands.ts';
 import { IllegalDesignError, type Design, type Strand } from '../../src/state/design.ts';
+import { findParts } from '../../src/state/parts.ts';
 import { domainAt, domainWithStrandEnd, end3p, end5p, firstDomain, lastDomain, type DomainEnd } from '../../src/state/queries.ts';
 import { readDesign } from '../../src/state/readDesign.ts';
 import { writeDesign } from '../../src/state/writeDesign.ts';
 import { firstDifference, ignoreIntendedDifferences } from './intendedDifferences.ts';
-import { createRandom, randomAction, randomMove } from './randomActions.ts';
+import { createRandom, randomAction, randomMove, randomPartsDeletion, type PartsDeletion } from './randomActions.ts';
 import { loadReference, type RunReference } from './reference.ts';
 
 interface Task { readonly path: string; readonly name: string; readonly edits: number; readonly seed: number; readonly kind: Kind }
 
 /**
- * Which edits are chosen: those that leave circular strands alone, all of them, or mostly moving and pasting, also to
- * places where the strands do not fit.
+ * Which edits are chosen: those that leave circular strands alone, all of them, mostly moving and pasting, also to
+ * places where the strands do not fit, or mostly deleting parts of strands.
  */
-const KINDS = ['no circles', 'all', 'moves'] as const;
+const KINDS = ['no circles', 'all', 'moves', 'parts'] as const;
 type Kind = typeof KINDS[number];
 interface Result {
   readonly name: string;
@@ -60,16 +61,25 @@ function dartLigatesWrongDomain(design: Design, end: DomainEnd): boolean {
 }
 
 /**
- * Whether the Dart version would join unrelated parts of a circular strand: if deleting the helix cuts the circle into
+ * Whether the Dart version would join unrelated parts of a circular strand: if deleting domains cuts the circle into
  * several parts, it joins the last to the first even if a deleted domain was between them.
  */
-function dartJoinsUnrelatedParts(design: Design, helix: number): boolean {
+function dartJoinsUnrelatedParts(design: Design, action: Action | PartsDeletion): boolean {
+  if (action.type !== 'removeHelix' && action.type !== 'deleteParts') return false;
+  const found = action.type === 'deleteParts' ? findParts(design, action.parts) : undefined;
   return design.strands.some((strand) => {
-    const onHelix = strand.substrands.filter((ss) => ss.type === 'domain' && ss.helix === helix);
-    return strand.circular && onHelix.length > 1 &&
-      (onHelix.includes(strand.substrands[0]!) || onHelix.includes(strand.substrands.at(-1)!));
+    if (!strand.circular) return false;
+    const inStrand = found?.get(strand) ?? [];
+    const deleted = strand.substrands.filter((ss, i) => ss.type === 'domain' && (action.type === 'removeHelix'
+      ? ss.helix === action.helix
+      : inStrand.some(({ part, substrandIdx }) => substrandIdx === i && ['domain', 'domainEnd5p', 'domainEnd3p'].includes(part.kind))));
+    return deleted.length > 1 && (deleted.includes(strand.substrands[0]!) || deleted.includes(strand.substrands.at(-1)!));
   });
 }
+
+const deletePartsOf = (state: AppState, { modes, parts }: PartsDeletion): AppState =>
+  ([{ type: 'addSelectModes', modes }, { type: 'select', parts, how: 'only' }, { type: 'deleteSelected' }] satisfies Action[])
+    .reduce(appReducer, state);
 
 function compare(task: Task, reference: RunReference): Result {
   const { name } = task;
@@ -88,14 +98,17 @@ function compare(task: Task, reference: RunReference): Result {
   // choose edits with the TypeScript version, then apply the same ones in Dart
   let state: AppState = { ...INITIAL_STATE, design };
   const saved = [writeDesign(design)];
-  const actions: Action[] = [];
+  const actions: (Action | PartsDeletion)[] = [];
   let firstCircleEdit = Infinity;
   let firstReversal = Infinity;
+  let firstInsertionDeletionEdit = Infinity;
   const random = createRandom(task.seed);
   for (let i = 0; i < task.edits; i++) {
-    const action = task.kind === 'moves' ? randomMove(state, random) : randomAction(state, random);
+    const action = task.kind === 'moves' ? randomMove(state, random)
+      : task.kind === 'parts' && random(3) > 0 ? randomPartsDeletion(state.design!, random)
+      : randomAction(state, random);
     if (!action) continue;
-    const next = appReducer(state, action);
+    const next = action.type === 'deleteParts' ? deletePartsOf(state, action) : appReducer(state, action);
     if (next === state) {
       if (task.kind !== 'moves') continue; // Dart would still add this to the list of edits to undo
       result.edits.push('refused');
@@ -104,19 +117,25 @@ function compare(task: Task, reference: RunReference): Result {
       result.intended.push('Dart ligates the wrong domains (these edits are skipped)');
       continue;
     }
+    // from these edits on, the Dart version may have modifications on other bases, so it cannot find the same ones
+    if (action.type === 'deleteParts' && action.modes.includes('modification') &&
+      Math.min(firstCircleEdit, firstReversal, firstInsertionDeletionEdit) < Infinity) continue;
     const lastTo = state.lastPaste?.to;
     if (action.type === 'pasteStrands' && !action.to && lastTo &&
       !readCopiedStrands(action.text)!.helicesViewOrder.includes(lastTo.helix)) {
       result.intended.push('Dart cannot paste again after pasting in another group (these edits are skipped)');
       continue;
     }
-    if (action.type === 'removeHelix' && dartJoinsUnrelatedParts(state.design!, action.helix)) {
-      result.intended.push('Dart joins unrelated parts of a circular strand when deleting a helix (these edits are skipped)');
+    if (dartJoinsUnrelatedParts(state.design!, action)) {
+      result.intended.push('Dart joins unrelated parts of a circular strand when deleting domains (these edits are skipped)');
       continue;
     }
     if (changesCircle(state.design!, next.design!)) {
       if (task.kind === 'no circles') continue;
       firstCircleEdit = Math.min(firstCircleEdit, saved.length);
+    }
+    if (action.type === 'deleteParts' && action.modes.includes('insertion')) {
+      firstInsertionDeletionEdit = Math.min(firstInsertionDeletionEdit, saved.length);
     }
     if (action.type === 'moveStrands' || action.type === 'pasteStrands') {
       const from = action.type === 'moveStrands' ? action.from : readCopiedStrands(action.text)!.from;
@@ -136,8 +155,9 @@ function compare(task: Task, reference: RunReference): Result {
     const other = theirs.ok[i];
     if (other === undefined) return fail(`Dart crashed after edit ${i}, ${JSON.stringify(actions[i - 1])}: ${theirs.crash}`);
     if (ours === other) continue;
-    const [a, b] = ignoreIntendedDifferences(JSON.parse(ours), JSON.parse(other), { circleEdit: i >= firstCircleEdit, reversal: i >= firstReversal },
-      (what) => result.intended.push(what));
+    const [a, b] = ignoreIntendedDifferences(JSON.parse(ours), JSON.parse(other), {
+      circleEdit: i >= firstCircleEdit, reversal: i >= firstReversal, insertionDeletionEdit: i >= firstInsertionDeletionEdit,
+    }, (what) => result.intended.push(what));
     const difference = firstDifference(a, b);
     if (difference) {
       return fail(`${i === 0 ? 'after loading' : `after edit ${i}, ${JSON.stringify(actions[i - 1])}`}\n  ${difference}`);
@@ -164,7 +184,7 @@ async function main(): Promise<void> {
     ({ path, name: `${relative(dartFolder, path)}${` (${kind})`}`, edits: Number(edits), seed: Number(seed) * 1000 + i, kind })));
 
   const results: Result[] = [];
-  const count = Math.min(8, Math.ceil(availableParallelism() / 2));
+  const count = Math.ceil(availableParallelism() / 2);
   await Promise.all(Array.from({ length: count }, () => new Promise<void>((resolve, reject) => {
     const worker = new Worker(new URL(import.meta.url), { workerData: referencePath });
     const next = (): void => {
@@ -181,7 +201,7 @@ async function main(): Promise<void> {
   const loaded = results.filter((result) => result.outcome === 'loaded');
   const failures = results.flatMap(({ name, failures }) => failures.map((message) => `DIFFERENT ${name}\n  ${message}`));
   console.log(failures.join('\n'));
-  console.log(`${paths.length} files, each compared with three kinds of edits:`, tally(results.map((r) => r.outcome)));
+  console.log(`${paths.length} files, each compared with four kinds of edits:`, tally(results.map((r) => r.outcome)));
   console.log(`${loaded.filter((r) => r.sameText).length} of ${loaded.length} are saved as exactly the same text after loading`);
   console.log('random edits:', tally(results.flatMap((r) => r.edits)));
   console.log('intended differences:', tally(results.flatMap((r) => r.intended)));

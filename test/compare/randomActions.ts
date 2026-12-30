@@ -2,6 +2,7 @@ import type { Action, EditAction } from '../../src/actions.ts';
 import type { AppState } from '../../src/state/appState.ts';
 import type { Design } from '../../src/state/design.ts';
 import { writeCopiedStrands } from '../../src/state/copiedStrands.ts';
+import { END_MODES, partsOf, type Part, type SelectMode } from '../../src/state/parts.ts';
 import { domainsOf, end3p, end5p, firstDomain, type Address, type DomainEnd } from '../../src/state/queries.ts';
 
 /** Random numbers that are the same every time for the same seed. */
@@ -43,6 +44,22 @@ export function randomMove(state: AppState, random: Random): Action | undefined 
   if (random(2) === 0) return { type: 'moveStrands', strands: [from, ...others], from, to, extendHelices: false };
   const text = state.lastPaste && random(2) === 0 ? state.lastPaste.text : writeCopiedStrands(design, strands)!;
   return { type: 'pasteStrands', text, keepColor: random(2) === 0, extendHelices: false, ...(random(2) === 0 ? { to } : {}) };
+}
+
+/** Selects some parts of strands, and deletes them. */
+export interface PartsDeletion { readonly type: 'deleteParts'; readonly modes: readonly SelectMode[]; readonly parts: readonly Part[] }
+
+export function randomPartsDeletion(design: Design, random: Random): PartsDeletion | undefined {
+  const modes = pickFrom<readonly SelectMode[]>([
+    ['domain'], END_MODES, ['crossover', 'loopout'], ['extension'], ['insertion', 'deletion'], ['modification'],
+  ], random)!;
+  const strand = pickFrom(design.strands, random);
+  if (!strand) return undefined;
+  const all = [strand, pickFrom(design.strands, random)!].map((s) => modes.flatMap((mode) => partsOf(s, mode)));
+  // several from one strand, and sometimes one from another
+  const picked = [...Array.from({ length: 1 + random(4) }, () => pickFrom(all[0]!, random)), random(2) === 0 ? pickFrom(all[1]!, random) : undefined];
+  const parts = new Set(picked.filter((found) => found !== undefined).map(({ part }) => part));
+  return parts.size === 0 ? undefined : { type: 'deleteParts', modes, parts: [...parts] };
 }
 
 /** An action that makes sense for the current design, or undefined if this kind of action is not possible. */

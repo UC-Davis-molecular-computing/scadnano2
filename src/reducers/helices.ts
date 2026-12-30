@@ -3,7 +3,7 @@ import {
   type Design, type GridPosition, type Helix, type Position3D, type Strand,
 } from '../state/design.ts';
 import { domainsByHelix } from '../state/queries.ts';
-import { removeDomains } from './removeDomains.ts';
+import { removeSubstrands } from './removeSubstrands.ts';
 
 /** Adds a helix at the bottom of the group, as long as the others. */
 export function addHelix(
@@ -37,22 +37,26 @@ export function addHelix(
   };
 }
 
-export function removeHelix(design: Design, idx: number): Design {
-  const helix = design.helices.get(idx);
-  if (!helix) return design;
-  const toRemove = new Map<Strand, Set<number>>();
-  for (const { strand, substrandIdx } of domainsByHelix(design).get(idx)!) {
-    if (!toRemove.has(strand)) toRemove.set(strand, new Set());
-    toRemove.get(strand)!.add(substrandIdx);
+/** Also deletes the domains on these helices. */
+export function removeHelices(design: Design, idxs: Iterable<number>): Design {
+  const removed = new Set([...idxs].filter((idx) => design.helices.has(idx)));
+  if (removed.size === 0) return design;
+  const toRemove = new Map<Strand, { readonly substrands: Set<number> }>();
+  for (const idx of removed) {
+    for (const { strand, substrandIdx } of domainsByHelix(design).get(idx)!) {
+      if (!toRemove.has(strand)) toRemove.set(strand, { substrands: new Set() });
+      toRemove.get(strand)!.substrands.add(substrandIdx);
+    }
   }
-  const helices = new Map(design.helices);
-  helices.delete(idx);
-  const group = design.groups.get(helix.group)!;
-  const helicesViewOrder = group.helicesViewOrder.filter((other) => other !== idx);
+  const groups = new Map(design.groups);
+  for (const name of new Set([...removed].map((idx) => design.helices.get(idx)!.group))) {
+    const group = groups.get(name)!;
+    groups.set(name, { ...group, helicesViewOrder: group.helicesViewOrder.filter((idx) => !removed.has(idx)) });
+  }
   return {
     ...design,
-    helices,
-    groups: new Map(design.groups).set(helix.group, { ...group, helicesViewOrder }),
-    strands: removeDomains(design.strands, toRemove),
+    helices: new Map([...design.helices].filter(([idx]) => !removed.has(idx))),
+    groups,
+    strands: removeSubstrands(design.strands, toRemove),
   };
 }

@@ -2,7 +2,7 @@
 
 import type { Color, Design, Domain, Helix, Strand } from '../state/design.ts';
 import { domainsBetween, domainsOf, strandsAt, type Address } from '../state/queries.ts';
-import { joinPieces, toPieces } from './pieces.ts';
+import { joinPieces, toPieces } from '../state/pieces.ts';
 
 /** Strands that go to another place, all in the same way. */
 export interface StrandsMove {

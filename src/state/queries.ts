@@ -89,6 +89,9 @@ export const fitSequence = (sequence: string, length: number): string =>
 // ---------------------------------------------------------------------------------------------------------------------
 // designs
 
+/** Whether the design has a scaffold. */
+export const isOrigami = remember((design: Design): boolean => design.strands.some((strand) => strand.isScaffold));
+
 /** Every domain on each helix, sorted by `start`. Every helix of the design has an entry. */
 export const domainsByHelix = remember((design: Design): ReadonlyMap<number, readonly DomainInDesign[]> => {
   const byHelix = new Map<number, DomainInDesign[]>();

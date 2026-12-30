@@ -1,18 +1,30 @@
 import { describeAction, type Action, type EditAction } from '../actions.ts';
 import { EMPTY_UNDO_REDO, INITIAL_STATE, type AppState, type UndoItem } from '../state/appState.ts';
 import { STAPLE_COLORS, type Color, type Design } from '../state/design.ts';
-import { addHelix, removeHelix } from './helices.ts';
+import { deleteParts } from './deleteSelected.ts';
+import { addHelix, removeHelices } from './helices.ts';
 import { moveStrands } from './moveStrands.ts';
 import { paste } from './paste.ts';
+import {
+  addSelectModes, clearSelection, select, selectAll, selectHelices, selectSimilarStrands, selectStrands, toggleSelectMode,
+  withDesign,
+} from './selection.ts';
 import { deleteStrands, joinStrandsByCrossover, ligate, nick } from './strands.ts';
 
 /** Returns the state after the action. If the action changes nothing, returns the same state. */
 export function appReducer(state: AppState = INITIAL_STATE, action: Action): AppState {
   switch (action.type) {
-    case 'loadDesign': return { ...state, design: action.design, undoRedo: EMPTY_UNDO_REDO };
+    case 'loadDesign': return { ...withDesign(state, action.design), undoRedo: EMPTY_UNDO_REDO };
     case 'clearUndo': return { ...state, undoRedo: EMPTY_UNDO_REDO };
     case 'undo': return undo(state, action.times);
     case 'redo': return redo(state, action.times);
+    case 'select': return select(state, action.parts, action.how);
+    case 'selectAll': return selectAll(state, action.group);
+    case 'selectSimilarStrands': return selectSimilarStrands(state, action.traits, action.excludeScaffolds);
+    case 'selectHelices': return selectHelices(state, action.helices, action.how);
+    case 'clearSelection': return clearSelection(state);
+    case 'toggleSelectMode': return toggleSelectMode(state, action.mode);
+    case 'addSelectModes': return addSelectModes(state, action.modes);
     default: {
       const { design, undoRedo } = state;
       const edited = edit(state, action);
@@ -35,21 +47,33 @@ function edit(state: AppState, action: EditAction): AppState {
   };
   if (action.type === 'pasteStrands') {
     const pasted = paste(state.design, state.lastPaste, action, takeStapleColor);
-    return pasted ? { ...state, ...pasted, nextStapleColor } : state;
+    if (!pasted) return state;
+    return selectNewStrands(state, { ...withDesign(state, pasted.design), lastPaste: pasted.lastPaste, nextStapleColor });
   }
-  const design = editDesign(state.design, action, takeStapleColor);
-  return design === state.design ? state : { ...state, design, nextStapleColor };
+  const design = editDesign(state, state.design, action, takeStapleColor);
+  if (design === state.design) return state;
+  const edited = { ...withDesign(state, design), nextStapleColor };
+  // One moved strand is not selected. Otherwise, dragging one strand after another would select more and more of them.
+  return action.type === 'moveStrands' && action.strands.length > 1 ? selectNewStrands(state, edited) : edited;
+}
+
+/** Selects the strands that were moved or added. */
+function selectNewStrands(before: AppState, after: AppState): AppState {
+  const old = new Set(before.design!.strands);
+  return selectStrands(after, after.design!.strands.filter((strand) => !old.has(strand)), 'only');
 }
 
 function editDesign(
-  design: Design, action: Exclude<EditAction, { type: 'batch' | 'pasteStrands' }>, takeStapleColor: () => Color,
+  state: AppState, design: Design, action: Exclude<EditAction, { type: 'batch' | 'pasteStrands' }>, takeStapleColor: () => Color,
 ): Design {
   switch (action.type) {
     case 'nick': return nick(design, action, takeStapleColor);
     case 'ligate': return ligate(design, action.end);
     case 'joinStrandsByCrossover': return joinStrandsByCrossover(design, action.firstEnd, action.secondEnd);
     case 'addHelix': return addHelix(design, action);
-    case 'removeHelix': return removeHelix(design, action.helix);
+    case 'removeHelix': return removeHelices(design, [action.helix]);
+    case 'deleteSelectedHelices': return removeHelices(design, state.selectedHelices);
+    case 'deleteSelected': return deleteParts(design, state.selection.values());
     case 'deleteStrands': return deleteStrands(design, action.strands);
     case 'moveStrands': return moveStrands(design, action);
   }
@@ -64,7 +88,7 @@ function undo(state: AppState, times: number): AppState {
     undo = undo.slice(0, -1);
     design = item.design;
   }
-  return design === state.design ? state : { ...state, design, undoRedo: { undo, redo } };
+  return !design || design === state.design ? state : { ...withDesign(state, design), undoRedo: { undo, redo } };
 }
 
 function redo(state: AppState, times: number): AppState {
@@ -76,5 +100,5 @@ function redo(state: AppState, times: number): AppState {
     redo = redo.slice(0, -1);
     design = item.design;
   }
-  return design === state.design ? state : { ...state, design, undoRedo: { undo, redo } };
+  return !design || design === state.design ? state : { ...withDesign(state, design), undoRedo: { undo, redo } };
 }

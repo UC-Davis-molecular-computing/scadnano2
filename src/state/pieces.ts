@@ -1,5 +1,5 @@
-import type { ModificationInternal, Strand, Substrand } from '../state/design.ts';
-import { dnaLength } from '../state/queries.ts';
+import type { ModificationInternal, Strand, Substrand } from './design.ts';
+import { dnaLength } from './queries.ts';
 
 /** A substrand, with its internal modifications. Their keys are indexes of bases counted from its own 5' end. */
 export interface Piece {

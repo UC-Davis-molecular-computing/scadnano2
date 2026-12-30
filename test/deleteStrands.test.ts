@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { appReducer } from '../src/reducers/appReducer.ts';
-import { removeDomains } from '../src/reducers/removeDomains.ts';
+import { removeSubstrands } from '../src/reducers/removeSubstrands.ts';
 import { INITIAL_STATE, type AppState } from '../src/state/appState.ts';
 import { createDesign, createHelices } from '../src/state/createDesign.ts';
 import type { Design, Modification3Prime, Modification5Prime, ModificationInternal } from '../src/state/design.ts';
@@ -67,7 +67,7 @@ describe('removing a domain makes a circular strand linear', () => {
     { name: 'domain after a loopout', strandIdx: 1, removed: 2, expected: drawStrand(2, 30).to(40).cross(0, 30).to(40) },
     { name: 'domain not next to a loopout', strandIdx: 1, removed: 3, expected: drawStrand(0, 30).to(40).loopout(1, 5).to(30) },
   ])('$name', ({ strandIdx, removed, expected }) => {
-    const after = removeDomains(strands, new Map([[strands[strandIdx]!, new Set([removed])]]));
+    const after = removeSubstrands(strands, new Map([[strands[strandIdx]!, { substrands: new Set([removed]) }]]));
     expect(after).toEqual(strands.with(strandIdx, expected.build()));
   });
 });
