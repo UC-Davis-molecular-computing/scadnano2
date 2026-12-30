@@ -107,7 +107,7 @@ export function clearSelection(state: AppState): AppState {
   return state.selectedHelices.size === 0 ? cleared : { ...cleared, selectedHelices: new Set() };
 }
 
-const clearParts = (state: AppState): AppState => withSelection(state, new Map());
+export const clearParts = (state: AppState): AppState => withSelection(state, new Map());
 
 const withSelection = (state: AppState, selection: ReadonlyMap<string, Part>): AppState =>
   selection === state.selection || (selection.size === 0 && state.selection.size === 0) ? state : { ...state, selection };

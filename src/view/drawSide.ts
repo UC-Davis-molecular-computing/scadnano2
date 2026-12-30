@@ -10,14 +10,24 @@ import type { ViewSettings } from './settings.svelte.ts';
 import { BLACK, GOLDENROD, HOT_PINK, rgb, type SideLayer } from './style.ts';
 import { text } from './text.ts';
 
+/** The circles of the helices of a group in the side view. */
+export function sideCircles(design: Design, groupName: string) {
+  const group = design.groups.get(groupName);
+  if (!group) return [];
+  const geometry = geometryOfGroup(design, group), { helixRadius: r } = sizesOf(geometry);
+  return (helixIdxsByGroup(design).get(groupName) ?? []).map((idx) => {
+    const helix = design.helices.get(idx)!, position = helixPosition(helix, group.grid, geometry);
+    return { helix, position, cx: position.x * NM_TO_SVG, cy: position.y * NM_TO_SVG, r };
+  });
+}
+
 export function drawSide(d: Drawing<SideLayer>, design: Design, groupName: string, selected: ReadonlySet<number>, settings: ViewSettings) {
   const group = design.groups.get(groupName);
   if (!group) return;
-  const geometry = geometryOfGroup(design, group), { helixRadius: r } = sizesOf(geometry);
+  const geometry = geometryOfGroup(design, group);
   const offset = settings.showSliceBar ? sliceBarOffset(design, groupName, settings.sliceBarOffset) : undefined;
-  for (const idx of helixIdxsByGroup(design).get(groupName) ?? []) {
-    const helix = design.helices.get(idx)!, position = helixPosition(helix, group.grid, geometry);
-    const cx = position.x * NM_TO_SVG, cy = position.y * NM_TO_SVG;
+  for (const { helix, position, cx, cy, r } of sideCircles(design, groupName)) {
+    const idx = helix.idx;
     if (selected.has(idx)) {
       // pink with a red outline of 1 unit, half outside the circle
       d.items('rims').push(cx, cy, 2 * r + 1, 2 * r + 1, 0, r + 0.5);

@@ -1,5 +1,6 @@
 import { describeAction, type Action, type EditAction } from '../actions.ts';
 import { EMPTY_UNDO_REDO, INITIAL_STATE, type AppState, type UndoItem } from '../state/appState.ts';
+import { toggleEditMode } from '../state/editModes.ts';
 import { STAPLE_COLORS, type Color, type Design } from '../state/design.ts';
 import { deleteParts } from './deleteSelected.ts';
 import {
@@ -22,7 +23,7 @@ import { moveDomains, moveEnds } from './moveDomainsEnds.ts';
 import { moveStrands } from './moveStrands.ts';
 import { paste } from './paste.ts';
 import {
-  addSelectModes, clearSelection, select, selectAll, selectHelices, selectSimilarStrands, selectStrands, toggleSelectMode,
+  addSelectModes, clearParts, clearSelection, select, selectAll, selectHelices, selectSimilarStrands, selectStrands, toggleSelectMode,
   withDesign,
 } from './selection.ts';
 import { addStrand, deleteStrands, joinEndsByCrossovers, joinStrandsByCrossover, ligate, moveLinker, nick } from './strands.ts';
@@ -38,9 +39,10 @@ export function appReducer(state: AppState = INITIAL_STATE, action: Action): App
     case 'selectAll': return selectAll(state, action.group);
     case 'selectSimilarStrands': return selectSimilarStrands(state, action.traits, action.excludeScaffolds);
     case 'selectHelices': return selectHelices(state, action.helices, action.how);
-    case 'clearSelection': return clearSelection(state);
+    case 'clearSelection': return action.partsOnly ? clearParts(state) : clearSelection(state);
     case 'toggleSelectMode': return toggleSelectMode(state, action.mode);
     case 'addSelectModes': return addSelectModes(state, action.modes);
+    case 'toggleEditMode': return { ...state, editModes: toggleEditMode(state.editModes, action.mode) };
     default: {
       const { design, undoRedo } = state;
       const edited = edit(state, action);

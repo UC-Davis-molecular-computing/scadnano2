@@ -1,0 +1,112 @@
+// What clicks and selection boxes in the views do, by the edit modes, as in the Dart version, with the differences noted.
+
+import type { Point } from '../geometry/layout.ts';
+import { isSelecting } from '../state/editModes.ts';
+import { isStrandSelectable, modeOf, type Part } from '../state/parts.ts';
+import type { Box, PointerHandler } from '../view/canvas.svelte.ts';
+import type { MainScene } from '../view/drawMain.ts';
+import { sideCircles } from '../view/drawSide.ts';
+import { partsInBox, pick, pickHelixCircle, type Hit } from '../view/pick.ts';
+import { app } from './store.svelte.ts';
+
+type Keys = Pick<MouseEvent, 'ctrlKey' | 'metaKey' | 'shiftKey'>;
+
+const toggles = (keys: Keys): boolean => keys.ctrlKey || keys.metaKey;
+const hasModifier = (keys: Keys): boolean => keys.ctrlKey || keys.metaKey || keys.shiftKey;
+
+/** A selection box is drawn with Shift, Ctrl or Cmd held, in the select mode. */
+const boxes = (keys: Keys): boolean => app.state.editModes.has('select') && hasModifier(keys);
+
+/**
+ * Shift+click on a helix circle adds the helix to the selected ones, and Ctrl+click toggles it, in every edit mode. (In
+ * the Dart version it doesn't work in the select mode, where the selection box takes the click.)
+ */
+function clickHelix(idx: number | undefined, keys: Keys): boolean {
+  if (idx === undefined || !hasModifier(keys)) return false;
+  app.dispatch({ type: 'selectHelices', helices: [idx], how: toggles(keys) ? 'toggle' : 'add' });
+  return true;
+}
+
+export function mainPointer(scene: () => MainScene | undefined): PointerHandler {
+  return {
+    boxes,
+    click(event, at, slop) {
+      const s = scene();
+      if (!s || clickHelix(pickHelixCircle(s, at, slop), event)) return;
+      clickMain(pick(s, s.design.strands, at, slop), event);
+    },
+    box(box, keys) {
+      const s = scene();
+      if (!s) return;
+      const { design, selectModes } = app.state;
+      if (!design) return;
+      const strands = design.strands.filter((strand) => isStrandSelectable(design, selectModes, strand));
+      const parts = partsInBox(s, strands, box, selectModes, false);
+      if (parts.length > 0) app.dispatch({ type: 'select', parts, how: toggles(keys) ? 'toggle' : 'add' });
+    },
+  };
+}
+
+function clickMain(hits: readonly Hit[], keys: Keys) {
+  const { design, editModes, selectModes } = app.state;
+  if (!design) return;
+  if (isSelecting(editModes)) {
+    // The top part that can be selected. A plain click selects only it, as the Dart version means to, though there it
+    // adds strands and domains to the selection.
+    for (const { strand, parts } of hits) {
+      if (!isStrandSelectable(design, selectModes, strand)) continue;
+      const part = parts.find((p) => selectModes.has(modeOf(p.kind)));
+      if (part) {
+        app.dispatch({ type: 'select', parts: [part], how: toggles(keys) ? 'toggle' : keys.shiftKey ? 'add' : 'only' });
+        return;
+      }
+    }
+    return;
+  }
+  if (editModes.has('ligate')) {
+    // the 5' or 3' end of a strand, but not the free end of an extension
+    for (const { strand, parts } of hits) {
+      const end = parts.find((p) => p.kind === 'strandEnd5p' || p.kind === 'strandEnd3p');
+      if (!end) continue;
+      const is5p = end.kind === 'strandEnd5p', ss = strand.substrands;
+      if ((is5p ? ss[0] : ss.at(-1))?.type !== 'domain') return;
+      app.dispatch({ type: 'ligate', end: { helix: end.helix, forward: end.forward, offset: end.offset, is5p } });
+      return;
+    }
+    return;
+  }
+  // Only what is on top: as in the Dart version, an end, insertion or deletion keeps clicks from the domain under it.
+  const hit = hits[0], top = hit?.parts[0];
+  if (!hit || !top) return;
+  if (editModes.has('insertion') && top.kind === 'insertion') return removeAt('removeInsertion', top);
+  if (editModes.has('deletion') && top.kind === 'deletion') return removeAt('removeDeletion', top);
+  if (top.kind !== 'domain' || hit.offset === undefined || !hit.domain) return;
+  const { start, end, helix, forward } = hit.domain, offset = hit.offset, allHelices = toggles(keys);
+  if (editModes.has('nick')) {
+    // both pieces have at least 2 bases, as in the Dart version
+    if (start + 1 < offset && offset < end - 1) app.dispatch({ type: 'nick', helix, forward, offset });
+  } else if (editModes.has('insertion')) {
+    app.dispatch({ type: 'addInsertion', helix, forward, offset, allHelices });
+  } else if (editModes.has('deletion')) {
+    app.dispatch({ type: 'addDeletion', helix, forward, offset, allHelices });
+  }
+}
+
+const removeAt = (type: 'removeInsertion' | 'removeDeletion', { helix, forward, offset }: Part) =>
+  app.dispatch({ type, helix, forward, offset });
+
+/** The side view, showing `group`. A box there selects the helices whose circles are entirely inside it. */
+export function sidePointer(group: () => string): PointerHandler {
+  const circles = () => (app.state.design ? sideCircles(app.state.design, group()) : []);
+  return {
+    boxes,
+    click(event, [x, y]: Point, slop) {
+      const hit = circles().findLast(({ cx, cy, r }) => Math.hypot(x - cx, y - cy) <= r + slop);
+      clickHelix(hit?.helix.idx, event);
+    },
+    box({ left, top, right, bottom }: Box, keys) {
+      const inside = circles().filter(({ cx, cy, r }) => cx - r >= left && cx + r <= right && cy - r >= top && cy + r <= bottom);
+      if (inside.length > 0) app.dispatch({ type: 'selectHelices', helices: inside.map((c) => c.helix.idx), how: toggles(keys) ? 'toggle' : 'add' });
+    },
+  };
+}

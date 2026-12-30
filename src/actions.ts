@@ -5,6 +5,7 @@ import type { ModificationTarget } from './reducers/modifications.ts';
 import type { StrandFields, SubstrandFields, VendorFieldsChange } from './reducers/strandFields.ts';
 import type { Design, Geometry, Grid, GridPosition, HelixGroup, Modification, Position3D } from './state/design.ts';
 import type { GroupFields, Helices, MajorTicksChange } from './reducers/helices.ts';
+import type { EditMode } from './state/editModes.ts';
 import type { Part, SelectMode } from './state/parts.ts';
 import type { Address, DomainEnd } from './state/queries.ts';
 import type { ExtensionFields } from './reducers/loopoutsExtensions.ts';
@@ -161,11 +162,12 @@ export type Action =
   /** Also selects the strands that, for each of the traits, have the same as at least one of the selected strands. */
   | { readonly type: 'selectSimilarStrands'; readonly traits: readonly StrandTrait[]; readonly excludeScaffolds: boolean }
   | { readonly type: 'selectHelices'; readonly helices: readonly number[]; readonly how: SelectHow }
-  /** Unselects everything, also helices. */
-  | { readonly type: 'clearSelection' }
+  /** Unselects everything, also helices unless `partsOnly`. */
+  | { readonly type: 'clearSelection'; readonly partsOnly?: boolean }
   /** Changing the select modes unselects all strands and their parts. */
   | { readonly type: 'toggleSelectMode'; readonly mode: SelectMode }
-  | { readonly type: 'addSelectModes'; readonly modes: readonly SelectMode[] };
+  | { readonly type: 'addSelectModes'; readonly modes: readonly SelectMode[] }
+  | { readonly type: 'toggleEditMode'; readonly mode: EditMode };
 
 /** What the Edit menu calls an action. */
 export function describeAction(action: EditAction): string {

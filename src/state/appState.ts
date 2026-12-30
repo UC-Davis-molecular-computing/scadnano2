@@ -1,4 +1,5 @@
 import type { Design } from './design.ts';
+import { DEFAULT_EDIT_MODES, type EditMode } from './editModes.ts';
 import { DEFAULT_SELECT_MODES, type Part, type SelectMode } from './parts.ts';
 import type { Address, AddressStep } from './queries.ts';
 
@@ -10,6 +11,7 @@ export interface AppState {
   readonly nextStapleColor: number;
   /** Null if nothing was pasted yet. */
   readonly lastPaste: LastPaste | null;
+  readonly editModes: ReadonlySet<EditMode>;
   readonly selectModes: ReadonlySet<SelectMode>;
   /** The selected strands and parts of strands. Keys are from `partKey`. */
   readonly selection: ReadonlyMap<string, Part>;
@@ -41,5 +43,5 @@ export const EMPTY_UNDO_REDO: UndoRedo = { undo: [], redo: [] };
 
 export const INITIAL_STATE: AppState = {
   design: null, undoRedo: EMPTY_UNDO_REDO, nextStapleColor: 0, lastPaste: null,
-  selectModes: DEFAULT_SELECT_MODES, selection: new Map(), selectedHelices: new Set(),
+  editModes: DEFAULT_EDIT_MODES, selectModes: DEFAULT_SELECT_MODES, selection: new Map(), selectedHelices: new Set(),
 };

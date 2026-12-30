@@ -49,3 +49,16 @@ export function textOnPath(out: number[], str: string, path: Polyline, style: Te
     along += w + letterSpacing * size;
   }
 }
+
+/** The box that `text` fills, from the top of the font to its bottom, as its middle, half sizes and direction. */
+export function textBox(str: string, x: number, y: number, style: TextStyle,
+  { angle = 0, anchor = 'middle', dy = 0 }: { angle?: number; anchor?: 'start' | 'middle' | 'end'; dy?: number } = {}) {
+  const { font, size, baseline = 'alphabetic', letterSpacing = 0 } = style, metrics = atlas().metrics[font];
+  const width = textWidth(metrics, printable(str), letterSpacing) * size;
+  const along = anchor === 'start' ? width / 2 : anchor === 'middle' ? 0 : -width / 2;
+  const ascent = metrics.baselines['text-before-edge'] * size, descent = -metrics.baselines.ideographic * size;
+  // the alphabetic baseline is this far below the line through (x, y)
+  const across = dy + metrics.baselines[baseline] * size + (descent - ascent) / 2;
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  return { x: x + along * cos - across * sin, y: y + along * sin + across * cos, halfWidth: width / 2, halfHeight: (ascent + descent) / 2, angle };
+}

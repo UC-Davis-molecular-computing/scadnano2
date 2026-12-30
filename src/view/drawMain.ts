@@ -11,7 +11,7 @@ import { dnaLength, domainsByHelix, majorTicks, offset3p, offset5p, offsetOfDnaI
 import type { Drawing } from './canvas.svelte.ts';
 import type { RGB } from './gpu.ts';
 import { GOLDENROD, GREEN, HOT_PINK, MAGENTA, POINT, RED, rgb, STRAND_WIDTH, type MainLayer } from './style.ts';
-import { text, textOnPath } from './text.ts';
+import { text, textOnPath, type TextStyle } from './text.ts';
 import type { ViewSettings } from './settings.svelte.ts';
 
 type Places = ReadonlyMap<number, HelixPlace>;
@@ -28,7 +28,7 @@ const sigmoid = (x: number): number => 1 / (1 + Math.exp(-x));
 const DEGREES = Math.PI / 180;
 
 /** A point of a helix's group, on the page. */
-const toPage = (place: HelixPlace, [x, y]: Point): Point => place.placement.apply(x, y);
+export const toPage = (place: HelixPlace, [x, y]: Point): Point => place.placement.apply(x, y);
 
 // ---- Helices
 
@@ -78,7 +78,7 @@ export function drawHelices(d: D, { design, places, settings }: MainScene, selec
 // ---- Strands
 
 /** The base width that the Dart version uses for most parts of strands: that of the design, not of the group. */
-const designBase = (design: Design): number => sizesOf(design.geometry).base;
+export const designBase = (design: Design): number => sizesOf(design.geometry).base;
 
 const colorOf = (substrand: Substrand, strand: Strand) => rgb(substrand.color ?? strand.color);
 
@@ -134,11 +134,8 @@ function drawStrand(d: D, scene: MainScene, strand: Strand, look: Look, which: W
       const place = places.get(substrand.helix);
       if (!place) return;
       if (which.substrand(i)) {
-        const start = baseCenter(place.y, base, offset5p(substrand), substrand.forward);
-        const end = baseCenter(place.y, base, offset3p(substrand), substrand.forward);
-        // so that the round end of the line doesn't stick out of the 3' end's triangle
-        const shrunk: Point = i === last ? [end[0] - (substrand.forward ? base / 2 : -base / 2), end[1]] : end;
-        d.add(look.lines, color, (out) => out.push(...toPage(place, start), ...toPage(place, shrunk)));
+        const [start, end] = domainLine(place, base, substrand, i === last);
+        d.add(look.lines, color, (out) => out.push(...start, ...end));
       }
       for (const { offset } of substrand.insertions) {
         if (which.insertion(i, offset)) drawInsertion(d, scene, place, substrand, offset, look, look.color ?? rgb(strand.color));
@@ -165,11 +162,20 @@ function drawStrand(d: D, scene: MainScene, strand: Strand, look: Look, which: W
   }
 }
 
+/** The line of a domain, on the page, from its 5' base to its 3' base. */
+export function domainLine(place: HelixPlace, base: number, domain: Domain, isLast: boolean): [Point, Point] {
+  const start = baseCenter(place.y, base, offset5p(domain), domain.forward);
+  const end = baseCenter(place.y, base, offset3p(domain), domain.forward);
+  // so that the round end of the line doesn't stick out of the 3' end's triangle
+  const shrunk: Point = isLast ? [end[0] - (domain.forward ? base / 2 : -base / 2), end[1]] : end;
+  return [toPage(place, start), toPage(place, shrunk)];
+}
+
 /**
  * Pairs of domains joined by a crossover, including the one that closes a circular strand, with the index of the first
  * domain of each.
  */
-function crossovers(strand: Strand): [Domain, Domain, number][] {
+export function crossovers(strand: Strand): [Domain, Domain, number][] {
   const ss = strand.substrands, pairs: [Domain, Domain, number][] = [];
   for (let i = 0; i + 1 < ss.length; i++) {
     const a = ss[i]!, b = ss[i + 1]!;
@@ -181,7 +187,7 @@ function crossovers(strand: Strand): [Domain, Domain, number][] {
 }
 
 /** On the page. Undefined if a helix is not shown. */
-function crossoverCurve({ design, places }: MainScene, prev: Domain, next: Domain): Cubic | undefined {
+export function crossoverCurve({ design, places }: MainScene, prev: Domain, next: Domain): Cubic | undefined {
   const a = places.get(prev.helix), b = places.get(next.helix);
   if (!a || !b) return undefined;
   if (a.group === b.group) {
@@ -203,7 +209,7 @@ function crossoverCurve({ design, places }: MainScene, prev: Domain, next: Domai
 }
 
 /** The curve of a loopout, on the page, from the 3' end of `prev` to the 5' end of `next`. Undefined if a helix is not shown. */
-function loopoutCurve({ design, places, settings }: MainScene, prev: Domain, next: Domain, n: number): Cubic | undefined {
+export function loopoutCurve({ design, places, settings }: MainScene, prev: Domain, next: Domain, n: number): Cubic | undefined {
   const a = places.get(prev.helix), b = places.get(next.helix);
   if (!a || !b) return undefined;
   if (a.group !== b.group) {
@@ -239,7 +245,7 @@ function loopoutCurve({ design, places, settings }: MainScene, prev: Domain, nex
  * Where an extension joins its domain, and its free end, on the page and in its group's coordinates. `base` is the base
  * width used for the joint. Undefined if its helix is not shown.
  */
-function extensionEnds({ design, places }: MainScene, strand: Strand, i: number, base = designBase(design)) {
+export function extensionEnds({ design, places }: MainScene, strand: Strand, i: number, base = designBase(design)) {
   const extension = strand.substrands[i] as Extension, is5p = i === 0;
   const adjacent = strand.substrands[is5p ? 1 : i - 1] as Domain, place = places.get(adjacent.helix);
   if (!place) return undefined;
@@ -255,53 +261,64 @@ function extensionEnds({ design, places }: MainScene, strand: Strand, i: number,
   };
 }
 
-const END_SIZE = 9.5, END_CORNER = 1.5, TRIANGLE = 5.2;
+export const END_SIZE = 9.5;
+const END_CORNER = 1.5, TRIANGLE = 5.2;
 
 /** An end of a strand or a domain: the 5' or 3' end of substrand `i`, which is the free end if it is an extension. */
-interface EndAt { readonly i: number; readonly is5p: boolean }
+export interface EndAt { readonly i: number; readonly is5p: boolean }
 
 /** The ends that the Dart version shows, those of the strand; the ends of its other domains are only shown when selected. */
 const visibleEnds = (strand: Strand): EndAt[] => [{ i: 0, is5p: true }, { i: strand.substrands.length - 1, is5p: false }];
 
+/**
+ * Where an end is drawn: its middle in its group's coordinates, how much it is turned there (for the free end of an
+ * extension), and for a 3' end the corners of its triangle on the page. Undefined if its helix is not shown.
+ */
+export function endShape(scene: MainScene, strand: Strand, { i, is5p }: EndAt) {
+  const { design, places } = scene, base = designBase(design), substrand = strand.substrands[i];
+  let end: { place: HelixPlace; at: Point; forward: boolean; rotation: number } | undefined;
+  if (substrand?.type === 'domain') {
+    const place = places.get(substrand.helix);
+    if (place) end = { place, at: baseCenter(place.y, base, is5p ? offset5p(substrand) : offset3p(substrand), substrand.forward), forward: substrand.forward, rotation: 0 };
+  } else if (substrand?.type === 'extension') {
+    const e = extensionEnds(scene, strand, i);
+    if (e) {
+      // turns the shape so that it points along the extension
+      let x = Math.cos(substrand.displayAngle * DEGREES);
+      const y = -Math.sin(substrand.displayAngle * DEGREES);
+      if (!e.adjacent.forward) x = -x;
+      if (e.adjacent.forward === is5p) x = -x;
+      end = { place: e.place, at: e.freeLocal, forward: e.adjacent.forward, rotation: Math.atan2(y, x) };
+    }
+  }
+  if (!end) return undefined;
+  const { place, at: [x, y], forward, rotation } = end, s = TRIANGLE, sign = forward ? 1 : -1;
+  const corners: Point[] = [[x + sign * s, y], [x - sign * 0.95 * s, y + s], [x - sign * 0.95 * s, y - s]];
+  // SVG turns it about the middle of its bounding box
+  const cx = x + sign * 0.025 * s, cos = Math.cos(rotation), sin = Math.sin(rotation);
+  const triangle = corners.map(([px, py]): Point => toPage(place, [cx + (px - cx) * cos - (py - y) * sin, y + (px - cx) * sin + (py - y) * cos]));
+  return { ...end, substrand: substrand!, triangle };
+}
+
 /** The square of a 5' end, the triangle of a 3' end. Selected, they are pink with a red outline, or keep their color. */
 function drawEnds(d: D, scene: MainScene, strand: Strand, ends: readonly EndAt[], look: Look) {
-  const { design, places } = scene, base = designBase(design), ss = strand.substrands, selected = look !== NORMAL;
-  for (const { i, is5p } of ends) {
-    const substrand = ss[i];
-    let end: { place: HelixPlace; at: Point; forward: boolean; rotation: number } | undefined;
-    if (substrand?.type === 'domain') {
-      const place = places.get(substrand.helix);
-      if (place) end = { place, at: baseCenter(place.y, base, is5p ? offset5p(substrand) : offset3p(substrand), substrand.forward), forward: substrand.forward, rotation: 0 };
-    } else if (substrand?.type === 'extension') {
-      const e = extensionEnds(scene, strand, i);
-      if (e) {
-        // turns the shape so that it points along the extension
-        let x = Math.cos(substrand.displayAngle * DEGREES);
-        const y = -Math.sin(substrand.displayAngle * DEGREES);
-        if (!e.adjacent.forward) x = -x;
-        if (e.adjacent.forward === is5p) x = -x;
-        end = { place: e.place, at: e.freeLocal, forward: e.adjacent.forward, rotation: Math.atan2(y, x) };
-      }
-    }
-    if (!end) continue;
-    const { place, at, forward, rotation } = end, color = look.color ?? colorOf(substrand!, strand);
+  const selected = look !== NORMAL;
+  for (const end of ends) {
+    const shape = endShape(scene, strand, end);
+    if (!shape) continue;
+    const { place, at, rotation, substrand, triangle } = shape, color = look.color ?? colorOf(substrand, strand);
     // a stroke of 1pt, half inside and half outside the shape
     const rim = selected && look.color ? POINT / 2 : 0;
     const angle = place.placement.angle + rotation;
-    if (is5p) {
+    if (end.is5p) {
       const box = (layer: MainLayer, c: RGB, grow: number) => d.add(layer, c, (out) =>
         out.push(...toPage(place, at), END_SIZE + 2 * grow, END_SIZE + 2 * grow, angle, Math.max(0, END_CORNER + grow)));
       if (rim) box('selectedEndRims5p', RED, rim);
       box(selected ? 'selectedEnds5p' : 'ends5p', color, -rim);
       continue;
     }
-    const s = TRIANGLE, sign = forward ? 1 : -1, [x, y] = at;
-    const corners: Point[] = [[x + sign * s, y], [x - sign * 0.95 * s, y + s], [x - sign * 0.95 * s, y - s]];
-    // SVG turns it about the middle of its bounding box
-    const cx = x + sign * 0.025 * s, cos = Math.cos(rotation), sin = Math.sin(rotation);
-    const turned = corners.map(([px, py]): Point => toPage(place, [cx + (px - cx) * cos - (py - y) * sin, y + (px - cx) * sin + (py - y) * cos]));
-    if (rim) d.add('selectedEndRims3p', RED, (out) => { for (const p of grown(turned, rim)) out.push(...p); });
-    d.add(selected ? 'selectedEnds3p' : 'ends3p', color, (out) => { for (const p of grown(turned, -rim)) out.push(...p); });
+    if (rim) d.add('selectedEndRims3p', RED, (out) => { for (const p of grown(triangle, rim)) out.push(...p); });
+    d.add(selected ? 'selectedEnds3p' : 'ends3p', color, (out) => { for (const p of grown(triangle, -rim)) out.push(...p); });
   }
 }
 
@@ -319,7 +336,7 @@ function grown(corners: readonly Point[], by: number): Point[] {
 }
 
 /** The two halves of the loop, on the page. */
-function insertionLoop(place: HelixPlace, domain: Domain, offset: number, rightSideUp: boolean): [Cubic, Cubic] {
+export function insertionLoop(place: HelixPlace, domain: Domain, offset: number, rightSideUp: boolean): [Cubic, Cubic] {
   const base = place.sizes.base, [x0, y0] = baseCenter(place.y, base, offset, domain.forward);
   let dx1 = base, dx2 = 0.5 * base, dy = 2 * base;
   if (rightSideUp && !domain.forward) { dx1 = -dx1; dx2 = -dx2; }
@@ -422,10 +439,22 @@ export function drawModifications(d: D, scene: MainScene, strands: readonly Stra
   }
 }
 
-/** Draws all modifications of a strand, or only those that `which` accepts in pink, as the Dart version's selected ones. */
-function drawStrandModifications(d: D, scene: MainScene, strand: Strand, which?: (kind: Part['kind'], baseIdx?: number) => boolean) {
-  const { places, settings } = scene, ss = strand.substrands;
-  const at = (domain: Domain, offset: number, modification: Modification, extensionIndex?: number, shift = 0) => {
+/** A modification as drawn: where its base is, in its group's coordinates, and which part of the strand it is. */
+export interface ModificationAt {
+  readonly kind: 'modification5p' | 'modification3p' | 'modificationInt';
+  /** Only for internal ones: the index of the base in the strand. */
+  readonly baseIdx?: number;
+  readonly modification: Modification;
+  readonly place: HelixPlace;
+  readonly at: Point;
+  readonly forward: boolean;
+}
+
+/** The modifications of a strand that are drawn, on shown helices. */
+export function modificationsOf(scene: MainScene, strand: Strand): ModificationAt[] {
+  const { places } = scene, ss = strand.substrands, result: ModificationAt[] = [];
+  const add = (kind: ModificationAt['kind'], domain: Domain, offset: number, modification: Modification,
+    { extensionIndex, shift = 0, baseIdx }: { extensionIndex?: number; shift?: number; baseIdx?: number } = {}) => {
     const place = places.get(domain.helix);
     if (!place) return;
     const base = place.sizes.base;
@@ -435,47 +464,60 @@ function drawStrandModifications(d: D, scene: MainScene, strand: Strand, which?:
       const e = extensionEnds(scene, strand, extensionIndex, base);
       if (e) pos = e.freeLocal;
     }
-    drawModification(d, place, [pos[0] + shift * base, pos[1]], domain.forward, modification, settings, which !== undefined);
+    result.push({ kind, ...(baseIdx !== undefined && { baseIdx }), modification, place, at: [pos[0] + shift * base, pos[1]], forward: domain.forward });
   };
   const domains = ss.filter((s): s is Domain => s.type === 'domain'), first = domains[0], last = domains.at(-1);
-  if (strand.modification5p && first && (!which || which('modification5p'))) {
-    at(first, offset5p(first), strand.modification5p, ss[0]?.type === 'extension' ? 0 : undefined);
+  if (strand.modification5p && first) {
+    add('modification5p', first, offset5p(first), strand.modification5p, ss[0]?.type === 'extension' ? { extensionIndex: 0 } : {});
   }
-  if (strand.modification3p && last && (!which || which('modification3p'))) {
-    at(last, offset3p(last), strand.modification3p, ss.at(-1)?.type === 'extension' ? ss.length - 1 : undefined);
+  if (strand.modification3p && last) {
+    add('modification3p', last, offset3p(last), strand.modification3p, ss.at(-1)?.type === 'extension' ? { extensionIndex: ss.length - 1 } : {});
   }
   let start = 0;
   for (const { substrand, modifications } of toPieces(strand)) {
     // the Dart version doesn't draw them on loopouts and extensions
     if (substrand.type === 'domain') {
       for (const [idx, modification] of modifications) {
-        if (which && !which('modificationInt', start + idx)) continue;
         // one that is not attached to a base is between this base and the next
-        at(substrand, offsetOfDnaIndex(substrand, idx), modification, undefined, modification.allowedBases ? 0 : 0.5);
+        add('modificationInt', substrand, offsetOfDnaIndex(substrand, idx), modification, { shift: modification.allowedBases ? 0 : 0.5, baseIdx: start + idx });
       }
     }
     start += dnaLength(substrand);
   }
+  return result;
+}
+
+/** Draws all modifications of a strand, or only those that `which` accepts in pink, as the Dart version's selected ones. */
+function drawStrandModifications(d: D, scene: MainScene, strand: Strand, which?: (kind: Part['kind'], baseIdx?: number) => boolean) {
+  for (const m of modificationsOf(scene, strand)) {
+    if (!which || which(m.kind, m.baseIdx)) drawModification(d, m, scene.settings, which !== undefined);
+  }
+}
+
+/** Where a modification's text is, on the page, with its style, and the zigzag connector to its base if it has one. */
+export function modificationText({ place, at: [x, y], forward, modification }: ModificationAt, settings: ViewSettings) {
+  const base = place.sizes.base, step = (forward ? -1 : 1) * 0.45 * base, length = modification.connectorLength;
+  const connector = settings.showModificationConnectors;
+  const zigzag: [Point, Point][] = [];
+  if (connector) {
+    for (let i = 0; i < length; i++) {
+      zigzag.push([toPage(place, [x - (i % 2) * base / 3, y + i * step]), toPage(place, [x - ((i + 1) % 2) * base / 3, y + (i + 1) * step])]);
+    }
+  }
+  const baseline = !connector ? 'middle' : forward ? 'alphabetic' : 'hanging';
+  const style = { font: 'sansBold', size: settings.modificationFontSize, baseline } as const;
+  return { zigzag, at: toPage(place, [x, connector ? y + step * length : y]), style, angle: place.placement.angle };
 }
 
 /**
  * A modification's text, and its connector to the base. A selected one only has its text drawn again, in pink: the
  * Dart version gives it a wide pink outline, which covers the letters.
  */
-function drawModification(d: D, place: HelixPlace, [x, y]: Point, forward: boolean, modification: Modification, settings: ViewSettings, selected: boolean) {
-  const base = place.sizes.base, step = (forward ? -1 : 1) * 0.45 * base, length = modification.connectorLength;
-  const connector = settings.showModificationConnectors;
-  if (connector && !selected) {
-    for (let i = 0; i < length; i++) {
-      const a = toPage(place, [x - (i % 2) * base / 3, y + i * step]), b = toPage(place, [x - ((i + 1) % 2) * base / 3, y + (i + 1) * step]);
-      d.items('modificationConnectors').push(...a, ...b);
-    }
-  }
-  const baseline = !connector ? 'middle' : forward ? 'alphabetic' : 'hanging';
-  const style = { font: 'sansBold', size: settings.modificationFontSize, baseline } as const;
-  const where = [...toPage(place, [x, connector ? y + step * length : y]), style, { angle: place.placement.angle }] as const;
-  if (selected) d.add('selectedModificationTexts', HOT_PINK, (out) => text(out, modification.displayText, ...where));
-  else text(d.items('modificationTexts'), modification.displayText, ...where);
+function drawModification(d: D, m: ModificationAt, settings: ViewSettings, selected: boolean) {
+  const { zigzag, at, style, angle } = modificationText(m, settings), str = m.modification.displayText;
+  if (!selected) for (const [a, b] of zigzag) d.items('modificationConnectors').push(...a, ...b);
+  if (selected) d.add('selectedModificationTexts', HOT_PINK, (out) => text(out, str, ...at, style, { angle }));
+  else text(d.items('modificationTexts'), str, ...at, style, { angle });
 }
 
 // ---- Warning stars
@@ -590,8 +632,18 @@ export function drawNames(d: D, scene: MainScene, strands: readonly Strand[]) {
   }
 }
 
-function drawStrandNames(d: D, scene: MainScene, strand: Strand) {
-  const { design, places, settings: s } = scene, base = designBase(design);
+/** A text placed as `text` places it. */
+export interface PlacedText {
+  readonly str: string;
+  readonly at: Point;
+  readonly style: TextStyle;
+  readonly angle: number;
+  readonly dy: number;
+}
+
+/** The names and labels of a strand and its domains, which are drawn by their domains. */
+export function domainTexts(scene: MainScene, strand: Strand): PlacedText[] {
+  const { design, places, settings: s } = scene, base = designBase(design), result: PlacedText[] = [];
   // rows of other text between the domain and this text, as the Dart version counts them, whether or not there is any
   const rows = (...shown: boolean[]) => shown.filter(Boolean).length;
   /** Above the middle of a forward domain, or below a reverse one. */
@@ -600,9 +652,11 @@ function drawStrandNames(d: D, scene: MainScene, strand: Strand) {
     if (!place) return;
     const start = baseCenter(place.y, base, domain.start, domain.forward), end = baseCenter(place.y, base, domain.end - 1, domain.forward);
     const dy = (0.7 + row) * base;
-    text(d.items('names'), str, ...toPage(place, [(start[0] + end[0]) / 2, start[1]]),
-      { font: 'sans', size, baseline: domain.forward ? 'alphabetic' : 'hanging' },
-      { angle: place.placement.angle, dy: domain.forward ? -dy : dy });
+    result.push({
+      str, at: toPage(place, [(start[0] + end[0]) / 2, start[1]]),
+      style: { font: 'sans', size, baseline: domain.forward ? 'alphabetic' : 'hanging' },
+      angle: place.placement.angle, dy: domain.forward ? -dy : dy,
+    });
   };
   const first = strand.substrands.find((ss): ss is Domain => ss.type === 'domain');
   if (first && s.showStrandNames && strand.name !== undefined) {
@@ -611,14 +665,25 @@ function drawStrandNames(d: D, scene: MainScene, strand: Strand) {
   if (first && s.showStrandLabels && strand.label !== undefined) {
     onDomain(first, strand.label, s.strandLabelFontSize, rows(s.showDna, s.showStrandNames, s.showDomainNames, s.showDomainLabels));
   }
+  for (const substrand of strand.substrands) {
+    if (substrand.type !== 'domain') continue;
+    if (s.showDomainNames && substrand.name !== undefined) onDomain(substrand, substrand.name, s.domainNameFontSize, rows(s.showDna));
+    if (s.showDomainLabels && substrand.label !== undefined) onDomain(substrand, substrand.label, s.domainNameFontSize, rows(s.showDna, s.showDomainNames));
+  }
+  return result;
+}
+
+function drawStrandNames(d: D, scene: MainScene, strand: Strand) {
+  const { design, settings: s } = scene, base = designBase(design);
+  for (const { str, at, style, angle, dy } of domainTexts(scene, strand)) text(d.items('names'), str, ...at, style, { angle, dy });
   strand.substrands.forEach((substrand, i) => {
+    if (substrand.type === 'domain') return;
     const named: [boolean, string | undefined, number][] = [
-      [s.showDomainNames, substrand.name, rows(s.showDna)],
-      [s.showDomainLabels, substrand.label, rows(s.showDna, s.showDomainNames)],
+      [s.showDomainNames, substrand.name, s.showDna ? 1 : 0],
+      [s.showDomainLabels, substrand.label, (s.showDna ? 1 : 0) + (s.showDomainNames ? 1 : 0)],
     ];
     for (const [show, str, row] of named) {
       if (!show || str === undefined) continue;
-      if (substrand.type === 'domain') { onDomain(substrand, str, s.domainNameFontSize, row); continue; }
       const path = pathOf(scene, strand, i);
       // to the left of the path's direction, so above a path going right
       if (path) textOnPath(d.items('pathNames'), str, path, { font: 'sans', size: s.domainNameFontSize, baseline: 'ideographic' }, -0.1 * base - base * row);

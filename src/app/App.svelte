@@ -9,6 +9,9 @@
   import { drawSide } from '../view/drawSide.ts';
   import { settings, type BasePairDisplay, type ViewSettings } from '../view/settings.svelte.ts';
   import AxisArrows from './AxisArrows.svelte';
+  import { handleKey } from './keys.ts';
+  import ModeButtons from './ModeButtons.svelte';
+  import { mainPointer, sidePointer } from './mouse.ts';
   import { MAIN_LAYERS, SIDE_LAYERS, type MainLayer, type SideLayer } from '../view/style.ts';
   import { chooseFile, EXAMPLES, loaded, loadExample, loadFile } from './files.svelte.ts';
   import { app } from './store.svelte.ts';
@@ -25,6 +28,9 @@
   const selectedHelices = $derived(app.state.selectedHelices);
   const selection = $derived(app.state.selection);
   const scene: MainScene | undefined = $derived(design ? { design, places: placeHelices(design, settings.onlyDisplaySelectedHelices ? selectedHelices : undefined), settings } : undefined);
+
+  const mainClicks = mainPointer(() => scene);
+  const sideClicks = sidePointer(() => shownGroup);
 
   /** Strands are drawn in batches, so that the GPU gets fewer, larger buffers. */
   const BATCH = 250;
@@ -106,6 +112,8 @@
     if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'o') {
       event.preventDefault();
       chooseFile();
+    } else if (design && handleKey(event, shownGroup)) {
+      event.preventDefault();
     }
   }
 
@@ -185,14 +193,15 @@
           {#each [...design.groups.keys()] as name}<option>{name}</option>{/each}
         </select>
       {/if}
-      <View styles={SIDE_LAYERS} draw={drawSideView} fitWhen={[loaded.count, shownGroup]} />
+      <View styles={SIDE_LAYERS} draw={drawSideView} fitWhen={[loaded.count, shownGroup]} pointer={sideClicks} />
       {#if settings.showAxisArrows}<AxisArrows view="side" />{/if}
     </div>
     <div class="separator" role="separator" onpointerdown={dragSeparator}></div>
     <div class="main">
-      <View styles={MAIN_LAYERS} draw={drawMain} fitWhen={loaded.count} />
+      <View styles={MAIN_LAYERS} draw={drawMain} fitWhen={loaded.count} pointer={mainClicks} />
       {#if settings.showAxisArrows}<AxisArrows view="main" />{/if}
     </div>
+    <ModeButtons />
   </div>
   <footer>{loaded.filename}</footer>
 {/if}

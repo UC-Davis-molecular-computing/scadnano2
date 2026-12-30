@@ -1,6 +1,6 @@
 # Plan: rewrite scadnano in TypeScript with a WebGL main view
 
-Status: draft, December 2026. The Phase 0 prototypes are built and measured on one laptop. Phase 1 has ported every edit except autostaple, and Phase 2 shows designs as the Dart version does; editing with the mouse is next.
+Status: draft, December 2026. The Phase 0 prototypes are built and measured on one laptop. Phase 1 has ported every edit except autostaple, and Phase 2 shows designs as the Dart version does; selecting and simple edits with the mouse work, and drags are next.
 
 ## Goal
 
@@ -286,7 +286,18 @@ It was compared by eye with the Dart app on the examples. Known differences:
 - **Selection.** Selected parts are drawn again on top of the others, so that selecting redraws only them. A selected crossover therefore shows a little of its strand's color under the pink, and there is no drop shadow. A selected modification's text turns pink; the Dart version's wide pink outline covers the letters.
 - **Font sizes** keep the Dart defaults for now; the menu has no fields for them yet.
 
-Next: editing with the mouse.
+**Editing with the mouse** has started:
+- the select-mode and edit-mode buttons right of the main view, with the Dart version's icons, and their keys (s, r, p, n, l, i, d, m, and Alt with a letter for select modes);
+- clicking selects the top part under the pointer that the select modes allow: alone, or added with Shift, or toggled with Ctrl or Cmd. Shift or Ctrl and a drag draw a selection box, which selects what is entirely inside it, or helices in the side view. Shift or Ctrl and a click on a helix circle select the helix, in both views;
+- nick, ligate, insertion and deletion by clicking, Ctrl+click adding an insertion or deletion on all helices of the group;
+- Esc, Delete, undo and redo (Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y), and select all (Ctrl+A, with Shift only in the group shown in the side view).
+
+Picking tests every shape of every strand, which takes well under a millisecond for the examples; the grid index from Phase 0 can come in if large designs need it. Differences from the Dart version, where it has bugs:
+- A plain click on a strand or domain selects only it. The Dart version adds it to the selection, though its code means to select only it.
+- Shift or Ctrl and a click on a helix circle works in the select mode too, where in the Dart version the selection box takes the click.
+- A click selects the top part that can be selected, so in the domain mode a click on a domain's first or last base selects the domain; in the Dart version the end, hidden there, takes the click.
+
+Next: drags (moving strands, domains and ends, the slice bar), the pencil, rope select, moving groups, context menus, copy and paste, and saving the modes and settings.
 
 ## Phase 3: remaining features
 
@@ -297,7 +308,6 @@ Work through the feature list below. Each item is marked keep, drop or later bef
 - Publish at a separate address beside the current app, and invite a few colleagues with large designs.
 - Switch when every "keep" feature is done and no data-loss bugs are open.
 - Keep the old version available at its own address.
-- Release it as scadnano version 1.0.0, and rename the local folder from scadnano2 to scadnano1. Claude Code keeps a project's memory and session history in a folder named after its path, so copy that folder to the new path's name, or start fresh, and open new sessions from the new path.
 
 ---
 
