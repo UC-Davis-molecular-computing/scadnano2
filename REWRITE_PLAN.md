@@ -1,6 +1,6 @@
 # Plan: rewrite scadnano in TypeScript with a WebGL main view
 
-Status: draft, December 2026. The Phase 0 prototypes are built and measured on one laptop. Phase 1 has ported every edit except autostaple, and Phase 2 shows designs as the Dart version does; selecting and simple edits with the mouse work, and drags are next.
+Status: draft, December 2026. The Phase 0 prototypes are built and measured on one laptop. Phase 1 has ported every edit, and Phase 2 shows designs as the Dart version does; selecting and simple edits with the mouse work, and drags are next.
 
 ## Goal
 
@@ -259,7 +259,7 @@ Not tried yet: opening files from a menu, dialogs with many dependent fields, th
 
 **So far:** design data, reading and writing `.sc` files, nick, ligate, crossovers, moving crossovers and loopouts to other strands, selecting, moving, copying, pasting and deleting strands, deleting parts of strands, insertions, deletions, loopouts and extensions, moving domains and their ends, assigning and removing DNA, naming domains after bound domains, modifications, names, labels and colors, scaffolds, vendor fields, converting extensions to domains, drawing new strands, joining ends by several crossovers at once, mirroring strands, adding and removing helices, helix offsets, major ticks, rolls (also fitted to crossovers), indices and positions, adding, changing and removing groups, grids, moving helices to other groups, geometry, undo and redo, with their tests. Loading, saving and random edits agree with the Dart version on all example designs, except where the Dart version has a bug; `test/compare/intendedDifferences.ts` lists these. Edits use readonly types and spread. Immer and Redux Toolkit are not added yet.
 
-**Still to port:** autostaple, from the Dart version's `Design.autostaple()` (itself translated from cadnano2, and also in the Python package), compared with Dart like the other edits. It comes after the read-only view.
+Autostaple (`src/reducers/autostaple.ts`) follows cadnano2, and `test/compare/autostaple.ts` compares it with Dart's. Its staples get the complement of the scaffold's DNA, and its insertions, which Dart's do not. The other differences are listed at the top of that file.
 
 **Next:** settings, then the first page with the WebGL view. Dragging helix groups and the free ends of extensions comes with the view.
 
@@ -310,7 +310,7 @@ Picking tests every shape of every strand, which takes well under a millisecond 
 - what is under the pointer: what a click would select glows, as selected parts do, there is an arrow over anything that can be clicked, and tooltips in the views, menus, dialogs and mode buttons say what the Dart version's do. The differences are listed at the top of src/app/hover.svelte.ts. The View menu has the Dart version's submenus; still missing is oxView. Inverting the y-axis also inverts the positions and pitches of helix groups, which the Dart version leaves as they are. Menus are lists of items (`src/app/barMenus.ts`, `src/app/menus.ts`), drawn by one component.
 
 - saving the design, the modes, the settings and the selected helices in the browser (`src/app/storage.svelte.ts`), so that they come back on reload, with the Dart version's options for when. The differences are listed at the top of that file.
-- copying and pasting strands, with the mouse and automatically (`src/app/clipboard.svelte.ts`), and the Edit menu, except autostaple, autobreak, and setting helix coordinates based on crossovers (see "Decide").
+- copying and pasting strands, with the mouse and automatically (`src/app/clipboard.svelte.ts`), and the Edit menu, except autobreak and setting helix coordinates based on crossovers (see "Decide").
 
 - saving files with Ctrl+S, as downloads, with a `*` in the title and a warning on exit while there are unsaved changes.
 
@@ -322,7 +322,7 @@ Relaxing rolls counts an insertion or deletion at the last offset of a domain, n
 
 The views and the selected strands can be exported as SVG files (`src/app/exportSvg.ts`), and the selected strands copied as an image. `src/view/svg.ts` turns the same lists of shapes that the views draw into SVG, one group per layer, so what is hidden is not in the file (https://github.com/UC-Davis-molecular-computing/scadnano/issues/178).
 
-Next: autostaple, and the embedded oxView view.
+Next: the embedded oxView view.
 
 ### Saving to the opened file
 

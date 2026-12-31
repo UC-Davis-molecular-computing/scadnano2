@@ -129,6 +129,8 @@ export type EditAction =
   | { readonly type: 'assignDnaComplementsFromBoundStrands'; readonly strands: readonly Address[] }
   | { readonly type: 'removeDna'; readonly strands: readonly Address[]; readonly alsoBound: boolean }
   | { readonly type: 'removeAllDna' }
+  /** Replaces all staples by long ones along the whole scaffold. */
+  | { readonly type: 'autostaple' }
   /** Names domains after the bound domains with the same start and end: `a*` after `a`, and `a` after `a*`. */
   | { readonly type: 'assignDomainNameComplementsFromBoundStrands'; readonly strands: readonly Address[] }
   | { readonly type: 'assignDomainNameComplementsFromBoundDomains'; readonly domains: readonly Address[] }
@@ -238,6 +240,7 @@ export function describeAction(action: EditAction): string {
     case 'removeDna': case 'removeAllDna': return 'remove DNA sequence';
     case 'assignDomainNameComplementsFromBoundStrands': return 'assign domain name complement from bound strands';
     case 'assignDomainNameComplementsFromBoundDomains': return 'assign domain name complement from bound domains';
+    case 'autostaple': return 'autostaple';
     case 'replaceDesign': return 'load changed file';
     case 'batch': return action.description;
   }

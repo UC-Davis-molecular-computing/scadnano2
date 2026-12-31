@@ -1014,7 +1014,9 @@ String run(String json, String actions_json) {
       if (group != null) {
         state = state.rebuild((b) => b..ui_state.storables.displayed_group_name = group);
       }
-      state = apply(state, map);
+      state = map['type'] == 'autostaple'
+          ? app_state_reducer(state, actions.NewDesignSet(state.design.autostaple(), 'autostaple'))
+          : apply(state, map);
       results.add(json_encode(state.design));
     }
     return jsonEncode({'ok': results});

@@ -230,3 +230,21 @@ test('where a menu opens at the press, as on a Mac, the view does not go on pann
   expect(send('contextmenu', 300, true)).toBe(true);
   expect(canvas.style.cursor).toBe('grab');
 });
+
+test('Autostaple in the Edit menu adds staples, or says why it cannot', async () => {
+  const alerts = vi.spyOn(window, 'alert').mockImplementation(() => {});
+  const autostaple = async () => {
+    await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+    await item('Autostaple (experimental)').click();
+  };
+  await autostaple();
+  await expect.poll(() => alerts.mock.calls).toEqual([[expect.stringContaining('no scaffold')]]);
+  expect(app.state.undoRedo.undo).toHaveLength(0);
+
+  app.dispatch({ type: 'setScaffold', strands: [{ helix: 0, offset: 0, forward: true }], isScaffold: true });
+  await autostaple();
+  await expect.poll(() => app.state.design!.strands.map(({ isScaffold }) => isScaffold)).toEqual([true, false]);
+  expect(app.state.undoRedo.undo.at(-1)!.description).toBe('autostaple');
+  expect(alerts).toHaveBeenCalledTimes(1);
+  alerts.mockRestore();
+});

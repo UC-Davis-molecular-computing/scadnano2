@@ -1,7 +1,8 @@
 // The menus of the menu bar, arranged as in the Dart version, with its explanations as tooltips.
 
+import { autostapleOrProblem } from '../reducers/autostaple.ts';
 import { isSelecting } from '../state/editModes.ts';
-import { DEFAULT_GEOMETRY } from '../state/design.ts';
+import { DEFAULT_GEOMETRY, DEFAULT_STRAND_COLOR } from '../state/design.ts';
 import { domainsOf, type DomainEnd } from '../state/queries.ts';
 import type { UndoItem } from '../state/appState.ts';
 import { settings } from '../view/settings.svelte.ts';
@@ -211,7 +212,18 @@ export function editMenu(): MenuItem[] {
         + '- minor groove angle: the angle in degrees of the minor groove, when looking at the helix in the direction of its long axis. '
         + `Default ${minorGrooveAngle} degrees`,
     },
+    {
+      label: 'Autostaple (experimental)', separated: true, disabled: !design, run: autostaple,
+      title: 'Removes all staple strands and puts long “precursor” staples everywhere the scaffold appears.\n\n'
+        + 'WARNING: this is an experimental feature and may be modified or removed. It uses cadnano’s rules, so it only works on square and honeycomb grids.',
+    },
   ];
+}
+
+function autostaple(): void {
+  const result = autostapleOrProblem(app.state.design!, () => DEFAULT_STRAND_COLOR);
+  if (typeof result === 'string') alert(result);
+  else app.dispatch({ type: 'autostaple' });
 }
 
 export function viewMenu(): MenuItem[] {

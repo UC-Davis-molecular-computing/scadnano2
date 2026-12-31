@@ -19,3 +19,9 @@ node test/compare/compare.ts <reference.js> <Dart repository> [edits per design]
 ```
 
 It takes about a minute. A different seed gives different edits.
+
+`autostaple.ts` does the same for autostaple, on the example designs and on random scaffolds:
+
+```
+node test/compare/autostaple.ts <reference.js> [number of random scaffolds] [seed]
+```
