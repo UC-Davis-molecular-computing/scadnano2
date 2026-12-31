@@ -310,7 +310,7 @@ Picking tests every shape of every strand, which takes well under a millisecond 
 - what is under the pointer: what a click would select glows, as selected parts do, there is an arrow over anything that can be clicked, and tooltips in the views, menus, dialogs and mode buttons say what the Dart version's do. The differences are listed at the top of src/app/hover.svelte.ts. The View menu has the Dart version's submenus; still missing is oxView. Inverting the y-axis also inverts the positions and pitches of helix groups, which the Dart version leaves as they are. Menus are lists of items (`src/app/barMenus.ts`, `src/app/menus.ts`), drawn by one component.
 
 - saving the design, the modes, the settings and the selected helices in the browser (`src/app/storage.svelte.ts`), so that they come back on reload, with the Dart version's options for when. The differences are listed at the top of that file.
-- copying and pasting strands, with the mouse and automatically (`src/app/clipboard.svelte.ts`), and the Edit menu, except copying an image, autostaple, autobreak, and setting helix coordinates based on crossovers (see "Decide").
+- copying and pasting strands, with the mouse and automatically (`src/app/clipboard.svelte.ts`), and the Edit menu, except autostaple, autobreak, and setting helix coordinates based on crossovers (see "Decide").
 
 - saving files with Ctrl+S, as downloads, with a `*` in the title and a warning on exit while there are unsaved changes.
 
@@ -318,9 +318,13 @@ Files of cadnano version 2 can be opened too (`src/state/readCadnano.ts`), and k
 
 The Export menu has cadnano version 2 (`src/state/writeCadnano.ts`), without the wrong links that the Dart version writes (https://github.com/UC-Davis-molecular-computing/scadnano/issues/1248). It also has the DNA sequences (`src/state/exportDna.ts`), as text or as Excel files for IDT's plates.
 
-Next: exporting SVG files, then saving to the opened file (below).
+Relaxing rolls counts an insertion or deletion at the last offset of a domain, next to a crossover, so that inlining it changes no roll (https://github.com/UC-Davis-molecular-computing/scadnano-python-package/issues/385).
 
-### To do after SVG export: saving to the opened file
+The views and the selected strands can be exported as SVG files (`src/app/exportSvg.ts`), and the selected strands copied as an image. `src/view/svg.ts` turns the same lists of shapes that the views draw into SVG, one group per layer, so what is hidden is not in the file (https://github.com/UC-Davis-molecular-computing/scadnano/issues/178).
+
+Next: saving to the opened file (below).
+
+### To do: saving to the opened file
 
 With the browser's [File System API](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API), scadnano should save and reload files as desktop programs do. This is for https://github.com/UC-Davis-molecular-computing/scadnano/issues/619 and https://github.com/UC-Davis-molecular-computing/scadnano/issues/292. "The file" below is the local file that belongs to the design, or none.
 

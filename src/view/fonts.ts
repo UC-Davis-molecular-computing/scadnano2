@@ -20,7 +20,7 @@ export const ATLAS = {
   baseline: 0.7,
 } as const;
 /** Of the font size: the Dart version's outline is 0.7 pixels around 12-pixel letters. */
-const HALO = 0.7 / 12;
+export const HALO = 0.7 / 12;
 
 /** As SVG's dominant-baseline: which line of the text goes through the given point. */
 export type Baseline = 'alphabetic' | 'middle' | 'central' | 'hanging' | 'ideographic' | 'text-before-edge';

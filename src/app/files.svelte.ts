@@ -47,15 +47,16 @@ export function saveFile() {
 
 /** Offers a file to save, with this text or these bytes. */
 export function download(content: string | Uint8Array<ArrayBuffer>, filename: string) {
-  const type = typeof content === 'string' ? 'text/plain' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  const type = filename.endsWith('.svg') ? 'image/svg+xml' : typeof content === 'string' ? 'text/plain' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   const url = URL.createObjectURL(new Blob([content], { type }));
   Object.assign(document.createElement('a'), { href: url, download: filename }).click();
   // the browser may read it a little later
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-/** The name of the design's file, with another extension. */
-export const nameWithExtension = (extension: string): string => `${(loaded.filename ?? 'design').replace(/\.[^.]*$/, '')}.${extension}`;
+/** The name of the design's file, with another extension, and something added before it. */
+export const nameWithExtension = (extension: string, added = ''): string =>
+  `${(loaded.filename ?? 'design').replace(/\.[^.]*$/, '')}${added}.${extension}`;
 
 /** The design stays unsaved, because cadnano can't store all of it. */
 export function exportCadnano(whitespace: boolean) {

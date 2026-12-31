@@ -5,6 +5,7 @@ import { END_MODES, type SelectMode } from '../state/parts.ts';
 import { domainsByHelix } from '../state/queries.ts';
 import { cancelPaste, clipboard, copyStrands } from './clipboard.svelte.ts';
 import { askSelectSimilar } from './editDialogs.ts';
+import { copyImage } from './exportSvg.ts';
 import { cancelPencil } from './pencil.svelte.ts';
 import { cancelRope } from './rope.svelte.ts';
 import { app } from './store.svelte.ts';
@@ -57,6 +58,11 @@ export function handleKey(event: KeyboardEvent, shownGroup: string): boolean {
   // not in the Dart version, but usual on Windows
   if (ctrl && !alt && !shift && key === 'y') {
     app.dispatch({ type: 'redo', times: 1 });
+    return true;
+  }
+  // also while held, and without selected strands, because Firefox would open a window of its own
+  if (ctrl && !alt && !shift && key === 'i') {
+    if (!event.repeat) copyImage();
     return true;
   }
   if (event.repeat) return false;

@@ -65,6 +65,12 @@ export interface ViewSettings {
   pastedStrandsKeepColor: boolean;
   /** Exporting to oxDNA or oxView leaves out the other strands. */
   exportOnlySelectedStrands: boolean;
+  /** In SVG files, every letter is a text of its own. */
+  exportSvgTextSeparately: boolean;
+  exportSvgEnds5p: boolean;
+  exportSvgEnds3p: boolean;
+  /** Pictures of selected strands show also the base pairs with other strands. */
+  exportBasePairsIfOtherStrandNotSelected: boolean;
   saveDesign: typeof SAVE_DESIGN[number];
   /** The seconds between saving the design, for `periodic`. */
   saveDesignPeriod: number;
@@ -123,6 +129,10 @@ export const DEFAULT_VIEW_SETTINGS: ViewSettings = {
   selectionBoxIntersection: false,
   pastedStrandsKeepColor: true,
   exportOnlySelectedStrands: false,
+  exportSvgTextSeparately: false,
+  exportSvgEnds5p: true,
+  exportSvgEnds3p: true,
+  exportBasePairsIfOtherStrandNotSelected: false,
   saveDesign: 'onEdit',
   saveDesignPeriod: 30,
   warnOnExitIfUnsaved: true,

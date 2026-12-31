@@ -9,6 +9,7 @@ import type { BasePairDisplay, ViewSettings } from '../view/viewSettings.ts';
 import type { MenuItem } from './contextMenu.svelte.ts';
 import { askExportDna, exportCadnanoCsv } from './exportDna.ts';
 import { exportOxdna } from './exportOxdna.ts';
+import { copyImage, exportSvg } from './exportSvg.ts';
 import { chooseFile, EXAMPLES, exportCadnano, fitViews, loadExample, saveFile } from './files.svelte.ts';
 import { copyStrands, pasteFromClipboard, selectedStrands } from './clipboard.svelte.ts';
 import { askGeometry, askSelectSimilar } from './editDialogs.ts';
@@ -100,6 +101,13 @@ export function editMenu(): MenuItem[] {
           label: 'Copy', shortcut: 'Ctrl+C', disabled: selectedStrands().length === 0, run: copyStrands,
           title: 'Copy the currently selected strand(s). They can be pasted into this design, or into another design in another browser or tab. You can '
             + 'also paste into a text document to see a JSON description of the copied strand(s).',
+        },
+        {
+          label: 'Copy image', shortcut: 'Ctrl+I', disabled: selectedStrands().length === 0, run: copyImage,
+          title: 'Copy a (PNG bitmap) image of the currently selected strand(s) to the system clipboard. This image can be pasted into graphics programs '
+            + 'such as PowerPoint or Inkscape. Note that the bitmap image will be pixelated on zoom-in, unlike SVG (scalable vector graphics). To retain '
+            + 'the vector graphics in the image so that it stays sharp on zoom-in, use the option Export → SVG of selected strands to save an SVG file '
+            + 'of the selected strands.',
         },
         {
           label: 'Paste', shortcut: 'Ctrl+V', disabled: !design, run: () => pasteFromClipboard(false),
@@ -301,6 +309,10 @@ export function viewMenu(): MenuItem[] {
         ...only(s.basePairDisplay !== 'none', check('showBasePairsWithMismatches', '… even if bases mismatch',
           'They are drawn between all pairs of bases at the same offset on the same helix, regardless of whether the bases are complementary. '
           + 'If unchecked, they are left out where the DNA of both bases is known and they are not complementary.')),
+        ...only(s.basePairDisplay !== 'none', check('exportBasePairsIfOtherStrandNotSelected', 'Export base pairs if other strand not selected',
+          'When exporting an image of strands while base pairs are displayed, either through Edit → Copy/Paste/Select → Copy image (Ctrl+I), or through '
+          + 'Export → SVG of selected strands, where it is possible that some strands are not selected, but are bound to strands that are selected, '
+          + 'this determines whether to export the base pairs connecting the exported strand to the other (non-exported) strand.')),
       ],
     },
     {
@@ -333,7 +345,20 @@ export function viewMenu(): MenuItem[] {
 }
 
 export const exportMenu = (): MenuItem[] => [
-  { label: 'DNA sequences…', title: 'Export DNA sequences of strands to a file.', disabled: !app.state.design, run: askExportDna },
+  {
+    label: 'SVG side view', title: 'Export SVG figure of side view (cross-section of helices on the left side of screen).', disabled: !app.state.design,
+    run: () => exportSvg('side'),
+  },
+  {
+    label: 'SVG main view', title: 'Export SVG figure of main view (design shown in center of screen).', disabled: !app.state.design,
+    run: () => exportSvg('main'),
+  },
+  { label: 'SVG of selected strands', title: 'Export SVG figure of selected strands', disabled: !app.state.design, run: () => exportSvg('selected') },
+  check('exportSvgTextSeparately', 'export svg text separately (PPT)', 'When selected, every symbol of the text in a DNA sequence is exported as a separate SVG '
+    + 'text element. This is useful if the SVG will be imported into PowerPoint, which is less expressive than SVG and can render the text strangely.'),
+  check('exportSvgEnds5p', "export 5' end squares", "When unchecked, 5' end squares will be excluded from exported SVGs."),
+  check('exportSvgEnds3p', "export 3' end arrowhead", "When unchecked, 3' end arrowhead will be excluded from exported SVGs."),
+  { label: 'DNA sequences…', separated: true, title: 'Export DNA sequences of strands to a file.', disabled: !app.state.design, run: askExportDna },
   {
     label: 'DNA sequences (cadnano v2 format)', separated: true, disabled: !app.state.design, run: exportCadnanoCsv,
     title: "Export design's DNA sequences as a CSV in the same way as cadnano v2. This is useful, for example, with CanDo's atomic model generator.",

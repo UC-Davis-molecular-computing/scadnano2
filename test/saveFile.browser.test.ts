@@ -7,6 +7,7 @@ import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import App from '../src/app/App.svelte';
 import { exportOxdna } from '../src/app/exportOxdna.ts';
+import { copyImage, exportSvg } from '../src/app/exportSvg.ts';
 import { askExportDna } from '../src/app/exportDna.ts';
 import { exportCadnano, isUnsaved, loadText } from '../src/app/files.svelte.ts';
 import { restore, startSaving, storage } from '../src/app/storage.svelte.ts';
@@ -240,4 +241,48 @@ test('exporting to oxDNA and oxView, of all or only the selected strands', async
   exportOxdna('oxView');
   expect(alert).not.toHaveBeenCalled();
   settings.warnAboutUnknownDnaOnExport = true;
+});
+
+test('exporting the views and the selected strands to SVG', async () => {
+  const strand = (offset: number, forward: boolean) => ({ sequence: 'ACGT', domains: [{ helix: 0, forward, start: offset, end: offset + 4 }] });
+  loadText(JSON.stringify({ grid: 'square', helices: [{ max_offset: 40, grid_position: [0, 0] }],
+    strands: [strand(0, true), strand(0, false), strand(10, true), strand(20, true)] }), 'four.sc');
+  Object.assign(settings, { showDna: true, basePairDisplay: 'lines', showBasePairsWithMismatches: true });
+  const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
+  /** How many elements there are in a layer of the file downloaded last. */
+  const inLast = async (selector: string) => {
+    const file = new DOMParser().parseFromString(await downloads.at(-1)!.text, 'image/svg+xml');
+    expect(file.querySelector('parsererror')).toBeNull();
+    return file.querySelectorAll(selector).length;
+  };
+  exportSvg('side');
+  exportSvg('main');
+  expect(downloads.map(({ name }) => name)).toEqual(['four_side.svg', 'four_main.svg']);
+  expect(await inLast('#domains line')).toBe(4);
+  expect(await inLast('#helixIdxs text')).toBe(1);
+  expect(await inLast('#dna text')).toBe(4);
+  expect(await inLast('#basePairLines line')).toBe(4);
+
+  exportSvg('selected');
+  expect(alert.mock.lastCall![0]).toContain('No strands are selected');
+  const write = vi.spyOn(navigator.clipboard, 'write').mockResolvedValue();
+  copyImage();
+  expect(write).not.toHaveBeenCalled();
+  expect(downloads).toHaveLength(2);
+
+  app.dispatch({ type: 'select', parts: [0, 10].map((offset) => ({ kind: 'strand', helix: 0, forward: true, offset })), how: 'only' });
+  exportSvg('selected');
+  expect(downloads.at(-1)!.name).toBe('four_selected.svg');
+  expect([await inLast('#domains line'), await inLast('#helixLines *'), await inLast('#basePairLines *')]).toEqual([2, 0, 0]);
+  expect(await inLast('[stroke="#ff69b4"]')).toBe(0); // not in the pink of the selection
+  expect([await inLast('#ends5p *'), await inLast('#ends3p *')]).toEqual([2, 2]);
+  Object.assign(settings, { exportBasePairsIfOtherStrandNotSelected: true, exportSvgEnds5p: false, exportSvgTextSeparately: true });
+  exportSvg('selected');
+  expect([await inLast('#basePairLines *'), await inLast('#ends5p *'), await inLast('#ends3p *'), await inLast('#dna text')]).toEqual([4, 0, 2, 8]);
+
+  await userEvent.keyboard('{Control>}i{/Control}');
+  const png = await write.mock.lastCall![0]![0]!.getType('image/png'), image = await createImageBitmap(png);
+  // twice the size of the SVG file, up to the ends that this one has too
+  expect(image.width).toBeGreaterThan(2 * 14 * 10);
+  expect(alert).toHaveBeenCalledOnce();
 });

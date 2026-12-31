@@ -11,7 +11,7 @@ import { dnaLength, domainsByHelix, majorTicks, offset3p, offset5p, offsetOfDnaI
 import type { Drawing } from './canvas.svelte.ts';
 import type { RGB } from './gpu.ts';
 import { BLACK, GOLDENROD, GREEN, HOT_PINK, MAGENTA, MAIN_LAYERS, POINT, RED, rgb, type MainLayer } from './style.ts';
-import { text, textBox, textOnPath, type TextStyle } from './text.ts';
+import { spreadText, text, textBox, textOnPath, type TextStyle } from './text.ts';
 import type { ViewSettings } from './settings.svelte.ts';
 
 type Places = ReadonlyMap<number, HelixPlace>;
@@ -455,13 +455,10 @@ function drawDomainDna(out: number[], design: Design, place: HelixPlace, domain:
   const upsideDown = !domain.forward && !rightSideUp;
   const x = reverse ? pos[0] - xAdjust - length : pos[0] + xAdjust;
   const y = reverse ? pos[1] + groupBase + 0.75 * groupBase : pos[1] - 0.25 * groupBase;
-  for (let k = 0; k < letters.length; k++) {
-    if (letters[k] === ' ') continue;
-    let p: Point = [x + k * step + charWidth / 2, y];
-    // the Dart version turns the text of a reverse domain by 180 degrees about its 5' base
-    if (upsideDown) p = [2 * pos[0] - p[0], 2 * pos[1] - p[1]];
-    text(out, letters[k]!, ...toPage(place, p), DNA, { angle: place.placement.angle + (upsideDown ? Math.PI : 0) });
-  }
+  let first: Point = [x + charWidth / 2, y];
+  // the Dart version turns the text of a reverse domain by 180 degrees about its 5' base
+  if (upsideDown) first = [2 * pos[0] - first[0], 2 * pos[1] - first[1]];
+  spreadText(out, letters, ...toPage(place, first), step, DNA, place.placement.angle + (upsideDown ? Math.PI : 0));
   for (const { offset, letters: inserted } of bases) {
     if (inserted.length < 2) continue;
     const n = inserted.length - 1, s = reverse ? [...inserted].reverse().join('') : inserted;
@@ -564,13 +561,15 @@ function drawModification(d: D, m: ModificationAt, settings: ViewSettings, selec
 // ---- Warning stars
 
 /** A green star where an insertion or deletion has no partner in the other direction, as the Dart version does. */
-export function drawUnpairedInsertionsDeletions(d: D, { design, places, settings }: MainScene) {
+/** With `only`, these three draw only the stars at those domains. */
+export function drawUnpairedInsertionsDeletions(d: D, { design, places, settings }: MainScene, only?: ReadonlySet<Domain>) {
   if (!settings.showUnpairedInsertionDeletions) return;
   const drawn = new Set<string>();
   for (const [helix, inHelix] of domainsByHelix(design)) {
     const place = places.get(helix);
     if (!place) continue;
     for (const { domain } of inHelix) for (const { domain: other } of inHelix) {
+      if (only && !only.has(domain)) continue;
       if (other.forward === domain.forward || other.end <= domain.start || domain.end <= other.start) continue;
       const insertion = (d: Domain, offset: number) => d.insertions.find((i) => i.offset === offset)?.length;
       const offsets = new Set([...domain.deletions, ...other.deletions, ...domain.insertions.map((i) => i.offset), ...other.insertions.map((i) => i.offset)]);
@@ -609,12 +608,12 @@ function star(d: D, place: HelixPlace, [x, y]: Point, forward: boolean, base: nu
 }
 
 /** A red star above each base whose DNA doesn't pair with the base across from it. */
-export function drawMismatches(d: D, { design, places, settings }: MainScene) {
+export function drawMismatches(d: D, { design, places, settings }: MainScene, only?: ReadonlySet<Domain>) {
   if (!settings.showMismatches) return;
   const drawn = new Set<string>();
   for (const [domain, offsets] of dnaMismatches(design)) {
     const place = places.get(domain.helix);
-    if (!place) continue;
+    if (!place || (only && !only.has(domain))) continue;
     for (const offset of offsets) {
       // One star for an insertion, even with more than one mismatched base. The Dart version's key is the position in the
       // group, so it also drops the star of a helix in another group at the same height.
@@ -647,14 +646,15 @@ export function domainNameStars({ design, places, settings }: MainScene): NameSt
   return stars;
 }
 
-export function drawDomainNameMismatches(d: D, scene: MainScene) {
-  for (const { domain, place, base } of domainNameStars(scene)) star(d, place, base, domain.forward, place.sizes.base, MAGENTA);
+export function drawDomainNameMismatches(d: D, scene: MainScene, only?: ReadonlySet<Domain>) {
+  for (const { domain, place, base } of domainNameStars(scene)) if (!only || only.has(domain)) star(d, place, base, domain.forward, place.sizes.base, MAGENTA);
 }
 
 // ---- Base pairs
 
 /** A line across the helix at each base pair, or grey rectangles joining base pairs next to each other. */
-export function drawBasePairs(d: D, { design, places, settings }: MainScene) {
+/** With `only`, just the pairs it accepts. */
+export function drawBasePairs(d: D, { design, places, settings }: MainScene, only?: (helix: number, offset: number) => boolean) {
   if (settings.basePairDisplay === 'none') return;
   for (const [helix, offsets] of basePairs(design, settings.showBasePairsWithMismatches)) {
     const place = places.get(helix);
@@ -662,6 +662,7 @@ export function drawBasePairs(d: D, { design, places, settings }: MainScene) {
     const base = place.sizes.base, angle = place.placement.angle;
     let last: { offset: number; f: Point } | undefined;
     for (const offset of offsets) {
+      if (only && !only(helix, offset)) continue;
       const f = baseCenter(place.y, base, offset, true), r = baseCenter(place.y, base, offset, false);
       if (settings.basePairDisplay === 'rectangle' && last && offset - last.offset === 1) {
         // from just left of the base before to just right of this one, as the Dart version

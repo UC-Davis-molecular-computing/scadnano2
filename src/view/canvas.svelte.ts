@@ -23,7 +23,7 @@ interface Extent { cull: Box; fit: Box; /** pixels per world unit from which it 
 /** How many points each item has. A curve lies within its control points. */
 const POINTS: Record<Kind, number> = { lines: 2, curves: 4, boxes: 1, triangles: 3, glyphs: 1 };
 
-function extentOf({ kind, width = 0, glow = 0 }: Style, items: Float32Array): Extent {
+export function extentOf({ kind, width = 0, glow = 0 }: Style, items: Float32Array): Extent {
   const size = ITEM_SIZE[kind], points = POINTS[kind];
   const fit: Box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
   let font = 0;
@@ -32,7 +32,12 @@ function extentOf({ kind, width = 0, glow = 0 }: Style, items: Float32Array): Ex
     fit.top = Math.min(fit.top, y - ry); fit.bottom = Math.max(fit.bottom, y + ry);
   };
   for (let i = 0; i < items.length; i += size) {
-    if (kind === 'boxes') { grow(items[i]!, items[i + 1]!, items[i + 2]! / 2, items[i + 3]! / 2); continue; }
+    if (kind === 'boxes') {
+      const [x, y, w, h, angle, radius] = items.subarray(i, i + 6) as unknown as [number, number, number, number, number, number];
+      const isCircle = w === h && radius >= w / 2, cos = isCircle ? 1 : Math.abs(Math.cos(angle)), sin = isCircle ? 0 : Math.abs(Math.sin(angle));
+      grow(x, y, (w * cos + h * sin) / 2, (w * sin + h * cos) / 2);
+      continue;
+    }
     if (kind === 'glyphs') {
       const s = items[i + 3]!;
       font = Math.max(font, s);
