@@ -54,11 +54,14 @@ export function download(content: string | Uint8Array<ArrayBuffer>, filename: st
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
+/** The name of the design's file, with another extension. */
+export const nameWithExtension = (extension: string): string => `${(loaded.filename ?? 'design').replace(/\.[^.]*$/, '')}.${extension}`;
+
 /** The design stays unsaved, because cadnano can't store all of it. */
 export function exportCadnano(whitespace: boolean) {
   const { design } = app.state;
   if (!design) return;
-  const filename = (loaded.filename ?? 'design').replace(/\.[^.]*$/, '') + '.json';
+  const filename = nameWithExtension('json');
   try {
     download(writeCadnano(design, filename, whitespace), filename);
   } catch (error) {

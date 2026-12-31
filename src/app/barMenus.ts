@@ -8,6 +8,7 @@ import { settings } from '../view/settings.svelte.ts';
 import type { BasePairDisplay, ViewSettings } from '../view/viewSettings.ts';
 import type { MenuItem } from './contextMenu.svelte.ts';
 import { askExportDna, exportCadnanoCsv } from './exportDna.ts';
+import { exportOxdna } from './exportOxdna.ts';
 import { chooseFile, EXAMPLES, exportCadnano, fitViews, loadExample, saveFile } from './files.svelte.ts';
 import { copyStrands, pasteFromClipboard, selectedStrands } from './clipboard.svelte.ts';
 import { askGeometry, askSelectSimilar } from './editDialogs.ts';
@@ -222,6 +223,9 @@ export function viewMenu(): MenuItem[] {
         check('showUnpairedInsertionDeletions', 'Show unpaired insertions/deletions',
           'Show unpaired deletions and insertions: those on a strand where another strand is at the same helix and offset in the opposite direction, '
           + 'which lacks the insertion or deletion. There is no warning if there is no other strand there.'),
+        check('warnAboutUnknownDnaOnExport', 'Unassigned DNA on oxView/oxDNA export',
+          'If checked, when exporting to oxView or oxDNA and unassigned DNA sequences are detected, a warning popup will appear. If unchecked, the '
+          + 'warning will not appear.'),
       ],
     },
     {
@@ -349,4 +353,12 @@ export const exportMenu = (): MenuItem[] => [
       + 'causes a confusing error on cadnano files that have whitespace. ("Bad .json file format is detected in \'structure.json\'. Or no dsDNA or strand '
       + 'crossovers exist.")',
   },
+  {
+    label: 'oxView', title: 'Export design to oxView files, which can be loaded in oxView.', disabled: !app.state.design, run: () => exportOxdna('oxView'),
+  },
+  {
+    label: 'oxDNA', title: 'Export design to oxDNA .dat and .top files, which can be loaded in oxDNA or oxView.', disabled: !app.state.design,
+    run: () => exportOxdna('oxDNA'),
+  },
+  check('exportOnlySelectedStrands', 'export only selected strands', 'When selected, only selected strands will be exported to oxDNA or oxView formats.'),
 ];

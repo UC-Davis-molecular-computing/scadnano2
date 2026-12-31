@@ -6,6 +6,7 @@ import type {} from '@vitest/browser-playwright';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import App from '../src/app/App.svelte';
+import { exportOxdna } from '../src/app/exportOxdna.ts';
 import { askExportDna } from '../src/app/exportDna.ts';
 import { exportCadnano, isUnsaved, loadText } from '../src/app/files.svelte.ts';
 import { restore, startSaving, storage } from '../src/app/storage.svelte.ts';
@@ -212,4 +213,31 @@ test('the dialog for DNA sequences exports the chosen strands in the chosen form
   await expect.poll(() => downloads.length).toBe(2);
   expect(downloads[1]!.name).toBe('sequences.xlsx');
   expect((await downloads[1]!.text).startsWith('PK')).toBe(true);
+});
+
+test('exporting to oxDNA and oxView, of all or only the selected strands', async () => {
+  const strand = (offset: number, sequence?: string) => ({ sequence, domains: [{ helix: 0, forward: true, start: offset, end: offset + 4 }] });
+  loadText(JSON.stringify({ grid: 'square', helices: [{ max_offset: 40, grid_position: [0, 0] }],
+    strands: [strand(0, 'ACGT'), strand(10), strand(20, 'AC?T')] }), 'three.strands.sc');
+  const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
+  exportOxdna('oxDNA');
+  expect(downloads.map(({ name }) => name)).toEqual(['three.strands.dat', 'three.strands.top']);
+  expect(await downloads[1]!.text).toMatch(/^12 3\n1 A 1 -1\n/);
+  expect(alert.mock.lastCall![0]).toContain('sequences assigned: ST0[10]0[13], ST0[20]0[23]. These');
+
+  settings.exportOnlySelectedStrands = true;
+  exportOxdna('oxView');
+  expect(alert.mock.lastCall![0]).toContain('No strands are selected');
+  expect(downloads).toHaveLength(2);
+  alert.mockClear();
+  app.dispatch({ type: 'select', parts: [{ kind: 'strand', helix: 0, forward: true, offset: 0 }], how: 'only' });
+  exportOxdna('oxView');
+  expect(alert).not.toHaveBeenCalled(); // this one has all its DNA
+  expect(downloads[2]!.name).toBe('three.strands.oxview');
+  expect(JSON.parse(await downloads[2]!.text).systems[0].strands).toHaveLength(1);
+
+  settings.exportOnlySelectedStrands = settings.warnAboutUnknownDnaOnExport = false;
+  exportOxdna('oxView');
+  expect(alert).not.toHaveBeenCalled();
+  settings.warnAboutUnknownDnaOnExport = true;
 });

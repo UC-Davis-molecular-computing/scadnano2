@@ -26,6 +26,8 @@ export interface ViewSettings {
   showMismatches: boolean;
   showDomainNameMismatches: boolean;
   showUnpairedInsertionDeletions: boolean;
+  /** Exporting to oxDNA or oxView warns if there are bases without DNA. */
+  warnAboutUnknownDnaOnExport: boolean;
   basePairDisplay: BasePairDisplay;
   /** Base pairs are shown also where the DNA doesn't pair. */
   showBasePairsWithMismatches: boolean;
@@ -61,6 +63,8 @@ export interface ViewSettings {
   /** Selection boxes and ropes select also what is only partly inside them. */
   selectionBoxIntersection: boolean;
   pastedStrandsKeepColor: boolean;
+  /** Exporting to oxDNA or oxView leaves out the other strands. */
+  exportOnlySelectedStrands: boolean;
   saveDesign: typeof SAVE_DESIGN[number];
   /** The seconds between saving the design, for `periodic`. */
   saveDesignPeriod: number;
@@ -92,6 +96,7 @@ export const DEFAULT_VIEW_SETTINGS: ViewSettings = {
   showMismatches: false,
   showDomainNameMismatches: false,
   showUnpairedInsertionDeletions: true,
+  warnAboutUnknownDnaOnExport: true,
   basePairDisplay: 'none',
   showBasePairsWithMismatches: false,
   showLoopoutExtensionLengths: false,
@@ -117,6 +122,7 @@ export const DEFAULT_VIEW_SETTINGS: ViewSettings = {
   dynamicallyUpdateHelices: false,
   selectionBoxIntersection: false,
   pastedStrandsKeepColor: true,
+  exportOnlySelectedStrands: false,
   saveDesign: 'onEdit',
   saveDesignPeriod: 30,
   warnOnExitIfUnsaved: true,
