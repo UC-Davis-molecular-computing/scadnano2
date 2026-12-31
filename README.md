@@ -4,6 +4,8 @@ A rewrite of [scadnano](https://github.com/UC-Davis-molecular-computing/scadnano
 
 A beta version is at https://scadnano.org/2/. The main version of scadnano is still the one at https://scadnano.org, whose [help](https://github.com/UC-Davis-molecular-computing/scadnano#readme) and [tutorial](https://github.com/UC-Davis-molecular-computing/scadnano/blob/main/tutorial/tutorial.md) also describe most of this one. Both open the same `.sc` files. Please report problems [here](https://github.com/UC-Davis-molecular-computing/scadnano2/issues).
 
+There is also [a program for Windows, macOS and Linux](standalone/README.md) that works without a network.
+
 [The plan](REWRITE_PLAN.md) says why it is built as it is, what was measured, and what is still to be done.
 
 ## Development
@@ -36,6 +38,8 @@ Get-Content -Raw scadnano2-deploy | gh secret set SCADNANO_DEPLOY_KEY --repo UC-
 ```
 
 (in bash, `-N ""` and `gh secret set ... < scadnano2-deploy`). When the last command has worked, delete both files.
+
+The same action builds [the standalone programs](standalone/README.md), starts them without a network as a test, and puts them into the release [`beta`](https://github.com/UC-Davis-molecular-computing/scadnano2/releases/tag/beta), in place of those from before.
 
 ## Credits
 

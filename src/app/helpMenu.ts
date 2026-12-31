@@ -2,10 +2,11 @@
 
 import type { MenuItem } from './contextMenu.svelte.ts';
 
-const GITHUB = 'https://github.com/UC-Davis-molecular-computing';
+export const GITHUB = 'https://github.com/UC-Davis-molecular-computing';
 export const ISSUES = `${GITHUB}/scadnano2/issues`;
 
-const link = (label: string, url: string, title?: string): MenuItem => ({ label, title: title ?? url, run: () => { window.open(url, '_blank', 'noopener'); } });
+/** Opens a page in a new tab. The tooltip is its address, unless there is a better one. */
+export const link = (label: string, url: string, title?: string): MenuItem => ({ label, title: title ?? url, run: () => { window.open(url, '_blank', 'noopener'); } });
 
 const howToReport = (what: string, extra: string): string => `To file a bug report or feature request for ${what}, click on “New issue” on the top right of the page.\n\n`
   + `If it is a bug report, please include as much detailed information as possible, including ${extra}a copy of the .sc file that caused the error, and an exact `

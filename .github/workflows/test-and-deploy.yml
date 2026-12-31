@@ -5,6 +5,9 @@ name: test and deploy
 # scadnano.org is served from the gh-pages branch of the scadnano repository (the Dart version), so deploying replaces the
 # folder 2/ there. This needs a deploy key with write access to that repository; README.md says how to make one. Until there is
 # one, the deploy job only says so.
+#
+# A push to main also builds the standalone programs (see standalone/README.md), starts them without a network, and replaces
+# those in the release "beta".
 
 on:
   push:
@@ -107,3 +110,62 @@ jobs:
             sleep 10
           done
           exit 1
+
+  programs:
+    name: Program for ${{ matrix.name }}
+    needs: build
+    if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest, program: dist/win-unpacked/scadnano2.exe }
+          - { name: macOS, os: macos-latest, program: dist/mac-universal/scadnano2.app/Contents/MacOS/scadnano2 }
+          - { name: Linux, os: ubuntu-latest, program: dist/linux-unpacked/scadnano2, screen: xvfb-run -a }
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { working-directory: standalone, shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with: { node-version: 24, cache: npm, cache-dependency-path: '**/package-lock.json' }
+      - uses: actions/download-artifact@v8
+        with: { name: site, path: dist }
+      - run: npm ci
+      - run: npm run build
+        # makes each one newer than those before, or Linux would not install it over them
+        env: { BUILD_NUMBER: "${{ github.run_number }}" }
+      # for the test, which uses Playwright
+      - run: npm ci
+        working-directory: .
+      - name: Start it without a network
+        run: ${{ matrix.screen }} node test.js ${{ matrix.program }}
+        timeout-minutes: 5
+      - uses: actions/upload-artifact@v7
+        with: { name: "program-${{ matrix.name }}", path: standalone/dist/scadnano2-*, if-no-files-found: error, retention-days: 1 }
+
+  release:
+    name: Release the programs
+    needs: [check, browser-tests, programs]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    concurrency: release
+    permissions: { contents: write }
+    env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { pattern: program-*, path: programs, merge-multiple: true }
+      - name: Replace the programs of the release "beta"
+        run: |
+          # a run of an older commit may finish later
+          tip=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
+          if [ "$tip" != "$GITHUB_SHA" ]; then echo "::notice::Not released, because main is now at $tip."; exit 0; fi
+          notes="The beta of version 2 as a program that works without a network, built from commit $GITHUB_SHA. Every change of the beta replaces it.
+
+          [How to install and start it](https://github.com/$GH_REPO/blob/main/standalone/README.md)"
+          if gh release view beta > /dev/null 2>&1; then
+            gh release upload beta programs/* --clobber
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/beta" -f sha="$GITHUB_SHA" -F force=true > /dev/null
+            gh release edit beta --notes "$notes"
+          else
+            gh release create beta programs/* --prerelease --target "$GITHUB_SHA" --title "scadnano 2 beta" --notes "$notes"
+          fi

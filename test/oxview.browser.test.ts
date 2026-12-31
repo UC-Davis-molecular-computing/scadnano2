@@ -40,7 +40,7 @@ const add = (start: number) => app.dispatch({ type: 'addStrand', helix: 0, forwa
 
 beforeEach(async () => {
   app.state = INITIAL_STATE;
-  Object.assign(settings, DEFAULT_VIEW_SETTINGS, { showHelixCircles: false, displayMajorTickOffsets: false });
+  Object.assign(settings, DEFAULT_VIEW_SETTINGS, { showDna: false, showHelixCircles: false, displayMajorTickOffsets: false });
   oxview.url = new URL('/test/fakeOxview.html', location.href).href;
   target = document.body.appendChild(document.createElement('div'));
   Object.assign(target.style, { display: 'flex', flexDirection: 'column', flex: '1', minHeight: '0' });
@@ -80,6 +80,21 @@ test('is not loaded until the View menu shows it, which warns about unknown DNA'
   settings.warnAboutUnknownDnaInOxview = false;
   await toggle();
   expect(alerts).toHaveBeenCalledTimes(1);
+});
+
+test('says so while there is no internet connection, and then loads', async () => {
+  const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  settings.showOxview = true;
+  await expect.element(page.getByText(/only be shown with an internet connection/)).toBeVisible();
+  expect(frame()).toBeNull();
+  onLine.mockReturnValue(true);
+  window.dispatchEvent(new Event('online'));
+  await expect.poll(shown).toEqual([[9, 39]]);
+  // it stays when the connection is gone
+  onLine.mockReturnValue(false);
+  window.dispatchEvent(new Event('offline'));
+  await frames();
+  expect(shown()).toEqual([[9, 39]]);
 });
 
 test('shows the design again after edits, once for several quickly after each other', async () => {

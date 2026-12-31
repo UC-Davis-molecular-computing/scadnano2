@@ -8,6 +8,7 @@
   let problem = $state<string>();
   /** How many times oxView has loaded; it is empty each time. */
   let loads = $state(0);
+  let online = $state(true);
   let fitted: number | undefined;
 
   function onload(event: Event) {
@@ -33,8 +34,11 @@
   });
 </script>
 
+<svelte:window bind:online />
+
 {#if problem}<p>{problem}</p>{/if}
-<iframe src={oxview.url} title="oxView" {onload}></iframe>
+{#if online || loads > 0}<iframe src={oxview.url} title="oxView" {onload}></iframe>
+{:else}<p>oxView is a web page, so it can only be shown with an internet connection.</p>{/if}
 
 <style>
   iframe { display: block; width: 100%; height: 100%; border: 0; }

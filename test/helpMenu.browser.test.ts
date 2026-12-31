@@ -37,6 +37,14 @@ test('links to version 1', async () => {
   expect(open).toHaveBeenCalledExactlyOnceWith('https://scadnano.org', '_blank', 'noopener');
 });
 
+test('the File menu links to the instructions for the standalone program', async () => {
+  const open = vi.spyOn(window, 'open').mockReturnValue(null);
+  await render(App, { target });
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  await page.getByRole('menuitem', { name: /Download scadnano executable/ }).click();
+  expect(open).toHaveBeenCalledExactlyOnceWith('https://github.com/UC-Davis-molecular-computing/scadnano2/blob/main/standalone/README.md', '_blank', 'noopener');
+});
+
 test('without a design, the page says what scadnano is, and links to cadnano and the paper', async () => {
   app.state = INITIAL_STATE;
   await render(App, { target });

@@ -15,6 +15,7 @@ import { copyImage, exportSvg } from './exportSvg.ts';
 import { chooseFile, EXAMPLES, exportCadnano, fitViews, loadExample, mayReplace, savesToFile } from './files.svelte.ts';
 import { copyStrands, pasteFromClipboard, selectedStrands } from './clipboard.svelte.ts';
 import { askAutobreak, askGeometry, askSelectSimilar } from './editDialogs.ts';
+import { GITHUB, link } from './helpMenu.ts';
 import { NAME_MISMATCHES } from './hover.svelte.ts';
 import { saveFile, saveFileAs, toggleSavingToFile } from './openedFile.svelte.ts';
 import { reset } from './storage.svelte.ts';
@@ -61,6 +62,11 @@ export const fileMenu = (): MenuItem[] => [
   check('confirmBeforeReplacingDesign', 'Confirm before replacing current design on drag-and-drop',
     'If checked, when dragging a file to the scadnano browser tab, if a design is currently loaded, then a confirmation window will display to ask before '
     + 'replacing the current design. Uncheck to suppress this popup window confirmation.'),
+  {
+    ...link('⬇️ Download scadnano executable', `${GITHUB}/scadnano2/blob/main/standalone/README.md`,
+      'Open instructions for downloading and installing the scadnano offline/standalone executable (Windows, macOS, Linux).'),
+    separated: true,
+  },
   {
     label: 'Import cadnano v2…', separated: true, run: () => chooseFile(['.json']),
     title: 'Open a design from a .json file of cadnano version 2. Dragging it into the window does the same. Saving it writes a .sc file.',
