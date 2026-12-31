@@ -6,7 +6,9 @@ import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import App from '../src/app/App.svelte';
 import { loadText } from '../src/app/files.svelte.ts';
+import { app } from '../src/app/store.svelte.ts';
 import '../src/app/style.css';
+import { INITIAL_STATE } from '../src/state/appState.ts';
 
 const FILE = JSON.stringify({
   grid: 'square', helices: [{ max_offset: 40, grid_position: [0, 0] }],
@@ -33,6 +35,15 @@ test('links to version 1', async () => {
   await page.getByRole('menuitem', { name: /Other versions/ }).click();
   await page.getByRole('menuitem', { name: 'version 1', exact: true }).click();
   expect(open).toHaveBeenCalledExactlyOnceWith('https://scadnano.org', '_blank', 'noopener');
+});
+
+test('without a design, the page says what scadnano is, and links to cadnano and the paper', async () => {
+  app.state = INITIAL_STATE;
+  await render(App, { target });
+  await expect.element(page.getByText(/it is distinct from cadnano/)).toBeVisible();
+  await expect.element(page.getByText(/No design is loaded/)).toBeVisible();
+  const links = [...target.querySelectorAll('.message a')].map((a) => a.getAttribute('href'));
+  expect(links).toEqual(['https://cadnano.org/', 'https://bionano.ucsf.edu/', 'https://doi.org/10.4230/LIPIcs.DNA.2020.9', 'https://web.cs.ucdavis.edu/~doty/papers/scadnano.bib']);
 });
 
 test('an unexpected error is shown until it is closed', async () => {

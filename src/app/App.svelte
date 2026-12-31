@@ -21,6 +21,7 @@
   import { handleKey, letterOf } from './keys.ts';
   import MenuItems from './MenuItems.svelte';
   import ModeButtons from './ModeButtons.svelte';
+  import NoDesign from './NoDesign.svelte';
   import Oxview from './Oxview.svelte';
   import { takeKeyboardBack } from './oxview.svelte.ts';
   import { mainPointer, sidePointer } from './mouse.ts';
@@ -206,7 +207,7 @@
   <div class="message">
     {@render fileProblem()}
     {#if loaded.error}<pre>{loaded.error}</pre>
-    {:else}<p>No design loaded. Open a .sc file (File → Open, Ctrl+O), drop one here, or load an example from the File menu.</p>{/if}
+    {:else}<NoDesign />{/if}
   </div>
 {/snippet}
 
