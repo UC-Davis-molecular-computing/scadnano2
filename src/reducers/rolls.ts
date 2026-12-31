@@ -2,8 +2,9 @@
 //
 // Angles are in degrees, clockwise, with 0 pointing up in the side view (to smaller y).
 
-import type { Design, Geometry, Helix } from '../state/design.ts';
-import { domainsByHelix, helixPosition, offset3p, offset5p, type Address } from '../state/queries.ts';
+import type { Design, Domain, Geometry, Helix } from '../state/design.ts';
+import { domainsBetween, domainsByHelix, helixPosition, offset3p, offset5p, type Address } from '../state/queries.ts';
+import { baseCounter } from './insertionsDeletions.ts';
 
 /**
  * `x mod 360`, in [0, 360]. As in Dart, 360 is added only to a negative remainder: adding it to every remainder would lose
@@ -45,6 +46,13 @@ export function rotationForward(design: Design, helix: Helix, offset: number): n
 }
 
 /**
+ * The angle from the base that `rotationForward` gives at the right end of a domain to the last base there: an insertion
+ * puts it further to the right, and with a deletion it is the one before.
+ */
+const rotationToLastBase = (design: Design, helix: Helix, domain: Domain): number =>
+  360 * (baseCounter(domain)(domain.end - 1) - 1) / geometryOf(design, helix).basesPerTurn;
+
+/**
  * Turns a helix so that the backbone of its strand in the given direction points at the other helix at offset `anchor`.
  * Does nothing to a helix that does not exist or a helix pointing at itself.
  */
@@ -54,17 +62,20 @@ export function rollTowards(design: Design, idx: number, otherIdx: number, forwa
   if (!helix || !other || idx === otherIdx) return design;
   let rotation = angleBetween(design, helix, other);
   if (!forward) rotation = mod360(rotation - geometryOf(design, helix).minorGrooveAngle);
-  const roll = mod360(helix.roll + rotation - rotationForward(design, helix, anchor));
+  const domain = domainsBetween(design, idx, forward, anchor, anchor + 1)[0]?.domain;
+  const toLast = domain && domain.start < anchor && anchor === domain.end - 1 ? rotationToLastBase(design, helix, domain) : 0;
+  const roll = mod360(helix.roll + rotation - rotationForward(design, helix, anchor) - toLast);
   return roll === helix.roll ? design : { ...design, helices: new Map(design.helices).set(idx, { ...helix, roll }) };
 }
 
 /**
- * The crossovers of each helix to other helices of its group: the address on the helix, and the idx of the other helix.
+ * The crossovers of each helix to other helices of its group: the address on the helix, the idx of the other helix, and
+ * the angle from the base at that offset to the one at the crossover.
  * A circular strand has a crossover between its last and first domains too.
  */
-function crossovers(design: Design, idx: number): readonly (Address & { readonly other: number })[] {
-  const group = design.helices.get(idx)!.group;
-  const found: (Address & { readonly other: number })[] = [];
+function crossovers(design: Design, idx: number): readonly (Address & { readonly other: number; readonly extra: number })[] {
+  const helix = design.helices.get(idx)!, { group } = helix;
+  const found: (Address & { readonly other: number; readonly extra: number })[] = [];
   // sorted by start, as in the Dart version: the best angle can tie with another to the last bit, and then the order of
   // the sums decides
   for (const { domain, strand, substrandIdx } of domainsByHelix(design).get(idx) ?? []) {
@@ -72,8 +83,9 @@ function crossovers(design: Design, idx: number): readonly (Address & { readonly
     const neighbor = (i: number) => strand.circular ? strand.substrands[(i + count) % count] : strand.substrands[i];
     const before = neighbor(substrandIdx - 1);
     const after = neighbor(substrandIdx + 1);
-    if (before?.type === 'domain') found.push({ helix: idx, forward: domain.forward, offset: offset5p(domain), other: before.helix });
-    if (after?.type === 'domain') found.push({ helix: idx, forward: domain.forward, offset: offset3p(domain), other: after.helix });
+    const atRight = rotationToLastBase(design, helix, domain), [extra5p, extra3p] = domain.forward ? [0, atRight] : [atRight, 0];
+    if (before?.type === 'domain') found.push({ helix: idx, forward: domain.forward, offset: offset5p(domain), other: before.helix, extra: extra5p });
+    if (after?.type === 'domain') found.push({ helix: idx, forward: domain.forward, offset: offset3p(domain), other: after.helix, extra: extra3p });
   }
   return found.filter(({ other }) => other !== idx && design.helices.get(other)!.group === group);
 }
@@ -114,8 +126,8 @@ export function relaxRolls(design: Design, which: readonly number[] | 'all'): De
     const found = crossovers(design, idx);
     if (found.length === 0) continue;
     const geometry = geometryOf(design, helix);
-    const adjusted = found.map(({ offset, forward, other }) => {
-      const backbone = mod360(rotationForward(design, helix, offset) + (forward ? 0 : geometry.minorGrooveAngle));
+    const adjusted = found.map(({ offset, forward, other, extra }) => {
+      const backbone = mod360(rotationForward(design, helix, offset) + extra + (forward ? 0 : geometry.minorGrooveAngle));
       return backbone - angleBetween(design, helix, design.helices.get(other)!);
     });
     const roll = mod360(helix.roll + mod360(-averageAngle(adjusted)));

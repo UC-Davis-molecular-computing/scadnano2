@@ -85,6 +85,24 @@ test('relaxing rolls counts insertions, deletions and the smallest offset, as un
 });
 
 // scadnano-python-package#361: the Python package relaxes rolls with the design's geometry even in a group with its own
+test.for([3, 9])('rolls are the same after inlining an insertion or deletion at offset %i, also next to the crossover', (offset) => {
+  const insertion = { offset, length: 2 };
+  for (const strand of [
+    drawStrand(0, 0).to(10).deletions(offset).cross(1).to(0).deletions(offset), drawStrand(0, 0).to(10).insertions(insertion).cross(1).to(0).insertions(insertion),
+    drawStrand(1, 0).to(10).insertions(insertion).cross(0).to(0).insertions(insertion),
+  ]) {
+    const before = createDesign({ helices: createHelices(2, 'square'), strands: [strand.build()] });
+    const inlined = edit(before, { type: 'inlineInsertionsDeletions' });
+    const last = Math.max(...inlined.strands[0]!.substrands.flatMap((ss) => ss.type === 'domain' ? [ss.end - 1] : []));
+    const unstrainAt = (anchor: number): EditAction => ({ ...unstrain, rolls: [0, 1].map((helix) => ({
+      helix, other: 1 - helix, anchor, forward: strand.build().substrands.some((ss) => ss.type === 'domain' && ss.helix === helix && ss.forward),
+    })) } as EditAction);
+    for (const [a, b] of [[edit(before, { type: 'relaxRolls', helices: 'all' } as EditAction), edit(inlined, { type: 'relaxRolls', helices: 'all' } as EditAction)], [edit(before, unstrainAt(9)), edit(inlined, unstrainAt(last))]]) {
+      for (const idx of [0, 1]) expect(roll(a!, idx)).toBeCloseTo(roll(b!, idx), 6);
+    }
+  }
+});
+
 test('relaxing rolls uses the geometry of the helix group when it has one', () => {
   const geometry = { ...DEFAULT_GEOMETRY, basesPerTurn: 12 };
   const strands = [drawStrand(0, 0).to(8).cross(1).to(0).build()];

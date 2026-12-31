@@ -182,7 +182,7 @@ test('deleting parts of strands leaves the other bases and modifications in plac
     'crossover', 'deletion', 'domain', 'domainEnd3p', 'domainEnd5p', 'extension3p', 'extension5p', 'insertion', 'loopout',
     'modification3p', 'modification5p', 'modificationInt', 'strandEnd3p', 'strandEnd5p',
   ]);
-});
+}, 20_000); // many designs, which can take a while when other tests run at the same time
 
 test('the default geometry is not written', () => {
   const design = readDesign('{"helices": [], "strands": [], "geometry": {"inter_helix_gap": 1}}');

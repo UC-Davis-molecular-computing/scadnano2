@@ -22,7 +22,7 @@ import {
 } from '../state/design.ts';
 import { partKey, partsOf, type Part, type PartKind } from '../state/parts.ts';
 import {
-  domainsOf, end3p, end5p, firstDomain, helixPosition, lastDomain, majorTicks, offset3p, offset5p, strandDnaLength,
+  dnaLength, domainsOf, end3p, end5p, firstDomain, helixPosition, lastDomain, majorTicks, offset3p, offset5p, strandDnaLength,
   strandDnaSequence, strandsAt, type DomainEnd,
 } from '../state/queries.ts';
 import type { EditAction } from '../actions.ts';
@@ -422,7 +422,8 @@ function modificationFrom(location: Location, a: ModificationAnswer, old?: Modif
 async function addModification(strand: Strand, domain: Domain, end: Location | undefined, offset: number) {
   const valuesOf = (mod: Modification | undefined) =>
     ({ displayText: mod?.displayText ?? '', vendorCode: mod?.vendorCode ?? '', connectorLength: mod?.connectorLength ?? DEFAULT_CONNECTOR_LENGTH });
-  const baseIdx = baseIdxAt(strand, domain, offset);
+  // at a deletion the next base, but not one of another substrand
+  const baseIdx = Math.max(0, Math.min(baseIdxAt(strand, domain, offset), baseIdxAt(strand, domain, offset5p(domain)) + dnaLength(domain) - 1));
   const locations = LOCATIONS.filter((l) => l === 'internal' || !strand.circular);
   const location: Location = end && !strand.circular ? end : 'internal', length = strandDnaLength(strand);
   let filled = valuesOf(last.modification.get(location));
@@ -431,7 +432,7 @@ async function addModification(strand: Strand, domain: Domain, end: Location | u
     fields: {
       location: choice('where', locations, location, "At the 5' or 3' ends, also on the strands whose ends of that kind are selected."),
       ...modificationFields(last.modification.get(location)),
-      baseIdx: integer('index of the base', Math.min(baseIdx, length - 1), { min: 0, title: "The index of the DNA base at which to attach an internal modification, counted from 0 at the 5' end of the strand." }),
+      baseIdx: integer('index of the base', baseIdx, { min: 0, title: "The index of the DNA base at which to attach an internal modification, counted from 0 at the 5' end of the strand." }),
       ...internalFields(last.modification.get('internal')),
     },
     disabled: (v) => v.location !== 'internal' ? ['baseIdx', 'onBase', 'allowedBases'] : v.onBase ? [] : ['allowedBases'],

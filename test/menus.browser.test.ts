@@ -344,6 +344,13 @@ describe('modifications', () => {
     expect([...strand(A).modificationsInt]).toEqual([[12, { location: 'internal', displayText: 'X', vendorCode: '/iX/', connectorLength: 4, allowedBases: ['A', 'T'], unknownFields: {} }]]);
   });
 
+  test('at a deletion at the end of a domain, the base before it is proposed, not one on the next helix', () => {
+    app.dispatch({ type: 'addDeletion', helix: 0, forward: true, offset: 9, allHelices: false });
+    void find(open(at(0, 9, true)), 'add modification…').run!();
+    expect(valuesWith()).toMatchObject({ location: 'internal', baseIdx: 8 });
+    dialogs.open!.answer(undefined);
+  });
+
   test("one at the 5' end goes also to the selected 5' ends, but not the 3' ones; the next starts with it", async () => {
     select(['strandEnd5p', 'strandEnd3p'], { kind: 'strandEnd5p', helix: 0, forward: true, offset: 12 }, { kind: 'strandEnd3p', helix: 2, forward: false, offset: 0 });
     await run(find(open(at(0, 0, true)), 'add modification…'), { vendorCode: '/5Q/', displayText: 'Q' });
