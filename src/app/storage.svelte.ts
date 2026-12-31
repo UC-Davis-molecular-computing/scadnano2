@@ -1,11 +1,17 @@
-// Saving the design, the modes and the settings in the browser (localStorage), so that they come back when the page is
-// opened again, as in the Dart version, with these differences:
+// Saving the design, the modes and the settings in the browser, so that they come back when the page is opened again, as
+// in the Dart version, with these differences:
+// - The design goes into the browser's database (`indexedDb.ts`), which can hold gigabytes, and not into localStorage,
+//   which holds about 5 MB for a site and so loses the edits of a design of a few hundred thousand bases. Everything else
+//   is small and stays in localStorage, which is read without waiting, before the page is drawn.
 // - Saving "on every edit" waits until no edit has come for a moment, or the page is left, so that edits stay fast.
 // - Choosing never to save the design also removes the one saved before. The Dart version would show that one again.
 // - If the design can't be saved, usually because it is too large for the browser, the footer says so, now and when the
 //   version saved before comes back.
 // - With several tabs open, reloading one brings back its own design, also after another one saved. New tabs get the design
-//   of the tab that saved or was left last.
+//   of the tab that saved or was left last. Which record of the database holds it is in localStorage, so that the other tabs
+//   hear of a new one: a database has no event for that.
+// - Writing to the database does not wait, so a save begun while the page is being left may not get there. The design is
+//   saved when the tab is hidden, which browsers do before they close it, and otherwise a moment after each edit.
 // - An example opened by a link (?example=<name>) replaces the saved design only once it is edited.
 
 import { untrack } from 'svelte';
@@ -17,11 +23,13 @@ import { settings } from '../view/settings.svelte.ts';
 import { DEFAULT_VIEW_SETTINGS, SAVE_DESIGN, type ViewSettings } from '../view/viewSettings.ts';
 import { choose } from './dialog.svelte.ts';
 import { digest, findFile, isNotFound, removeFiles, type DiskFile } from './fileHandles.ts';
+import { findDesign, removeDesigns, storeDesign } from './indexedDb.ts';
 import { hasEdits, link, loaded, loadExample, loadText, markUnsaved, opened, savesToFile } from './files.svelte.ts';
 import { app } from './store.svelte.ts';
 
 /** Not the Dart version's keys, in case both are on the same site. */
 const KEYS = {
+  /** The number of the design's record in the database, not the design itself. */
   design: 'scadnano2:design', filename: 'scadnano2:filename', interface: 'scadnano2:interface',
   /** There if the saved design lacks the last edits, because saving them failed. */
   outdated: 'scadnano2:outdated',
@@ -37,6 +45,8 @@ const DELAY = 300;
 class BrowserStorage {
   /** Set when the user agreed to lose everything, so that the page can be left without another question. */
   isReset = false;
+  /** The saves so far, one after another. Waiting for it is how a check knows that the design is in the browser. */
+  writing: Promise<void> = Promise.resolve();
   private failure: { readonly text: string; readonly count: number } | undefined = $state.raw();
   /** What went wrong with saving the design shown. */
   get problem(): string | undefined { return this.failure?.count === loaded.count ? this.failure.text : undefined; }
@@ -57,13 +67,26 @@ let saved = NOTHING;
 let stored: { readonly count: number; readonly isReplaced: boolean } | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-function saveDesign() {
+/** Of the save going on, so that one that takes longer than the next does not have the last word. */
+let saving = 0;
+
+/** Saves the design in the browser, and lets `storage.writing` be waited for. */
+function saveDesign(): Promise<void> {
+  const done = writeToBrowser().catch((error: unknown) => { console.error('Could not save the design in the browser:', error); });
+  storage.writing = storage.writing.then(() => done, () => done);
+  return done;
+}
+
+async function writeToBrowser() {
   clearTimeout(timer);
   timer = undefined;
   const now = present(), { design, filename } = now;
   if (!design || (Object.keys(now) as (keyof Saved)[]).every((key) => now[key] === saved[key])) return;
+  const mine = ++saving;
   try {
-    localStorage.setItem(KEYS.design, writeDesign(design));
+    const id = await storeDesign(writeDesign(design));
+    if (mine !== saving) return;
+    localStorage.setItem(KEYS.design, String(id));
     localStorage.setItem(KEYS.filename, filename ?? '');
     localStorage.removeItem(KEYS.outdated);
     storeFileId();
@@ -73,6 +96,7 @@ function saveDesign() {
     stored = { count: loaded.count, isReplaced: false };
     storage.problem = undefined;
   } catch (error) {
+    if (mine !== saving) return;
     const { message } = error as Error;
     if (!now.hasEdits && now.file !== undefined) {
       // It is in its file, which is loaded the next time. An older version would only hide that.
@@ -103,10 +127,13 @@ function removeDesign() {
   saved = NOTHING;
   stored = undefined;
   storage.problem = undefined;
+  // a save on its way must not bring it back
+  saving++;
   try {
     for (const key of [KEYS.design, KEYS.filename, KEYS.outdated, KEYS.unsaved]) localStorage.removeItem(key);
     storeFileId();
   } catch { /* the browser allows no storage, so there is nothing in it */ }
+  void removeDesigns().catch(() => { /* what is left is replaced by the next save, or cleaned up by the browser */ });
 }
 
 /** Those that are still there, and still of the same kind, after a new version of scadnano. */
@@ -140,8 +167,8 @@ async function keptFile(): Promise<KeptFile | undefined> {
  * Brings back what was saved, but not the design unless `withDesign`. If only its file `kept` has changed since then, shows
  * what is in the file. If the design has edits too, `lookAtFile` asks later.
  */
-export function restore(withDesign: boolean, kept?: KeptFile) {
-  let text: string | null, filename: string | null, isOutdated: boolean, isEdited: boolean, selectedHelices: readonly unknown[] = [];
+export async function restore(withDesign: boolean, kept?: KeptFile) {
+  let mark: string | null, filename: string | null, isOutdated: boolean, isEdited: boolean, selectedHelices: readonly unknown[] = [];
   try {
     const found = JSON.parse(localStorage.getItem(KEYS.interface) ?? '{}');
     Object.assign(settings, readSettings(found.settings ?? {}));
@@ -152,7 +179,7 @@ export function restore(withDesign: boolean, kept?: KeptFile) {
       });
     }
     if (Array.isArray(found.selectedHelices)) selectedHelices = found.selectedHelices;
-    text = localStorage.getItem(KEYS.design);
+    mark = localStorage.getItem(KEYS.design);
     filename = localStorage.getItem(KEYS.filename);
     isOutdated = localStorage.getItem(KEYS.outdated) !== null;
     isEdited = localStorage.getItem(KEYS.unsaved) !== null;
@@ -161,6 +188,18 @@ export function restore(withDesign: boolean, kept?: KeptFile) {
     return;
   }
   if (!withDesign) return;
+  let text: string | null = null;
+  if (mark !== null && !/^[0-9]+$/.test(mark)) {
+    // up to the beta of December 2026 the design itself was here; the next save puts it in the database
+    text = mark;
+  } else if (mark !== null) {
+    try {
+      text = await findDesign(Number(mark)) ?? null;
+    } catch (error) {
+      console.error('Could not read the design that the browser saved:', error);
+      storage.problem = `The design saved in the browser could not be read: ${(error as Error).message}`;
+    }
+  }
   const file = kept && !kept.isMissing && savesToFile() ? kept.file : undefined;
   const isChanged = !!file && !!kept!.text && (!text || (!isEdited && !isOutdated && digest(kept!.text) !== file.known));
   if (!isChanged || !loadText(kept!.text!, file!.handle.name, file!.handle)) {
@@ -203,12 +242,14 @@ export function startSaving(): () => void {
     removeExampleFromUrl();
     if (settings.saveDesign !== 'onEdit') return;
     clearTimeout(timer);
-    timer = setTimeout(saveDesign, DELAY);
+    timer = setTimeout(() => void saveDesign(), DELAY);
   });
-  const save = () => { if (settings.saveDesign !== 'never') saveDesign(); };
-  const hide = () => { if (document.visibilityState === 'hidden') save(); };
+  const save = () => { if (settings.saveDesign !== 'never') void saveDesign(); };
+  // writing takes a moment now, and a page that is being left may not get it done, so this is at every hiding as well
+  const saveAgain = () => { if (stored?.isReplaced) saved = NOTHING; };
+  const hide = () => { if (document.visibilityState !== 'hidden') return; saveAgain(); save(); };
   const leave = () => {
-    if (stored?.isReplaced) saved = NOTHING;
+    saveAgain();
     save();
     // another tab may have stored its own
     if (settings.saveDesign === 'never' && opened.id !== undefined) storeFileId();
@@ -234,7 +275,7 @@ export function startSaving(): () => void {
       untrack(() => {
         if (id !== undefined) removeExampleFromUrl();
         if (settings.saveDesign === 'never') storeFileId();
-        else if (settings.saveDesign !== 'onExit' || id !== undefined) saveDesign();
+        else if (settings.saveDesign !== 'onExit' || id !== undefined) void saveDesign();
       });
     });
     $effect(() => {
@@ -242,10 +283,10 @@ export function startSaving(): () => void {
       // only when these settings change, not at every edit
       untrack(() => {
         if (when === 'never') removeDesign();
-        else if (when !== 'onExit') saveDesign();
+        else if (when !== 'onExit') void saveDesign();
       });
       if (when !== 'periodic') return undefined;
-      const interval = setInterval(saveDesign, seconds * 1000);
+      const interval = setInterval(() => void saveDesign(), seconds * 1000);
       return () => clearInterval(interval);
     });
   });
@@ -263,7 +304,7 @@ let stopSaving: (() => void) | undefined;
 
 /** For the start of the app: opens `example`, or without one, the design saved last. Returns a function that stops saving. */
 export async function start(example?: string): Promise<() => void> {
-  restore(example === undefined, example === undefined ? await keptFile() : undefined);
+  await restore(example === undefined, example === undefined ? await keptFile() : undefined);
   if (example !== undefined) {
     await loadExample(example).catch((error: Error) => { loaded.error = `Could not load the example ${example}: ${error.message}`; });
     saved = present();
@@ -275,8 +316,9 @@ export async function start(example?: string): Promise<() => void> {
 export function reset() {
   if (!confirm('WARNING! This will reset all local settings stored in your browser, including the current design.\n\nAre you sure you want to continue?')) return;
   storage.isReset = true;
-  // first, or leaving the page would save it again
+  // first, or leaving the page would save it again; and a save on its way must not write the keys again
   stopSaving?.();
+  saving++;
   for (const key of Object.values(KEYS)) localStorage.removeItem(key);
-  void removeFiles().catch(() => {}).then(() => location.reload());
+  void Promise.all([removeFiles(), removeDesigns()]).catch(() => {}).then(() => location.reload());
 }

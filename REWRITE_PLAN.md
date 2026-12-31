@@ -327,7 +327,8 @@ Done in `src/app/openedFile.svelte.ts` and `src/app/fileHandles.ts`, following t
 - If something else overwrites the file, such as a Python script, the new design is loaded automatically, where the browser can tell.
 - If the file is deleted while scadnano is open, the design no longer has a file.
 - The `*` in the title means unsaved changes: there is no file, or there are edits since the last save to it.
-- The design is still written to localStorage on every edit, as now.
+- The design is still written to localStorage on every edit, as now. (It is written to the browser's database instead since December 2026, as
+  "Done, December 2026" below says; the rest of these decisions is unchanged.)
 - When the page opens:
   - the file is not found: load the design from localStorage, say in a dialog that the file could not be found and that the most recently edited design was loaded, and forget the file;
   - the file is there but differs from localStorage: use localStorage and forget the file, without a message;
@@ -404,6 +405,13 @@ Work through the feature list below. Each item is marked keep, drop or later bef
 **Done, December 2026**
 
 - **Plates and wells assigned to strands.** The export to IDT plates can use them, as the Python package does with `use_default_plates=False`: a sheet for each plate, named after it, with its strands down the columns by their wells. The Dart version always fills the wells in order, which is [issue 1293](https://github.com/UC-Davis-molecular-computing/scadnano/issues/1293).
+
+- **The design is kept in the browser's database.** localStorage holds about 5 MB for a site (10 MB in Chrome, which counts two bytes a letter),
+  which a design of a few hundred thousand bases is larger than; the Dart version then loses every edit without a word (Dart issue
+  [#1304](https://github.com/UC-Davis-molecular-computing/scadnano/issues/1304)). Version 2 writes the design to IndexedDB instead, where the same
+  browser offers 10.7 GB (measured on scadnano.org), and leaves only the number of its record, the file name and the small settings in localStorage.
+  A design that an older version of the beta saved in localStorage is still read, and the next save moves it into the database. The menu keeps the
+  wording of version 1, since users know it.
 
 ---
 

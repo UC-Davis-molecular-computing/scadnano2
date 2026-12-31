@@ -10,6 +10,7 @@ import App from '../src/app/App.svelte';
 import { fileMenu } from '../src/app/barMenus.ts';
 import { dialogs } from '../src/app/dialog.svelte.ts';
 import { digest, removeFiles } from '../src/app/fileHandles.ts';
+import { removeDesigns } from '../src/app/indexedDb.ts';
 import { chooseFile, hasEdits, isUnsaved, link, loaded, loadText, opened } from '../src/app/files.svelte.ts';
 import { lookAtFile, saveFile, saveFileAs } from '../src/app/openedFile.svelte.ts';
 import { rope } from '../src/app/rope.svelte.ts';
@@ -64,10 +65,19 @@ const blank = () => {
   Object.assign(settings, DEFAULT_VIEW_SETTINGS);
   Object.assign(loaded, { filename: null, error: null });
 };
+/** Waits for the saving in the browser to settle, the saves that the effects set off as well. */
+const settled = async () => {
+  for (let round = 0; round < 3; round++) {
+    await new Promise((resolve) => setTimeout(resolve));
+    await storage.writing;
+  }
+};
+
 /** What closing the page and opening it again does, with `meanwhile` in between. */
 const reopen = async (meanwhile?: () => unknown) => {
   await until(() => expect(opened.file === null || opened.id !== undefined).toBe(true));
   window.dispatchEvent(new Event('pagehide'));
+  await settled();
   stop?.();
   blank();
   await meanwhile?.();
@@ -76,7 +86,7 @@ const reopen = async (meanwhile?: () => unknown) => {
 
 beforeEach(async () => {
   localStorage.clear();
-  await removeFiles();
+  await Promise.all([removeFiles(), removeDesigns()]);
   const root = await navigator.storage.getDirectory(), name = `designs${Math.random()}`;
   folder = await root.getDirectoryHandle(name, { create: true });
   blank();
@@ -491,10 +501,10 @@ describe('opening the page again', () => {
 
   test('a design too large for the browser comes back from its file', async () => {
     await open('a.sc');
-    const { setItem } = Storage.prototype;
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
-      if (key === 'scadnano2:design') throw new DOMException('exceeded the quota', 'QuotaExceededError');
-      setItem.call(this, key, value);
+    const { add } = IDBObjectStore.prototype;
+    vi.spyOn(IDBObjectStore.prototype, 'add').mockImplementation(function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore['add']>) {
+      if (this.name === 'designs') throw new DOMException('exceeded the quota', 'QuotaExceededError');
+      return add.apply(this, args);
     });
     addHelix();
     await saveFile();

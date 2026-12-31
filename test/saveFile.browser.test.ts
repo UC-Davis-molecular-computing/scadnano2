@@ -10,6 +10,7 @@ import { exportOxdna } from '../src/app/exportOxdna.ts';
 import { copyImage, exportSvg } from '../src/app/exportSvg.ts';
 import { askExportDna } from '../src/app/exportDna.ts';
 import { exportCadnano, isUnsaved, loadText } from '../src/app/files.svelte.ts';
+import { findDesign } from '../src/app/indexedDb.ts';
 import { restore, startSaving, storage } from '../src/app/storage.svelte.ts';
 import { app } from '../src/app/store.svelte.ts';
 import '../src/app/style.css';
@@ -23,6 +24,14 @@ const FILE = JSON.stringify({ grid: 'square', helices: [{ max_offset: 40, grid_p
 let target: HTMLDivElement, downloads: { name: string; text: Promise<string> }[];
 const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 const addHelix = (v: number) => app.dispatch({ type: 'addHelix', group: 'default_group', gridPosition: { h: 0, v } });
+/** Waits for the saving in the browser to settle, the saves that the effects set off as well. */
+const settled = async () => {
+  for (let round = 0; round < 3; round++) {
+    await new Promise((resolve) => setTimeout(resolve));
+    await storage.writing;
+  }
+};
+
 /** Whether the browser would ask before the page is left. */
 const warns = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
 
@@ -121,11 +130,19 @@ test('the warning can be turned off', () => {
 test('a design that the browser kept is still not saved, but leaves without a warning until it is edited', async () => {
   const reopen = async () => {
     window.dispatchEvent(new Event('pagehide'));
+    await settled();
+    // as on a page that is opened again: nothing watches the design while there is none
+    stop();
     app.state = INITIAL_STATE;
-    restore(true);
+    await restore(true);
+    stop = startSaving();
     await frame();
   };
-  const stop = startSaving();
+  const savedHelices = async () => {
+    const text = await findDesign(Number(localStorage.getItem('scadnano2:design')));
+    return (JSON.parse(text!) as { helices: unknown[] }).helices.length;
+  };
+  let stop = startSaving();
   try {
     addHelix(1);
     await reopen();
@@ -134,7 +151,7 @@ test('a design that the browser kept is still not saved, but leaves without a wa
     addHelix(2);
     expect(warns()).toBe(true);
     // saving it to a file is remembered too, though the design itself is already kept
-    await expect.poll(() => JSON.parse(localStorage.getItem('scadnano2:design')!).helices.length).toBe(3);
+    await expect.poll(savedHelices).toBe(3);
     expect(localStorage.getItem('scadnano2:unsaved')).toBe('yes');
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true }));
     await reopen();

@@ -75,7 +75,11 @@ export const fileMenu = (): MenuItem[] => [
     label: 'Reset local storage', title: 'Clear the stored design, reset all local settings, and reload the page.', separated: true, run: reset,
   },
   {
-    label: 'Local storage design save options', title: 'When to save the design in the browser, so that it is there when you open scadnano again.', items: [
+    label: 'Local storage design save options',
+    title: 'When to save the design in the browser, so that it is there when you open scadnano again.\n\nVersion 2 keeps it in the browser\u2019s database '
+      + '(IndexedDB), which holds gigabytes, and not in localStorage, which holds only a few megabytes and so loses the edits of a large design. The menu '
+      + 'keeps the names of version 1.',
+    items: [
       saving('onEdit', 'Save design in localStorage on every edit',
         'On every edit, save current design in localStorage (in your web browser).'),
       saving('onExit', 'Save design in localStorage before exiting',

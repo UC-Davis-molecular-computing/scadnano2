@@ -1,6 +1,8 @@
 // The part of the browser's File System API that TypeScript doesn't know, and keeping the handles of files from one visit of
 // the page to the next. Only IndexedDB can store handles.
 
+import { result, withStore } from './indexedDb.ts';
+
 type Mode = { readonly mode: 'read' | 'readwrite' };
 interface PickerOptions {
   readonly types?: readonly { readonly description: string; readonly accept: Readonly<Record<string, readonly string[]>> }[];
@@ -56,22 +58,11 @@ const STORE = 'files';
 /** How many are kept. Each save or change of a file adds one, and other tabs may still use older ones. */
 const KEPT = 1000;
 
-const result = <T>(request: IDBRequest<T>): Promise<T> => new Promise((resolve, reject) => {
-  request.onsuccess = () => resolve(request.result);
-  request.onerror = () => reject(request.error);
-});
-async function withStore<T>(mode: IDBTransactionMode, use: (store: IDBObjectStore) => Promise<T>): Promise<T> {
-  const opening = indexedDB.open('scadnano2');
-  opening.onupgradeneeded = () => { opening.result.createObjectStore(STORE, { autoIncrement: true }); };
-  const db = await result(opening);
-  try { return await use(db.transaction(STORE, mode).objectStore(STORE)); } finally { db.close(); }
-}
-
 /** Stores a file under a number of its own, so that no tab changes what another one stored. */
-export const storeFile = (file: DiskFile): Promise<number> => withStore('readwrite', async (store) => {
+export const storeFile = (file: DiskFile): Promise<number> => withStore(STORE, 'readwrite', async (store) => {
   const id = await result(store.add(file)) as number;
   if (id > KEPT) store.delete(IDBKeyRange.upperBound(id - KEPT));
   return id;
 });
-export const findFile = (id: number): Promise<DiskFile | undefined> => withStore('readonly', (store) => result(store.get(id)));
-export const removeFiles = (): Promise<void> => withStore('readwrite', async (store) => { await result(store.clear()); });
+export const findFile = (id: number): Promise<DiskFile | undefined> => withStore(STORE, 'readonly', (store) => result(store.get(id)) as Promise<DiskFile | undefined>);
+export const removeFiles = (): Promise<void> => withStore(STORE, 'readwrite', async (store) => { await result(store.clear()); });
