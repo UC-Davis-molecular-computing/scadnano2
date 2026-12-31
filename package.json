@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "bits-ui": "^2.24.4",
+    "fflate": "^0.8.4",
     "svelte": "^5.64.0",
     "three": "^0.188.0"
   },

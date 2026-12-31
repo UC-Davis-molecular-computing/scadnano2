@@ -45,8 +45,10 @@ export function saveFile() {
   inFile.design = design;
 }
 
-function download(text: string, filename: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+/** Offers a file to save, with this text or these bytes. */
+export function download(content: string | Uint8Array<ArrayBuffer>, filename: string) {
+  const type = typeof content === 'string' ? 'text/plain' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  const url = URL.createObjectURL(new Blob([content], { type }));
   Object.assign(document.createElement('a'), { href: url, download: filename }).click();
   // the browser may read it a little later
   setTimeout(() => URL.revokeObjectURL(url), 60_000);

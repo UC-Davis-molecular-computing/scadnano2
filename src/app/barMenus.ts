@@ -7,6 +7,7 @@ import type { UndoItem } from '../state/appState.ts';
 import { settings } from '../view/settings.svelte.ts';
 import type { BasePairDisplay, ViewSettings } from '../view/viewSettings.ts';
 import type { MenuItem } from './contextMenu.svelte.ts';
+import { askExportDna, exportCadnanoCsv } from './exportDna.ts';
 import { chooseFile, EXAMPLES, exportCadnano, fitViews, loadExample, saveFile } from './files.svelte.ts';
 import { copyStrands, pasteFromClipboard, selectedStrands } from './clipboard.svelte.ts';
 import { askGeometry, askSelectSimilar } from './editDialogs.ts';
@@ -328,6 +329,11 @@ export function viewMenu(): MenuItem[] {
 }
 
 export const exportMenu = (): MenuItem[] => [
+  { label: 'DNA sequences…', title: 'Export DNA sequences of strands to a file.', disabled: !app.state.design, run: askExportDna },
+  {
+    label: 'DNA sequences (cadnano v2 format)', separated: true, disabled: !app.state.design, run: exportCadnanoCsv,
+    title: "Export design's DNA sequences as a CSV in the same way as cadnano v2. This is useful, for example, with CanDo's atomic model generator.",
+  },
   {
     label: 'cadnano v2', title: 'Export design to cadnano (version 2) .json file.', disabled: !app.state.design, run: () => exportCadnano(true),
   },

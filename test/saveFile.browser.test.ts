@@ -3,9 +3,10 @@
 
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type {} from '@vitest/browser-playwright';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import App from '../src/app/App.svelte';
+import { askExportDna } from '../src/app/exportDna.ts';
 import { exportCadnano, isUnsaved, loadText } from '../src/app/files.svelte.ts';
 import { restore, startSaving, storage } from '../src/app/storage.svelte.ts';
 import { app } from '../src/app/store.svelte.ts';
@@ -179,4 +180,36 @@ test('exporting to cadnano downloads a .json file, and does not count as saving'
   exportCadnano(false);
   expect(alert.mock.lastCall![0]).toContain('square or honeycomb grid');
   expect(downloads).toHaveLength(1);
+});
+
+test('the dialog for DNA sequences exports the chosen strands in the chosen format', async () => {
+  const strand = (offset: number, more: object) => ({ sequence: 'ACGT', domains: [{ helix: 0, forward: true, start: offset, end: offset + 4 }], ...more });
+  loadText(JSON.stringify({ grid: 'square', helices: [{ max_offset: 40, grid_position: [0, 0] }],
+    strands: [strand(20, { name: 'late' }), strand(0, { name: 'early' }), strand(30, { is_scaffold: true })] }), 'dna.sc');
+  const box = (label: string) => page.getByLabelText(label, { exact: true });
+  // the text of these labels has the options too
+  const list = (label: string) => page.getByText(label, { exact: true }).element().closest('label')!.querySelector('select')!;
+  const ok = () => page.getByRole('button', { name: 'OK' }).click();
+  void askExportDna();
+  await expect.element(box('column-major well order (uncheck for row-major order)')).toBeDisabled();
+  expect(list('strand part to sort by').disabled).toBe(true);
+  await box('sort strands').click();
+  await box('delimiter between IDT fields').fill(';');
+  await ok();
+  await expect.poll(() => downloads.length).toBe(1);
+  expect([downloads[0]!.name, await downloads[0]!.text]).toEqual(['sequences.txt', 'early;ACGT;25nm;STD\nlate;ACGT;25nm;STD']);
+
+  // it remembers what was chosen, and no strand is selected
+  void askExportDna();
+  await expect.element(box('sort strands')).toBeChecked();
+  await box('include only selected strands').click();
+  await expect.element(box('exclude selected strands')).toBeDisabled();
+  await ok();
+  await expect.element(page.getByRole('alert')).toHaveTextContent('There are no such strands to export.');
+  await box('include only selected strands').click();
+  await userEvent.selectOptions(list('export format'), 'IDT 96-well plate(s) (.xlsx)');
+  await ok();
+  await expect.poll(() => downloads.length).toBe(2);
+  expect(downloads[1]!.name).toBe('sequences.xlsx');
+  expect((await downloads[1]!.text).startsWith('PK')).toBe(true);
 });
