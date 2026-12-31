@@ -1,6 +1,6 @@
 # Plan: rewrite scadnano in TypeScript with a WebGL main view
 
-Status: draft, December 2026. The Phase 0 prototypes are built and measured on one laptop. Phase 1 has ported every edit, and Phase 2 shows designs as the Dart version does; selecting and simple edits with the mouse work, and drags are next.
+Status, December 2026: Phases 0 to 3 are done, so every feature under "Keep" is ported. Phase 4, the beta, is next.
 
 ## Goal
 
@@ -29,7 +29,7 @@ Measured on v0.22.0 with `very_large_origami` (801 strands, 51,200 bases) and a 
 
 | Part | Contents | Must not contain |
 |---|---|---|
-| **Core** | State, actions and reducers (Redux and Immer), undo, file formats, geometry, picking | React or Svelte, graphics library, DOM |
+| **Core** | State, actions and reducers, undo, file formats, geometry, picking | React or Svelte, graphics library, DOM |
 | **Renderer** | One class that turns state into WebGL drawing | Menus and dialogs, design-editing logic |
 | **Interface** | Svelte menus, dialogs, side panels, context menus | Per-strand components for the main view, because one component per domain was too slow in Phase 0 |
 
@@ -38,19 +38,13 @@ Measured on v0.22.0 with `very_large_origami` (801 strands, 51,200 bases) and a 
 - **Updates** rely on immutable state: if a strand object is unchanged, its cached shapes are reused.
 - **SVG export** is written from the same shape data, so it doesn't depend on what is on screen.
 
-### State management: Redux and Immer
+### State management
 
-- **Redux Toolkit** provides the store, middleware and DevTools. It works without React. One Svelte `$state.raw` variable always holds the current state, so code can read `app.state.design.helices`, and `$derived` picks out the parts that a drawing depends on.
-- **Immer**, which Redux Toolkit includes, writes the reducers. It plays the role of `rebuild` in `built_value`, but works on plain TypeScript objects.
-- **To avoid lock-in:**
-  - Reducers are plain functions, `(state, action) => state`, that don't depend on Redux.
-  - The interface and renderer use our own small module to read state and dispatch actions, and never import Redux directly. Replacing Redux would then mostly mean changing that module and the middleware.
+- **The store** is our own small module, `src/app/store.svelte.ts`: one Svelte `$state.raw` variable holds the current state, so code can read `app.state.design.helices`, and `$derived` picks out the parts that a drawing depends on.
+- **Reducers** are plain functions, `(state, action) => state`, with readonly types and spread, instead of `rebuild` in `built_value`.
+- **Redux Toolkit and Immer** were planned at first, but turned out not to be needed.
 - **Actions** are plain objects with a string `type`, listed in one TypeScript union so that a misspelled type is a compile error.
 - **State** is plain readonly objects and arrays. Large lookup maps, such as strand ID to strand, are built from it and kept outside it, because changing one entry copies the whole map.
-- **To keep it fast on large designs:**
-  - Limit or turn off Redux Toolkit's development-only checks for mutated and non-serializable state, which walk through the whole state.
-  - Keep DevTools off by default for large designs, because it sends a copy of the state to the browser extension.
-  - Measure Immer on edits to thousands of strands and on loading (it freezes new state). If needed, write those few reducers by hand or turn freezing off.
 
 ---
 
@@ -166,7 +160,7 @@ Medians of 5 rounds at 20x, in Chrome on the laptop above. deck.gl and `<Instanc
 
 #### Which way to track changes
 
-Plain three.js, three.js with Preact Signals, and Svelte with Threlte were compared by adding six real features: modifications; names and labels; "only show selected helices"; the side view; base pairs and mismatches; and insertions and deletions. AI agents wrote five complete versions of each. The code is in `growth/` of the scadnano-prototypes repository.
+Plain three.js, three.js with Preact Signals, and Svelte with Threlte were compared by adding six real features: modifications; names and labels; "only show selected helices"; the side view; base pairs and mismatches; and insertions and deletions. AI agents wrote five complete versions of each. The code is in `growth/` of scadnano-prototypes, a local repository that is not published.
 
 | Median of five versions, 4x | Plain three.js | Signals | Threlte |
 |---|---|---|---|
@@ -253,15 +247,13 @@ Not tried yet: opening files from a menu, dialogs with many dependent fields, th
 - Port the tests first where practical. There are 496 cases, most covering this logic.
 - Add comparison tests: apply the same actions in the old and new apps and compare the resulting `.sc` files.
 - Check that every example design loads and saves equivalently, and that files still work with the Python package.
-- Replace `built_value` with plain readonly TypeScript types and Immer. This removes about 61,000 lines of generated code.
+- Replace `built_value` with plain readonly TypeScript types. This removes about 61,000 lines of generated code.
 
 **Done when** ported tests pass and comparison tests agree on all example designs.
 
-**So far:** design data, reading and writing `.sc` files, nick, ligate, crossovers, moving crossovers and loopouts to other strands, selecting, moving, copying, pasting and deleting strands, deleting parts of strands, insertions, deletions, loopouts and extensions, moving domains and their ends, assigning and removing DNA, naming domains after bound domains, modifications, names, labels and colors, scaffolds, vendor fields, converting extensions to domains, drawing new strands, joining ends by several crossovers at once, mirroring strands, adding and removing helices, helix offsets, major ticks, rolls (also fitted to crossovers), indices and positions, adding, changing and removing groups, grids, moving helices to other groups, geometry, undo and redo, with their tests. Loading, saving and random edits agree with the Dart version on all example designs, except where the Dart version has a bug; `test/compare/intendedDifferences.ts` lists these. Edits use readonly types and spread. Immer and Redux Toolkit are not added yet.
+**So far:** design data, reading and writing `.sc` files, nick, ligate, crossovers, moving crossovers and loopouts to other strands, selecting, moving, copying, pasting and deleting strands, deleting parts of strands, insertions, deletions, loopouts and extensions, moving domains and their ends, assigning and removing DNA, naming domains after bound domains, modifications, names, labels and colors, scaffolds, vendor fields, converting extensions to domains, drawing new strands, joining ends by several crossovers at once, mirroring strands, adding and removing helices, helix offsets, major ticks, rolls (also fitted to crossovers), indices and positions, adding, changing and removing groups, grids, moving helices to other groups, geometry, undo and redo, with their tests. Loading, saving and random edits agree with the Dart version on all example designs, except where the Dart version has a bug; `test/compare/intendedDifferences.ts` lists these.
 
 Autostaple (`src/reducers/autostaple.ts`) follows cadnano2, and `test/compare/autostaple.ts` compares it with Dart's. Its staples get the complement of the scaffold's DNA, and its insertions, which Dart's do not. The other differences are listed at the top of that file.
-
-**Next:** settings, then the first page with the WebGL view. Dragging helix groups and the free ends of extensions comes with the view.
 
 ## Phase 2: usable editor
 
@@ -272,7 +264,7 @@ Autostaple (`src/reducers/autostaple.ts`) follows cadnano2, and `test/compare/au
 
 **Done when** you can create and edit a typical origami without going back to the old app.
 
-**Progress.** The app shows a loaded design read-only, in Svelte with three.js:
+**Done.** The app shows a design, in Svelte with three.js:
 - the main view: helices, strands, crossovers, loopouts, extensions, insertions, deletions, DNA, modifications, names and labels of strands and their parts, lengths of loopouts and extensions, base pairs as lines or rectangles, the stars for DNA mismatches, domain name mismatches and unpaired insertions and deletions, widths between major ticks, and the slice bar;
 - the selection, as the Dart version shows it: selected strands and parts pink and wider, or in their own color, and selected helices pink in both views;
 - the side view, with grid coordinates and the backbone angles at the slice bar;
@@ -285,7 +277,7 @@ It was compared by eye with the Dart app on the examples. Known differences:
 - **Zoom limits.** They are 0.01 to 20 pixels per unit. svg-pan-zoom's limits are relative to the zoom before the last fit.
 - **Selection.** Selected parts are drawn again on top of the others, so that selecting redraws only them. A selected crossover therefore shows a little of its strand's color under the pink. A selected modification's text turns pink; the Dart version's wide pink outline covers the letters.
 
-**Editing with the mouse** has started:
+**Editing with the mouse:**
 - the select-mode and edit-mode buttons right of the main view, with the Dart version's icons, and their keys (s, r, p, n, l, i, d, m, and Alt with a letter for select modes);
 - clicking selects the top part under the pointer that the select modes allow: alone, or added with Shift, or toggled with Ctrl or Cmd. Shift or Ctrl and a drag draw a selection box, which selects what is entirely inside it, or helices in the side view. Shift or Ctrl and a click on a helix circle select the helix, in both views;
 - nick, ligate, insertion and deletion by clicking, Ctrl+click adding an insertion or deletion on all helices of the group;
@@ -388,9 +380,14 @@ Work through the feature list below. Each item is marked keep, drop or later bef
 
 ## Phase 4: beta and switch
 
-- Publish at a separate address beside the current app, and invite a few colleagues with large designs.
-- Switch when every "keep" feature is done and no data-loss bugs are open.
-- Keep the old version available at its own address.
+- The beta is an alternative at https://scadnano.org/2/, while the Dart version stays at https://scadnano.org. A push to `main` that passes the tests is deployed there; README.md says how. Each version links to the other under Help → Other versions.
+- Invite a few colleagues with large designs.
+- Switch when every "keep" feature is done and no data-loss bugs are open. Then scadnano2 is deployed to https://scadnano.org/, the Dart version gets its own address, and this repository gets a `dev` branch, deployed to an address of its own.
+
+**TODO**
+
+- **Autobreak that also looks at the DNA.** Autobreak now chooses nicks by the lengths of the staples only. The method of https://www.biorxiv.org/content/10.1101/2024.03.18.585609 (code at https://github.com/douglaslab/pyOrigamiBreak) prefers staples that bind more strongly, by their estimated free energy. Before starting: check the license of the code, and decide what to do for a scaffold without a DNA sequence.
+- **Hunt for bugs by comparing whole workflows with the Dart version.** `test/compare` compares single edits and random series of them. This would do whole tasks in both apps, side by side: design an origami from nothing, import from cadnano, assign DNA and modifications, copy and paste between designs, then export every format, and compare the files and pictures.
 
 ---
 
@@ -414,7 +411,6 @@ Taken from the current menus, actions and middleware. It needs your review.
 
 **Decide**
 
-- Autobreak that also looks at the DNA: the method of https://www.biorxiv.org/content/10.1101/2024.03.18.585609 (code at https://github.com/douglaslab/pyOrigamiBreak) prefers staples that bind more strongly, by their estimated free energy, instead of by their length only
 - Separate font size settings for each kind of label
 
 **Drop, because the new design makes them unnecessary**
@@ -432,7 +428,6 @@ Taken from the current menus, actions and middleware. It needs your review.
 | Small behaviors get lost | Comparison tests, browser tests, and a beta period with both apps available |
 | Editing is slow even though drawing is fast | Edit targets are part of Phase 0 |
 | Graphics library changes or is abandoned | Only the renderer knows about it |
-| Redux or Immer is too slow, or no longer suits us | Reducers are plain functions, and only one module and the middleware know about Redux |
 | Two apps to maintain | Only fix serious bugs in the old app once Phase 1 starts |
 | WebGL missing, or its context lost | Detect it, show a clear message and redraw when it returns |
 
@@ -440,7 +435,7 @@ Taken from the current menus, actions and middleware. It needs your review.
 
 1. Is 20x (about 1 million bases) the right target, or do colleagues need more?
 2. Which browsers must work? Safari support is [an open issue](https://github.com/UC-Davis-molecular-computing/scadnano/issues/135).
-3. Where do the prototypes live? Decided: in their own local git repository, `scadnano-prototypes` (C:\Dropbox\git\scadnano-prototypes), beside this one, so that cloning this repository doesn't fetch them.
+3. Where do the prototypes live? Decided: in their own local git repository, `scadnano-prototypes`, beside this one, so that cloning this repository doesn't fetch them.
 4. Which "Decide" features do people actually use?
 
 ## References

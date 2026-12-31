@@ -269,7 +269,10 @@ export function createRenderer(canvas?: HTMLCanvasElement): WebGLRenderer {
   const r = new WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: true });
   r.outputColorSpace = LinearSRGBColorSpace;
   r.toneMapping = NoToneMapping;
-  r.setClearColor(0xffffff);
+  const makeWhite = () => r.setClearColor(0xffffff);
+  makeWhite();
+  // when the browser takes the WebGL context away and gives it back, three.js loads everything again, but forgets this
+  r.domElement.addEventListener('webglcontextrestored', makeWhite);
   return r;
 }
 

@@ -1,6 +1,9 @@
 {
   "name": "scadnano2",
+  "version": "2.0.0-beta",
   "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=24" },
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -27,9 +30,5 @@
     "fflate": "^0.8.4",
     "svelte": "^5.64.0",
     "three": "^0.188.0"
-  },
-  "optionalDependencies": {
-    "@rolldown/binding-win32-x64-msvc": "^1.6.0",
-    "lightningcss-win32-x64-msvc": "1.33.0"
   }
 }

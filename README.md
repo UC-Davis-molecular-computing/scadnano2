@@ -2,7 +2,13 @@
 
 A rewrite of [scadnano](https://github.com/UC-Davis-molecular-computing/scadnano) in TypeScript with a WebGL main view.
 
-It is not finished, and not published yet; see [the plan](REWRITE_PLAN.md). It has nearly all features of the Dart version: open a `.sc` file, drop one on the page, or load an example from the File menu.
+A beta version is at https://scadnano.org/2/. The main version of scadnano is still the one at https://scadnano.org, whose [help](https://github.com/UC-Davis-molecular-computing/scadnano#readme) and [tutorial](https://github.com/UC-Davis-molecular-computing/scadnano/blob/main/tutorial/tutorial.md) also describe most of this one. Both open the same `.sc` files. Please report problems [here](https://github.com/UC-Davis-molecular-computing/scadnano2/issues).
+
+[The plan](REWRITE_PLAN.md) says why it is built as it is, what was measured, and what is still to be done.
+
+## Development
+
+This needs Node 24 or newer, and Chrome for the browser tests.
 
 ```
 npm install
@@ -15,8 +21,24 @@ npm run dev
 
 `npm run check` checks the types. [`test/compare`](test/compare/README.md) compares the port with the Dart version.
 
-The libraries were chosen (three.js, Svelte and Bits UI) with prototypes that are kept in their own local repository, scadnano-prototypes, beside this one.
+## Deployment
+
+A push to `main` that passes all tests is deployed to https://scadnano.org/2/ by [a GitHub action](.github/workflows/test-and-deploy.yml). It replaces the folder `2/` on the `gh-pages` branch of the [scadnano repository](https://github.com/UC-Davis-molecular-computing/scadnano), from which scadnano.org is served. The deploy action of that repository keeps the folder.
+
+If both deploy within the same few seconds, either the deploy job there fails, and has to be run again, or the previous version of `2/` comes back, and the action here has to be run again.
+
+The action needs a key that may write to the scadnano repository. It is a secret of the environment `scadnano.org` of this repository, which only `main` can use. To make a new key, delete the old deploy key in the scadnano repository, and run in PowerShell
+
+```powershell
+ssh-keygen -t ed25519 -N '""' -C "scadnano2 deploy" -f scadnano2-deploy
+gh repo deploy-key add scadnano2-deploy.pub --repo UC-Davis-molecular-computing/scadnano --title "scadnano2 deploy" --allow-write
+Get-Content -Raw scadnano2-deploy | gh secret set SCADNANO_DEPLOY_KEY --repo UC-Davis-molecular-computing/scadnano2 --env scadnano.org
+```
+
+(in bash, `-N ""` and `gh secret set ... < scadnano2-deploy`). When the last command has worked, delete both files.
 
 ## Credits
 
 Autostaple and autobreak follow the algorithms of [cadnano2](https://github.com/douglaslab/cadnano2), by Shawn Douglas, Nick Conway, Jonathan deWerd and others, which is available under the [MIT license](public/LICENSE-cadnano2.txt).
+
+scadnano2 itself is available under the [MIT license](LICENSE.txt).

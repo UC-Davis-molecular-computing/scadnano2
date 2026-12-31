@@ -5,6 +5,7 @@ import type { Point } from '../geometry/layout.ts';
 import { settings } from './settings.svelte.ts';
 import { atlas } from './fonts.ts';
 import { aimCamera, buildGeometry, createMaterials, createRenderer, ITEM_SIZE, type Kind, type RGB, type Style, type View } from './gpu.ts';
+import { reportDrawingError } from './reportDrawingError.ts';
 
 /** Text with a font size of fewer pixels is not drawn. It is unreadable, and there can be a million letters of it. */
 const MIN_TEXT = 3;
@@ -159,6 +160,8 @@ export class LayerCanvas<Layer extends string> {
   /** Calls hover() again where the pointer is, after the view moved or something changed under it. */
   readonly rehover: () => void;
   private destroyed = false;
+  /** Whether the browser took the WebGL context away and has not given it back, so that nothing is drawn. */
+  isLost = $state(false);
   private stop: () => void;
   pointer: PointerHandler = {};
   /** The extent of everything drawn, for fit(). */
@@ -180,6 +183,17 @@ export class LayerCanvas<Layer extends string> {
     const canvas = this.renderer.domElement;
     Object.assign(canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', cursor: 'grab', touchAction: 'none' });
     parent.append(canvas);
+    let losing: ReturnType<typeof setTimeout> | undefined;
+    canvas.addEventListener('webglcontextlost', () => {
+      // usually the browser gives it back at once
+      if (!this.destroyed) losing = setTimeout(() => { this.isLost = !this.destroyed; }, 3000);
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      clearTimeout(losing);
+      this.isLost = false;
+      // it comes back empty
+      this.requestRender();
+    });
     const resize = new ResizeObserver(() => this.resize());
     resize.observe(parent);
 
@@ -439,7 +453,7 @@ export class LayerCanvas<Layer extends string> {
     $effect(() => {
       const d = new Drawing(this.styles);
       // An error would also cancel the other drawings, even those of other views.
-      try { draw(d); } catch (error) { console.error(error); return; }
+      try { draw(d); } catch (error) { reportDrawingError(error, 'Could not draw:'); return; }
       const meshes = [...d.layers].filter(([, { items }]) => items.length).flatMap(([name, { items, colors }]) => {
         const style = this.styles[name], data = new Float32Array(items), extent = extentOf(style, data);
         const geometry = buildGeometry(style.kind, data, style.color ? undefined : new Uint8Array(colors));

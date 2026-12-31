@@ -16,6 +16,7 @@
   import { contextMenu } from './contextMenu.svelte.ts';
   import Dialog from './Dialog.svelte';
   import { dialogs } from './dialog.svelte.ts';
+  import { helpMenu, ISSUES } from './helpMenu.ts';
   import { footerDetails, hovering } from './hover.svelte.ts';
   import { handleKey, letterOf } from './keys.ts';
   import MenuItems from './MenuItems.svelte';
@@ -89,7 +90,7 @@
   // where the pasted strands are until the pointer is in the main view
   $effect(() => hoverPaste(scene));
 
-  $effect(() => { document.title = `${isUnsaved() ? '*' : ''}${loaded.filename ?? 'scadnano'}`; });
+  $effect(() => { document.title = `${isUnsaved() ? '*' : ''}${loaded.filename ?? 'scadnano 2'}`; });
 
   const handle = $derived(opened.file?.handle);
   $effect(() => handle && watchFile(handle));
@@ -168,13 +169,26 @@
     // also when the drag is cancelled, e.g. by switching to another window
     separator.addEventListener('lostpointercapture', () => separator.removeEventListener('pointermove', move), { once: true });
   };
+
+  /** An error that nothing expected, which means a bug. */
+  let bug: string | undefined = $state();
+  function onerror(event: Event) {
+    const { message, filename, error } = event as ErrorEvent;
+    // harmless: something changed its size while others were told about theirs
+    if (message.startsWith('ResizeObserver loop')) return;
+    // of a browser extension; the message is all there is about a script from elsewhere
+    if (message === 'Script error.' || filename && !filename.startsWith(location.origin) || isFromExtension(error)) return;
+    bug = message;
+  }
+  const isFromExtension = (error: unknown) => error instanceof Error && !!error.stack?.includes('-extension://');
+  const onunhandledrejection = ({ reason }: PromiseRejectionEvent) => { if (!isFromExtension(reason)) bug = `${reason}`; };
 </script>
 
-<svelte:window onpointerdowncapture={takeKeyboardBack} {onbeforeunload} {onkeydown} {onpaste} {onpointerup} {ondragover} {ondrop} />
+<svelte:window {onerror} {onunhandledrejection} onpointerdowncapture={takeKeyboardBack} {onbeforeunload} {onkeydown} {onpaste} {onpointerup} {ondragover} {ondrop} />
 
 <Menubar.Root class="menu-bar">
-  <b>scadnano</b>
-  {#each [['File', fileMenu], ['Edit', editMenu], ['View', viewMenu], ['Export', exportMenu]] as const as [name, items]}
+  <b title="This is a beta version, so please keep copies of your designs, and report problems with Help → Bug report.">scadnano 2 <small>beta</small></b>
+  {#each [['File', fileMenu], ['Edit', editMenu], ['View', viewMenu], ['Export', exportMenu], ['Help', helpMenu]] as const as [name, items]}
     <Menubar.Menu>
       <Menubar.Trigger class="menu-title">{name}</Menubar.Trigger>
       <Menubar.Content class="menu" align="start"><MenuItems items={items()} /></Menubar.Content>
@@ -229,6 +243,13 @@
   <footer>{details ?? loaded.filename}{@render fileProblem()}{#if storage.problem}<span class="problem">{storage.problem}</span>{/if}</footer>
 {/if}
 
+{#if bug}
+  <div class="bug">
+    Something went wrong: {bug} <a href="{ISSUES}/new" target="_blank" rel="noopener">Report this problem</a>
+    <button onclick={() => { bug = undefined; }}>Close</button>
+  </div>
+{/if}
+
 {#key contextMenu.open}{#if contextMenu.open}<ContextMenu menu={contextMenu.open} />{/if}{/key}
 {#key dialogs.open}{#if dialogs.open}<Dialog dialog={dialogs.open} />{/if}{/key}
 
@@ -246,6 +267,7 @@
   footer { height: 24px; padding: 0 5px; line-height: 24px; background: #eee; white-space: nowrap; overflow: hidden; }
   .reconnect { margin-left: 1em; }
   .problem { margin-left: 2em; color: darkred; }
+  .bug { padding: 4px 10px; background: #fdd; color: darkred; }
   .message { flex: 1; padding: 10px; background: #eee; color: darkred; overflow: auto; }
   .message pre { white-space: pre-wrap; }
 </style>

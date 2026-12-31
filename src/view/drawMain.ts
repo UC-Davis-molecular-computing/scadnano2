@@ -13,6 +13,7 @@ import type { RGB } from './gpu.ts';
 import { BLACK, GOLDENROD, GREEN, HOT_PINK, MAGENTA, MAIN_LAYERS, POINT, RED, rgb, type MainLayer } from './style.ts';
 import { spreadText, text, textBox, textOnPath, type TextStyle } from './text.ts';
 import type { ViewSettings } from './settings.svelte.ts';
+import { reportDrawingError } from './reportDrawingError.ts';
 
 type Places = ReadonlyMap<number, HelixPlace>;
 type D = Drawing<MainLayer>;
@@ -162,7 +163,7 @@ export function drawStrands(d: D, scene: MainScene, strands: readonly Strand[]) 
     try {
       drawStrand(d, scene, strand, NORMAL, ALL);
       if (!strand.circular) drawEnds(d, scene, strand, visibleEnds(strand), NORMAL);
-    } catch (error) { console.error('Could not draw a strand:', error, strand); }
+    } catch (error) { reportDrawingError(error, 'Could not draw a strand:', strand); }
   }
 }
 
@@ -412,7 +413,7 @@ export function drawDna(d: D, scene: MainScene, strands: readonly Strand[]) {
   if (!scene.settings.showDna) return;
   for (const strand of strands) {
     if (strand.substrands.some((ss) => ss.dnaSequence === undefined)) continue;
-    try { drawStrandDna(d, scene, strand); } catch (error) { console.error('Could not draw the DNA of a strand:', error, strand); }
+    try { drawStrandDna(d, scene, strand); } catch (error) { reportDrawingError(error, 'Could not draw the DNA of a strand:', strand); }
   }
 }
 
@@ -473,7 +474,7 @@ function drawDomainDna(out: number[], design: Design, place: HelixPlace, domain:
 export function drawModifications(d: D, scene: MainScene, strands: readonly Strand[]) {
   if (!scene.settings.showModifications) return;
   for (const strand of strands) {
-    try { drawStrandModifications(d, scene, strand); } catch (error) { console.error('Could not draw modifications:', error, strand); }
+    try { drawStrandModifications(d, scene, strand); } catch (error) { reportDrawingError(error, 'Could not draw modifications:', strand); }
   }
 }
 
@@ -683,7 +684,7 @@ export function drawNames(d: D, scene: MainScene, strands: readonly Strand[]) {
   const { showStrandNames, showStrandLabels, showDomainNames, showDomainLabels } = scene.settings;
   if (!showStrandNames && !showStrandLabels && !showDomainNames && !showDomainLabels) return;
   for (const strand of strands) {
-    try { drawStrandNames(d, scene, strand); } catch (error) { console.error('Could not draw names:', error, strand); }
+    try { drawStrandNames(d, scene, strand); } catch (error) { reportDrawingError(error, 'Could not draw names:', strand); }
   }
 }
 
@@ -809,7 +810,7 @@ export function drawSelection(d: D, scene: MainScene, selection: ReadonlyMap<str
   if (selection.size === 0) return;
   const look = selectedLook(scene.settings.retainStrandColorOnSelection);
   for (const [strand, parts] of findParts(scene.design, selection.values())) {
-    try { drawSelectedParts(d, scene, strand, parts, look); } catch (error) { console.error('Could not draw a selection:', error, strand); }
+    try { drawSelectedParts(d, scene, strand, parts, look); } catch (error) { reportDrawingError(error, 'Could not draw a selection:', strand); }
   }
 }
 
