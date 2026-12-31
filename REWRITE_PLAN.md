@@ -298,6 +298,7 @@ Picking tests every shape of every strand, which takes well under a millisecond 
 - A plain click on a strand or domain selects only it. The Dart version adds it to the selection, though its code means to select only it.
 - Shift or Ctrl and a click on a helix circle works in the select mode too, where in the Dart version the selection box takes the click.
 - A click selects the top part that can be selected, so in the domain mode a click on a domain's first or last base selects the domain; in the Dart version the end, hidden there, takes the click.
+- Insertions and deletions can be added at the first and last base of a domain, also by clicking the square or triangle of a strand's end. The Dart version leaves such a domain out, so a deletion in a scaffold did not get to a staple that ends there. An end that moves onto an insertion or deletion keeps it.
 
 - the pencil: dragging along an empty row draws a strand; a click on a strand end, then on one of the other kind, adds a crossover; a click on the end of a domain next to a crossover or loopout, then on a strand end, moves it there; a click on a faint crossover between helices next to each other adds it; in the side view, a click adds a helix at the free grid position or removes the helix under it. The differences from the Dart version are listed at the top of src/app/pencil.svelte.ts.
 
@@ -317,7 +318,65 @@ Files of cadnano version 2 can be opened too (`src/state/readCadnano.ts`), and k
 
 The Export menu has cadnano version 2 (`src/state/writeCadnano.ts`), without the wrong links that the Dart version writes (https://github.com/UC-Davis-molecular-computing/scadnano/issues/1248). It also has the DNA sequences (`src/state/exportDna.ts`), as text or as Excel files for IDT's plates.
 
-Next: exporting SVG, oxDNA and oxView files. Saving could write to the opened file itself with the browser's File System Access API where there is one, which also says when the user cancels (https://github.com/UC-Davis-molecular-computing/scadnano/issues/619 and https://github.com/UC-Davis-molecular-computing/scadnano/issues/292).
+Next: exporting SVG files, then saving to the opened file (below).
+
+### To do after SVG export: saving to the opened file
+
+With the browser's [File System API](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API), scadnano should save and reload files as desktop programs do. This is for https://github.com/UC-Davis-molecular-computing/scadnano/issues/619 and https://github.com/UC-Davis-molecular-computing/scadnano/issues/292. "The file" below is the local file that belongs to the design, or none.
+
+**What David decided:**
+
+- *Save* (Ctrl+S) writes to the file without a dialog. If there is none, it shows the file dialog, and the chosen file becomes the design's file. *Save As* in the File menu always shows the dialog.
+- Opening a file or dropping one on the page makes it the design's file. Loading an example leaves the design without one.
+- If something else overwrites the file, such as a Python script, the new design is loaded automatically, where the browser can tell.
+- If the file is deleted while scadnano is open, the design no longer has a file.
+- The `*` in the title means unsaved changes: there is no file, or there are edits since the last save to it.
+- The design is still written to localStorage on every edit, as now.
+- When the page opens:
+  - the file is not found: load the design from localStorage, say in a dialog that the file could not be found and that the most recently edited design was loaded, and forget the file;
+  - the file is there but differs from localStorage: use localStorage and forget the file, without a message;
+  - they are the same: keep the file.
+- An option in the File menu, on by default, turns this behavior off, for downloads as before. In browsers without the API it is off, and turning it on shows a dialog that says that the browser doesn't support it and suggests one that does, such as Chrome or Edge.
+
+**What the browsers allow** (from the documentation, and some of it tried in Chrome 159 on Windows, December 2026):
+
+- Chrome and Edge have the file dialogs since version 86. Firefox and Safari don't, but they have other parts of the API, so look for `showOpenFilePicker` and `showSaveFilePicker`. The dialogs need https or localhost.
+- A page never learns the path of a file. It gets a `FileSystemFileHandle`, which has only the name, but can read and write the file, also after it was changed. So the design's file is a nullable handle rather than a string with a path. Handles can't be stored in localStorage, only in IndexedDB. The handle goes next to `loaded.filename` in `src/app/files.svelte.ts`, not in the state that undo changes.
+- Handles come from `showOpenFilePicker`, `showSaveFilePicker`, and for dropped files `DataTransferItem.getAsFileSystemHandle`, which must be called before any `await` in the drop event.
+- Writing to a file that was opened or dropped asks the user for permission the first time.
+- Reloading the page keeps the permission to read. It is gone a little after the last scadnano tab was closed, and may be taken back when all of them were in the background for many hours. The browser can ask again only after a click or key press, and then offers "Allow on every visit" (Chrome 122 and later). Without permission, scadnano can't tell whether the file is there or has changed: reading gives `NotAllowedError`, and for a missing file `NotFoundError`.
+- `FileSystemObserver` tells of changes to a file, in Chrome and Edge on desktops since version 133. It isn't a standard yet. Without it, `getFile().lastModified` can be checked every second or two, and when the window gets the focus.
+- A renamed or moved file looks like a deleted one, and the page doesn't learn the new name.
+
+**Details to get right:**
+
+- Keep the text of the file as last read or written, or a hash of it, and compare the file with that, not with the design in localStorage: writing a design made by the Python package or the Dart version gives another text even without edits. The same comparison tells scadnano's own saves from changes by others.
+- When saving:
+  - Make the text before showing the dialog, because choosing an existing file there empties it at once. If writing then fails, say that the file may be empty now. The chosen file becomes the design's file only after writing succeeded.
+  - Ask for permission first, while the click or key press still counts.
+  - Mark as saved the design that was written, not the one at the end, since there may have been edits meanwhile. Run saves one after another, and warn when the page is closed during one.
+  - Closing the dialog is not a save: the `*` stays. If permission is refused or writing fails, say so, keep the `*`, and offer Save As or a download. After "Block", the browser doesn't ask again.
+  - Store the design in localStorage at once too, so that it is never older than the file.
+- When the file changes:
+  - Take a report only as a hint to read the file. One overwrite gives several. A script may write in pieces, or delete the file and make it again, so wait until it stops changing, and take an empty file as one that is still being written. Forget a deleted file only if it is still missing after a moment, and only at `NotFoundError`.
+  - After the file was deleted and made again, the observer reports nothing more until `observe()` is called again.
+  - If the file isn't a legal design, keep the design, say so in the footer, and ask before a save replaces that file.
+- Several tabs share localStorage and IndexedDB. Store each handle under its own random id, and that id in localStorage together with the design, so that a design never comes back with the file of another one. "Reset local storage" also removes the handles.
+
+**Open questions**, with a suggestion for each. The first three change a decision above.
+
+1. *The page opens.* Forgetting the file whenever it differs from localStorage means that every reload with unsaved edits loses the connection, and that an older design in localStorage hides a newer file. Suggestion:
+   - only the design in localStorage has changed since the file was last read or written: show it with a `*`, and keep the file;
+   - only the file has changed, because a script ran while scadnano was closed: load the file;
+   - both have changed: ask which one to use.
+2. *The file changes on disk while the design has unsaved edits.* Loading it would lose them. Suggestion: ask which one to keep, and load it without asking only if there are none.
+3. *Saving when the file has changed on disk* and scadnano has not noticed yet. Suggestion: compare before every save, and if it has changed, ask whether to overwrite it, load it, or save under another name.
+4. *Loading an example or opening a file while there are unsaved edits* replaces the design without a question, now already. Only dropping a file asks. Suggestion: ask in every case, but not for an example without edits, although it shows the `*`.
+5. *An automatic reload* should not disturb. Suggestion: keep the zoom and the selection where possible, make it a step that can be undone, and wait until no drag or dialog is active.
+6. *The page opens without permission to read the file.* Suggestion: load the design from localStorage, keep the handle, and ask at the next save, or with a "Reconnect" button. Then go on as in question 1.
+7. *An imported cadnano file.* Saving to it would replace the cadnano file by a scadnano design. Suggestion: no file, as for an example, so that the first save asks for a name that ends in `.sc`.
+8. *The option is off.* Without a file the `*` would never go away. Suggestion: a download then clears it, as now. Turning the option off forgets the file, and turning it on starts without one.
+9. *localStorage has no design*, because of the choice in the File menu. Suggestion: load the file.
 
 ## Phase 3: remaining features
 
