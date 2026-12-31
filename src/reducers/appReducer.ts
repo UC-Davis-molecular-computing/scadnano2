@@ -2,6 +2,7 @@ import { describeAction, type Action, type EditAction } from '../actions.ts';
 import { EMPTY_UNDO_REDO, INITIAL_STATE, type AppState, type UndoItem } from '../state/appState.ts';
 import { toggleEditMode } from '../state/editModes.ts';
 import { STAPLE_COLORS, type Color, type Design } from '../state/design.ts';
+import { autobreak } from './autobreak.ts';
 import { autostaple } from './autostaple.ts';
 import { deleteParts } from './deleteSelected.ts';
 import {
@@ -146,6 +147,7 @@ function editDesign(
     case 'removeDna': return removeDna(design, action.strands, action.alsoBound);
     case 'removeAllDna': return removeAllDna(design);
     case 'autostaple': return autostaple(design, takeStapleColor);
+    case 'autobreak': return autobreak(design, action.strands, action, takeStapleColor);
     case 'assignDomainNameComplementsFromBoundStrands': return assignDomainNameComplementsFromBoundStrands(design, action.strands);
     case 'assignDomainNameComplementsFromBoundDomains': return assignDomainNameComplementsFromBoundDomains(design, action.domains);
   }

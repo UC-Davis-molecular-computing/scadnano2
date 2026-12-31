@@ -15,8 +15,11 @@ import { app } from '../src/app/store.svelte.ts';
 import '../src/app/style.css';
 import { INITIAL_STATE } from '../src/state/appState.ts';
 import type { Part, SelectMode } from '../src/state/parts.ts';
+import { createDesign, createHelices } from '../src/state/createDesign.ts';
+import { strandDnaLength } from '../src/state/queries.ts';
 import { settings } from '../src/view/settings.svelte.ts';
 import { DEFAULT_VIEW_SETTINGS } from '../src/view/viewSettings.ts';
+import { drawStrand } from './drawStrand.ts';
 
 /** Two helices. On helix 0 a strand forward from 0 to 10, with a deletion; on helix 1 one back from 10 to 0, and a red one from 30 to 40. */
 const FILE = JSON.stringify({
@@ -238,6 +241,51 @@ test('sets helix coordinates, in a group without a grid', async () => {
   void scaffold!().run!();
   void staple!().run!();
   expect([scaffold!().checked, staple!().checked]).toEqual([false, true]);
+});
+
+test('autobreak', async () => {
+  const label = 'Autobreak… (experimental)', alerts = vi.mocked(window.alert), lengths = () => now().strands.map(strandDnaLength);
+  app.dispatch({ type: 'loadDesign', design: createDesign({
+    helices: createHelices(3, 'square').map((helix) => ({ ...helix, maxOffset: 300 })), grid: 'square',
+    strands: [drawStrand(0, 0).to(100).build(), drawStrand(1, 0).to(100).build(), drawStrand(2, 0).to(5).cross(0, 205).to(200).cross(2, 100).to(105).build()],
+  }) });
+  void find(label).run!();
+  expect(alerts).toHaveBeenLastCalledWith(expect.stringContaining('no scaffold'));
+  expect(dialogs.open).toBeUndefined();
+
+  // only the selected strand
+  select(['strand'], { kind: 'strand', helix: 1, forward: true, offset: 0 });
+  expect(await answer(label, { minLength: 50 })).toContain('between');
+  expect(await answer(label, { minDistanceToCrossover: 0 })).toContain('at least 1');
+  expect(lengths()).toEqual([100, 100, 15]);
+  await answer(label, {});
+  expect(lengths()).toEqual([100, 15, 50, 50]);
+  expect(app.state.undoRedo.undo.at(-1)!.description).toBe('autobreak');
+  expect(alerts).toHaveBeenCalledTimes(1);
+
+  // all staples, one of which has no place for a nick
+  app.dispatch({ type: 'clearSelection' });
+  app.dispatch({ type: 'setScaffold', strands: [{ helix: 0, offset: 0, forward: true }], isScaffold: true });
+  await answer(label, { targetLength: 25, minLength: 5, maxLength: 30, minDistanceToCrossover: 3 });
+  expect(lengths()).toEqual([100, 15, 25, 25, 25, 25]);
+  expect(alerts).toHaveBeenCalledTimes(1);
+  // the scaffold is left out if it is selected with staples, but not alone
+  const all = [[0, 0], [1, 0], [1, 25]].map(([helix, offset]): Part => ({ kind: 'strand', helix: helix!, forward: true, offset: offset! }));
+  select(['strand'], ...all);
+  await answer(label, { targetLength: 25, minLength: 5, maxLength: 30 });
+  expect(lengths()).toHaveLength(6);
+  expect(alerts).toHaveBeenLastCalledWith(expect.stringContaining('No strand was nicked'));
+  select(['strand'], all[0]!);
+  await answer(label, {});
+  expect(lengths()).toHaveLength(9);
+  app.dispatch({ type: 'undo', times: 1 });
+  app.dispatch({ type: 'clearSelection' });
+  await answer(label, { targetLength: 7, minLength: 7, maxLength: 9 });
+  expect(alerts).toHaveBeenLastCalledWith(expect.stringMatching(/^1 strand was not nicked.*from 7 to 9.*\n- 5' end at helix 2, offset 0, length 15$/));
+  // the last answers are still there
+  void find(label).run!();
+  expect(dialogs.open!.question.fields['targetLength']!.value).toBe(7);
+  dialogs.open!.answer(undefined);
 });
 
 test('selects all with the same traits', async () => {

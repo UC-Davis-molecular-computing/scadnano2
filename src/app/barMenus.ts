@@ -14,7 +14,7 @@ import { exportOxdna, toggleOxview } from './exportOxdna.ts';
 import { copyImage, exportSvg } from './exportSvg.ts';
 import { chooseFile, EXAMPLES, exportCadnano, fitViews, loadExample, mayReplace, savesToFile } from './files.svelte.ts';
 import { copyStrands, pasteFromClipboard, selectedStrands } from './clipboard.svelte.ts';
-import { askGeometry, askSelectSimilar } from './editDialogs.ts';
+import { askAutobreak, askGeometry, askSelectSimilar } from './editDialogs.ts';
 import { NAME_MISMATCHES } from './hover.svelte.ts';
 import { saveFile, saveFileAs, toggleSavingToFile } from './openedFile.svelte.ts';
 import { reset } from './storage.svelte.ts';
@@ -253,7 +253,15 @@ export function editMenu(): MenuItem[] {
     {
       label: 'Autostaple (experimental)', separated: true, disabled: !design, run: autostaple,
       title: 'Removes all staple strands and puts long “precursor” staples everywhere the scaffold appears.\n\n'
-        + 'WARNING: this is an experimental feature and may be modified or removed. It uses cadnano’s rules, so it only works on square and honeycomb grids.',
+        + 'WARNING: this is an experimental feature and may be modified or removed. It only works on square and honeycomb grids.\n\n'
+        + 'The rules for where crossovers go are those of cadnano2, by Shawn Douglas and others.',
+    },
+    {
+      label: 'Autobreak… (experimental)', disabled: !design, run: askAutobreak,
+      title: 'Puts nicks in long staple strands automatically, to bring their lengths as near to the target length as possible. If any strands are '
+        + 'selected, only those are nicked. A scaffold is only nicked if no staple is selected with it.\n\n'
+        + 'WARNING: this is an experimental feature and may be modified or removed.\n\n'
+        + 'The method is that of cadnano2, by Shawn Douglas, Nick Conway, Jonathan deWerd and others.',
     },
   ];
 }

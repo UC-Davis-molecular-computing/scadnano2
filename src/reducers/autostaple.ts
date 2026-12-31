@@ -1,6 +1,7 @@
 // Replacing all staples by long ones along the whole scaffold, with crossovers wherever they fit, to be cut by nicks later.
-// The rules are those of cadnano2 (autoStaple in part.py), from which the Python and Dart versions of scadnano were
-// translated. The only difference from cadnano2 in where crossovers go is that it overlooks some crossovers of scaffold domains
+// The rules are those of cadnano2 (https://github.com/douglaslab/cadnano2, autoStaple in model/parts/part.py), by Shawn Douglas,
+// Nick Conway, Jonathan deWerd and others, from which the Python and Dart versions of scadnano were translated. Its license is in
+// public/LICENSE-cadnano2.txt. The only difference from cadnano2 in where crossovers go is that it overlooks some crossovers of scaffold domains
 // of a single base. Unlike in the other two,
 // - staples get the complement of the scaffold's DNA. There they get the same bases as the scaffold, always from the left end
 //   of the helix.

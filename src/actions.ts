@@ -1,5 +1,6 @@
 // Everything the user can do, as plain objects. An action says what to do; the reducers do it.
 
+import type { AutobreakOptions } from './reducers/autobreak.ts';
 import type { DnaAssignment } from './reducers/dna.ts';
 import type { ModificationTarget } from './reducers/modifications.ts';
 import type { StrandFields, SubstrandFields, VendorFieldsChange } from './reducers/strandFields.ts';
@@ -134,6 +135,8 @@ export type EditAction =
   | { readonly type: 'removeAllDna' }
   /** Replaces all staples by long ones along the whole scaffold. */
   | { readonly type: 'autostaple' }
+  /** Cuts long strands into shorter ones, all staples or the strands with these 5' ends. See `autobreak`. */
+  | ({ readonly type: 'autobreak'; readonly strands: readonly Address[] | 'staples' } & AutobreakOptions)
   /** Names domains after the bound domains with the same start and end: `a*` after `a`, and `a` after `a*`. */
   | { readonly type: 'assignDomainNameComplementsFromBoundStrands'; readonly strands: readonly Address[] }
   | { readonly type: 'assignDomainNameComplementsFromBoundDomains'; readonly domains: readonly Address[] }
@@ -245,6 +248,7 @@ export function describeAction(action: EditAction): string {
     case 'assignDomainNameComplementsFromBoundStrands': return 'assign domain name complement from bound strands';
     case 'assignDomainNameComplementsFromBoundDomains': return 'assign domain name complement from bound domains';
     case 'autostaple': return 'autostaple';
+    case 'autobreak': return 'autobreak';
     case 'replaceDesign': return 'load changed file';
     case 'batch': return action.description;
   }
