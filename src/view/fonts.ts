@@ -1,5 +1,10 @@
 // Letters for WebGL: every printable ASCII character of each font the Dart version uses, drawn once into a texture, and
 // the measurements needed to lay out text as an SVG viewer would.
+//
+// The texture has each letter twice: as its coverage, which looks best up to the size of the letters in the texture, and as
+// the distance to its edge, from TinySDF, which gives sharp edges to letters that are larger on the screen.
+
+import TinySDF from '@mapbox/tiny-sdf';
 
 /** The fonts of the Dart version's CSS. */
 export const FONTS = {
@@ -17,8 +22,15 @@ export const ATLAS = {
   cell: 96, fontSize: 60, columns: 20, characters: 95,
   rows: Math.ceil(FONT_NAMES.length * 95 / 20),
   /** The baseline is this far down each cell, as a part of its height. */
-  baseline: 0.7,
+  baseline: 67 / 96,
 } as const;
+/**
+ * How the distances to the edges of the letters are stored, in pixels of the texture. `radius` is the range that the
+ * bytes cover, of which the part `inside` is inside the letters. The white outline has to fit in `margin`. TinySDF draws
+ * the letters `scale` times as large, and the averages are stored, because its distances are off by up to a quarter of
+ * its pixels, which would show as uneven curves in very large letters.
+ */
+export const DISTANCES = { radius: 8, inside: 0.25, margin: 6, scale: 2 } as const;
 /** Of the font size: the Dart version's outline is 0.7 pixels around 12-pixel letters. */
 export const HALO = 0.7 / 12;
 
@@ -36,7 +48,7 @@ export interface FontMetrics {
 export interface Atlas {
   readonly width: number;
   readonly height: number;
-  /** The letters' coverage in red and their outlines' in green. */
+  /** The letters' coverage in red, their outlines' in green, and the distances to the letters' edges in blue. */
   readonly pixels: Uint8Array;
   readonly metrics: Readonly<Record<FontName, FontMetrics>>;
 }
@@ -50,22 +62,34 @@ export function atlas(): Atlas {
   const width = cell * columns, height = cell * rows;
   const canvas = (): CanvasRenderingContext2D => {
     const c = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d', { willReadFrequently: true })!;
-    c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+    c.textBaseline = 'alphabetic';
     return c;
   };
   const fill = canvas(), halo = canvas();
   halo.lineWidth = 2 * HALO * fontSize; halo.lineJoin = 'round';
-  const metrics = {} as Record<FontName, FontMetrics>;
+  const metrics = {} as Record<FontName, FontMetrics>, sums = new Uint16Array(width * height), { scale } = DISTANCES;
   FONT_NAMES.forEach((name, f) => {
     const css = FONTS[name].replace(/^(bold )?/, `$1${fontSize}px `);
     fill.font = halo.font = css;
+    const [, bold, fontFamily] = /^(bold )?(.*)$/.exec(FONTS[name])!;
+    const distances = new TinySDF({
+      fontSize: fontSize * scale, fontFamily, fontWeight: bold ? 'bold' : 'normal',
+      buffer: DISTANCES.margin * scale, radius: DISTANCES.radius * scale, cutoff: DISTANCES.inside,
+    });
     const advances: number[] = [];
     for (let i = 0; i < characters; i++) {
       const ch = String.fromCharCode(32 + i), at = f * characters + i;
-      const x = (at % columns + 0.5) * cell, y = (Math.floor(at / columns) + baseline) * cell;
+      const advance = fill.measureText(ch).width;
+      // where the letter starts on its baseline, in whole pixels, as TinySDF draws it, so that both versions are in the same place
+      const x = Math.round((at % columns + 0.5) * cell - advance / 2), y = Math.round((Math.floor(at / columns) + baseline) * cell);
       fill.fillText(ch, x, y);
       halo.strokeText(ch, x, y); halo.fillText(ch, x, y);
-      advances.push(fill.measureText(ch).width / fontSize);
+      advances.push(advance / fontSize);
+      const d = distances.draw(ch), left = (x - DISTANCES.margin) * scale + d.glyphLeft, top = (y - DISTANCES.margin) * scale - d.glyphTop;
+      for (let row = 0; row < d.height; row++) {
+        const start = Math.floor((top + row) / scale) * width;
+        for (let column = 0; column < d.width; column++) sums[start + Math.floor((left + column) / scale)]! += d.data[row * d.width + column]!;
+      }
     }
     const m = fill.measureText('Hxg'), x = fill.measureText('x');
     const ascent = m.fontBoundingBoxAscent / fontSize, descent = m.fontBoundingBoxDescent / fontSize;
@@ -81,7 +105,9 @@ export function atlas(): Atlas {
   });
   const a = fill.getImageData(0, 0, width, height).data, b = halo.getImageData(0, 0, width, height).data;
   const pixels = new Uint8Array(width * height * 4);
-  for (let i = 0; i < pixels.length; i += 4) { pixels[i] = a[i + 3]!; pixels[i + 1] = b[i + 3]!; pixels[i + 3] = 255; }
+  for (let i = 0; i < pixels.length; i += 4) {
+    pixels[i] = a[i + 3]!; pixels[i + 1] = b[i + 3]!; pixels[i + 2] = Math.round(sums[i / 4]! / scale ** 2); pixels[i + 3] = 255;
+  }
   return made = { width, height, pixels, metrics };
 }
 

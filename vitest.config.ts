@@ -26,7 +26,7 @@ export default defineConfig({
           exclude: isWebKit ? ['test/openedFile.browser.test.ts'] : [],
           // Bundled before the tests start: found during a run, Vite would bundle them then and reload the page, with a
           // second copy of Svelte.
-          deps: { optimizer: { client: { include: ['bits-ui', 'three', 'vitest-browser-svelte'] } } },
+          deps: { optimizer: { client: { include: ['@mapbox/tiny-sdf', 'bits-ui', 'three', 'vitest-browser-svelte'] } } },
           browser: {
             enabled: true,
             headless: true,

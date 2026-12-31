@@ -13,7 +13,7 @@ import {
   InstancedInterleavedBuffer, InterleavedBufferAttribute, LinearMipmapLinearFilter, LinearFilter, LinearSRGBColorSpace, MinEquation,
   NoToneMapping, type OrthographicCamera, RawShaderMaterial, RGBAFormat, UnsignedByteType, WebGLRenderer, type IUniform,
 } from 'three';
-import { ATLAS, type Atlas } from './fonts.ts';
+import { ATLAS, DISTANCES, HALO, type Atlas } from './fonts.ts';
 
 export type Kind = 'lines' | 'curves' | 'boxes' | 'triangles' | 'glyphs';
 export const ITEM_SIZE: Record<Kind, number> = { lines: 4, curves: 8, boxes: 6, triangles: 6, glyphs: 6 };
@@ -189,8 +189,10 @@ void main() {
 const GLYPHS = HEAD + /* glsl */`
 in vec4 p0; in vec2 p1; // x, y, angle, size; code, font
 out vec2 vUv;
+flat out float vScale; // screen pixels per pixel of the texture
 void main() {
   vec2 c = vec2(gl_VertexID >> 1, gl_VertexID & 1);
+  vScale = p0.w / ${ATLAS.fontSize}.0 / pixel;
   int code = int(p1.x), cell = int(p1.y) * ${ATLAS.characters} + (code < 32 || code > 126 ? 63 : code) - 32; // '?' for others, as fonts.ts measures them
   vUv = (c + vec2(cell % ${ATLAS.columns}, cell / ${ATLAS.columns})) / vec2(${ATLAS.columns}, ${ATLAS.rows});
   vColor = vec4(color.rgb, opacity);
@@ -201,10 +203,15 @@ void main() {
 }`;
 const GLYPHS_FRAGMENT = /* glsl */`precision highp float;
 uniform sampler2D atlas;
-in vec4 vColor; in vec2 vUv;
+in vec4 vColor; in vec2 vUv; flat in float vScale;
 out vec4 result;
 void main() {
-  vec2 coverage = texture(atlas, vUv, -0.5).rg;
+  vec3 texel = texture(atlas, vUv, -0.5).rgb;
+  // Letters larger than in the texture get their edges from the distances, so that they stay sharp. Up to twice the size
+  // the two are mixed, so that zooming doesn't switch from one to the other at once.
+  float inside = (texel.b - ${1 - DISTANCES.inside}) * ${DISTANCES.radius.toFixed(1)};
+  vec2 sharp = clamp((inside + vec2(0, ${HALO * ATLAS.fontSize})) * vScale + 0.5, 0.0, 1.0);
+  vec2 coverage = mix(texel.rg, sharp, clamp(vScale - 1.0, 0.0, 1.0));
 #ifdef HALO // the outline, drawn in white in its own pass under all the letters, as CSS text-shadow is
   if (coverage.g <= 0.0) discard;
   result = vec4(1, 1, 1, vColor.a * coverage.g);

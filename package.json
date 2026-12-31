@@ -26,6 +26,7 @@
     "vitest-browser-svelte": "^3.1.0"
   },
   "dependencies": {
+    "@mapbox/tiny-sdf": "^2.3.0",
     "bits-ui": "^2.24.4",
     "fflate": "^0.8.4",
     "svelte": "^5.64.0",
