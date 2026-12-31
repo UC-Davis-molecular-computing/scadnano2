@@ -413,6 +413,27 @@ Work through the feature list below. Each item is marked keep, drop or later bef
   A design that an older version of the beta saved in localStorage is still read, and the next save moves it into the database. The menu keeps the
   wording of version 1, since users know it.
 
+- **The exports were opened in the programs they are for.** The sixteen example and test designs were exported to oxDNA, oxView and cadnano v2 by
+  version 2 and by the Python package, which is a port of the same Dart code, and the files were compared. The oxDNA topology files are identical,
+  the configurations agree to 3e-14, and the cadnano files are identical except where version 2 differs on purpose. Every oxView file and every
+  oxDNA pair was then loaded in the real [oxView](https://oxview.org), which drew them with the right number of strands and bases, up to
+  `very_large_origami` with its 801 strands and 51200 bases; every cadnano file was read by [cadnano 2](https://github.com/douglaslab/cadnano2)
+  itself, with the right helices, oligos and bases. Two differences were worth acting on:
+  - For a design with no bases at all the Dart version writes an oxDNA box of 1, and version 2 wrote 7.5. Version 2 now writes 1 as well.
+  - `very_large_origami` is on the square grid with 672 bases a helix, and 672 is a multiple of both 21 and 32, so cadnano cannot tell which grid
+    its file is on: it asks, and the file the Dart version and the Python package write becomes a honeycomb design. Version 2 pads such a helix to
+    704 bases, which is unambiguous, and cadnano reads it as square. Filed as Dart issue
+    [#1250](https://github.com/UC-Davis-molecular-computing/scadnano/issues/1250) and Python issue
+    [#375](https://github.com/UC-Davis-molecular-computing/scadnano-python-package/issues/375).
+
+  The other differences are the ones the export files already describe: the a3 of loopout and 3' extension bases, where the Dart version and the
+  Python package disagree with oxDNA's own convention (Dart [#1283](https://github.com/UC-Davis-molecular-computing/scadnano/issues/1283), Python
+  [#397](https://github.com/UC-Davis-molecular-computing/scadnano-python-package/issues/397)), and hairpins, where the Python package raises
+  `ZeroDivisionError` and the Dart version writes NaN through the whole file (Dart
+  [#1257](https://github.com/UC-Davis-molecular-computing/scadnano/issues/1257), Python
+  [#383](https://github.com/UC-Davis-molecular-computing/scadnano-python-package/issues/383)). Worth knowing, though not a bug of either side:
+  since September 2026 cadnano asks "Is this a SQ100 file?" about any square design whose helices are all in column 0, which scadnano's are.
+
 ---
 
 ## Feature list (first pass)
