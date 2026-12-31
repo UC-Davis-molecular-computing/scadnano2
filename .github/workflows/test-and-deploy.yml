@@ -184,7 +184,18 @@ jobs:
 
           [How to install and start it](https://github.com/$GH_REPO/blob/main/standalone/README.md)"
           if gh release view beta > /dev/null 2>&1; then
-            gh release upload beta programs/* --clobber
+            # One file at a time, with tries: replacing an asset of a hundred megabytes sometimes gives HTTP 500, and
+            # then the whole upload stops, which once left the release with only one of the three programs.
+            for file in programs/*; do
+              name=$(basename "$file")
+              for try in 1 2 3; do
+                gh release delete-asset beta "$name" --yes > /dev/null 2>&1 || true
+                if gh release upload beta "$file"; then break; fi
+                if [ "$try" = 3 ]; then echo "::error::Could not upload $name to the release."; exit 1; fi
+                echo "::warning::Could not upload $name, trying again."
+                sleep 30
+              done
+            done
             gh api -X PATCH "repos/$GH_REPO/git/refs/tags/beta" -f sha="$GITHUB_SHA" -F force=true > /dev/null
             gh release edit beta --notes "$notes"
           else
