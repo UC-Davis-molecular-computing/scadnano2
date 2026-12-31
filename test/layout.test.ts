@@ -29,6 +29,9 @@ test('offsetOfDnaIndex counts the letters of an insertion toward the next offset
   expect([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((idx) => offsetOfDnaIndex(forward, idx))).toEqual([0, 1, 2, 3, 4, 4, 4, 5, 6, 8]);
   const reverse = domain({ forward: false, insertions: [{ offset: 7, length: 1 }] });
   expect([0, 1, 2, 3, 4].map((idx) => offsetOfDnaIndex(reverse, idx))).toEqual([9, 8, 7, 6, 6]);
+  // there is no next offset at the 3' end
+  const atEnd = domain({ forward: false, insertions: [{ offset: 0, length: 2 }] });
+  expect([8, 9, 10, 11].map((idx) => offsetOfDnaIndex(atEnd, idx))).toEqual([1, 0, 0, 0]);
 });
 
 test('helices are placed below each other in view order, closing the gaps of helices not shown', () => {

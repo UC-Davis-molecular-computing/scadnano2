@@ -175,7 +175,7 @@ function drawStrand(d: D, scene: MainScene, strand: Strand, look: LineLook, whic
       const place = places.get(substrand.helix);
       if (!place) return;
       if (which.substrand(i)) {
-        const [start, end] = domainLine(place, base, substrand, i === last);
+        const [start, end] = domainLine(place, base, substrand, i === last && !strand.circular);
         d.add(look.lines, color, (out) => out.push(...start, ...end));
       }
       for (const { offset } of substrand.insertions) {
@@ -205,11 +205,11 @@ function drawStrand(d: D, scene: MainScene, strand: Strand, look: LineLook, whic
 }
 
 /** The line of a domain, on the page, from its 5' base to its 3' base. */
-export function domainLine(place: HelixPlace, base: number, domain: Domain, isLast: boolean): [Point, Point] {
+export function domainLine(place: HelixPlace, base: number, domain: Domain, hasEnd3p: boolean): [Point, Point] {
   const start = baseCenter(place.y, base, offset5p(domain), domain.forward);
   const end = baseCenter(place.y, base, offset3p(domain), domain.forward);
   // so that the round end of the line doesn't stick out of the 3' end's triangle
-  const shrunk: Point = isLast ? [end[0] - (domain.forward ? base / 2 : -base / 2), end[1]] : end;
+  const shrunk: Point = hasEnd3p ? [end[0] - (domain.forward ? base / 2 : -base / 2), end[1]] : end;
   return [toPage(place, start), toPage(place, shrunk)];
 }
 

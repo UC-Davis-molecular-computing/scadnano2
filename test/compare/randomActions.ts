@@ -107,7 +107,7 @@ export function randomLengthChange(design: Design, random: Random): EditAction |
   if (kind < 3) {
     const domain = pickFrom(domainsOf(strand), random)!;
     if (domain.end - domain.start < 3) return undefined;
-    // Dart also allows the last base of the domain that was clicked, but not the first
+    // Dart allows the last base of the domain that was clicked, but not the first, nor either end of other domains
     const offset = domain.start + 1 + random(domain.end - domain.start - 2);
     const allHelices = random(6) === 0;
     // Dart lets an insertion and a deletion be at the same offset

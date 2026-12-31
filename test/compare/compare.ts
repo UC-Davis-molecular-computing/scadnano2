@@ -15,7 +15,7 @@ import { IllegalDesignError, type Design, type Domain, type Strand } from '../..
 import { findParts } from '../../src/state/parts.ts';
 import {
   domainAt, domainsBetween, domainsByHelix, domainsOf, domainWithEnd, domainWithStrandEnd, end3p, end5p, firstDomain, lastDomain,
-  strandDnaSequence, strandsAt, type Address, type DomainEnd,
+  strandDnaSequence, strandsAt, type Address, type DomainEnd, helixIdxsByGroup,
 } from '../../src/state/queries.ts';
 import { readDesign } from '../../src/state/readDesign.ts';
 import { writeDesign } from '../../src/state/writeDesign.ts';
@@ -123,6 +123,9 @@ function dartMovesEndsWrongly(design: Design, ends: readonly DomainEnd[], delta:
     const isStart = end.is5p === domain.forward;
     const passed = [...domain.deletions, ...domain.insertions.map(({ offset }) => offset)]
       .filter((offset) => isStart ? offset <= dartTarget : offset >= dartTarget);
+    if (passed.includes(dartTarget)) {
+      return 'Dart removes insertions and deletions that a moving end stops on, not only those it passes (these edits are skipped)';
+    }
     if (passed.some((offset) => domainsBetween(design, end.helix, !end.forward, offset, offset + 1)
       .some(({ domain: other }) => offset === other.start || offset === other.end - 1))) {
       return 'Dart does not remove the matching insertion or deletion of the bound strand if it is at an end of its domain (these edits are skipped)';
@@ -278,6 +281,15 @@ function compare(task: Task, reference: RunReference): Result {
       f.helix === e.helix && f.forward === e.forward && f.offset === e.offset))) {
       result.intended.push('Dart moves a domain of one base the wrong way when both of its ends move (these edits are skipped)');
       continue;
+    }
+    if (action.type === 'addInsertion' || action.type === 'addDeletion') {
+      const { forward, offset } = action, group = state.design!.helices.get(action.helix)!.group;
+      const helices = action.allHelices ? helixIdxsByGroup(state.design!).get(group)! : [action.helix];
+      if (helices.some((helix) => [forward, !forward].some((direction) =>
+        domainsBetween(state.design!, helix, direction, offset, offset + 1).some(({ domain }) => domain.start === offset || domain.end - 1 === offset)))) {
+        result.intended.push('Dart does not add insertions and deletions at the ends of domains (these edits are skipped)');
+        continue;
+      }
     }
     if (action.type === 'removeInsertion' || action.type === 'removeDeletion') {
       const { helix, forward, offset } = action;

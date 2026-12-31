@@ -60,8 +60,8 @@ type InsertionOrDeletion = Address & { readonly kind: 'insertion' | 'deletion' }
 /**
  * Moves the ends of domains by `delta` offsets, which makes their domains longer or shorter. Each end stops where it
  * would meet another end on its helix, counting the ends that move with it, and a domain keeps at least one base.
- * Insertions and deletions that a moving end passes over, or stops on, are removed, also in the other direction, so that
- * the two strands still match.
+ * Insertions and deletions that a moving end passes over are removed, also in the other direction, so that the two
+ * strands still match. Unlike in the Dart version, those that it stops on stay.
  */
 export function moveEnds(design: Design, ends: readonly DomainEnd[], delta: number): Design {
   if (delta === 0) return design;
@@ -78,9 +78,11 @@ export function moveEnds(design: Design, ends: readonly DomainEnd[], delta: numb
   const removed: InsertionOrDeletion[] = [];
   for (const [domain, place] of places) {
     if (place.start >= place.end) continue; // only one end of a domain with one base moves, past the other end
-    // those that a moving end passed, or stopped on, are gone; others stay, also at an end that does not move
-    const stays = (offset: number): boolean => (place.start === domain.start || offset > place.start) &&
-      (place.end === domain.end || offset < place.end - 1);
+    // Those that a moving end passed are gone. One that it stopped on stays, unless no base would be left.
+    const isLeft = (offset: number): boolean => place.start <= offset && offset < place.end;
+    const isEmpty = domain.deletions.filter(isLeft).length === place.end - place.start;
+    const stays = (offset: number): boolean => isLeft(offset) && !(isEmpty &&
+      ((place.start !== domain.start && offset === place.start) || (place.end !== domain.end && offset === place.end - 1)));
     const at = { helix: domain.helix, forward: !domain.forward }; // the opposite strand has no base to match a gone one
     for (const offset of domain.deletions) if (!stays(offset)) removed.push({ ...at, offset, kind: 'deletion' });
     for (const { offset } of domain.insertions) if (!stays(offset)) removed.push({ ...at, offset, kind: 'insertion' });
@@ -125,7 +127,8 @@ const endKey = (helix: number, forward: boolean, offset: number, is5p: boolean):
 
 /**
  * How far the end can go to the left, or to the right: up to the nearest end in the same direction on the helix that
- * does not move, or the end of the helix, leaving room for the ends that move with it and would end up in between.
+ * does not move, or the end of the helix, leaving room for the ends that move with it and would end up in between. Both
+ * ends of a domain with one base need room for one.
  */
 function limit(design: Design, end: DomainEnd, selected: ReadonlySet<string>, toRight: boolean): number {
   const others = (domainsByHelix(design).get(end.helix) ?? [])
@@ -139,6 +142,7 @@ function limit(design: Design, end: DomainEnd, selected: ReadonlySet<string>, to
   const nearest = fixed.length > 0
     ? (toRight ? Math.min(...fixed) : Math.max(...fixed))
     : (toRight ? helix.maxOffset : helix.minOffset - 1);
-  const between = others.filter((other) => isMoving(other) && (toRight ? other.offset < nearest : other.offset > nearest)).length;
-  return nearest + (toRight ? -1 - between : 1 + between);
+  const between = others.filter((other) => isMoving(other) && (toRight ? other.offset < nearest : other.offset > nearest));
+  const room = new Set(between.map(({ offset }) => offset)).size;
+  return nearest + (toRight ? -1 - room : 1 + room);
 }

@@ -1,7 +1,10 @@
 // Picking text in the main view, which needs the browser to measure it: strand names and modifications.
 
 import { expect, test } from 'vitest';
+import { mainPointer } from '../src/app/mouse.ts';
+import { app } from '../src/app/store.svelte.ts';
 import { placeHelices, type Point } from '../src/geometry/layout.ts';
+import { INITIAL_STATE } from '../src/state/appState.ts';
 import { createDesign, createHelices } from '../src/state/createDesign.ts';
 import type { Design, Modification5Prime, Strand } from '../src/state/design.ts';
 import { DEFAULT_SELECT_MODES } from '../src/state/parts.ts';
@@ -35,6 +38,17 @@ test("a click on a strand's name hits only the strand", () => {
   expect(hits.map((hit) => hit.parts.map((p) => p.kind))).toEqual([['strand']]);
   // the name is not drawn, and can't be clicked, when the setting is off
   expect(pick(sceneOf(named, { showModifications: false }), named.strands, [box.x, box.y], 0)).toEqual([]);
+});
+
+test('a click on a name adds no insertion or deletion to the domain below it', () => {
+  for (const mode of ['insertion', 'deletion'] as const) {
+    app.state = { ...INITIAL_STATE, editModes: new Set([mode]) };
+    app.dispatch({ type: 'loadDesign', design: named });
+    const current = (): MainScene => ({ ...namedScene, design: app.state.design! });
+    const box = nameBox(namedScene, named.strands[0]!), before = app.state, pointer = mainPointer(current, () => '');
+    pointer.click!({ button: 0 } as PointerEvent, [box.x, box.y], 0);
+    expect(app.state).toBe(before);
+  }
 });
 
 test("a selection box that cuts through a strand's name does not select the strand, unless it touches with intersect", () => {

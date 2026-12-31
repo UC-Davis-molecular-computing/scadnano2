@@ -187,18 +187,32 @@ describe('DNA and modifications stay on their bases', () => {
     };
     const state = stateWith([draw(true, 4, 'ACGTACGTA', true, true, 2), draw(false, 4, 'TACGTACGT', true, true)]);
     expectStrands(state, move(state, 2, end5p(0, true, 4)),
-      draw(true, 6, '?GTACGTA', false, true, 1), draw(false, 4, 'TACGTAC?GT', false, true));
+      draw(true, 6, 'GTACGTA', true, true, 0), draw(false, 4, 'TACGTACGT', true, true));
     expectStrands(state, move(state, 4, end5p(0, true, 4)),
-      draw(true, 8, 'TGTA', false, false), draw(false, 4, 'TACAC?GT', false, false));
+      draw(true, 8, 'TACGTA', false, true), draw(false, 4, 'TACGTAC?GT', false, true));
+    expectStrands(state, move(state, 5, end5p(0, true, 4)),
+      draw(true, 9, 'GTA', false, false), draw(false, 4, 'TACAC?GT', false, false));
   });
 });
 
 describe('insertions and deletions passed over (issue 92)', () => {
   test.for(['insertion', 'deletion'] as const)('%s', (kind) => {
     const having = (drawing: Drawing): Drawing =>
-      kind === 'insertion' ? drawing.insertions({ offset: 16, length: 1 }) : drawing.deletions(16);
+      kind === 'insertion' ? drawing.insertions({ offset: 15, length: 1 }) : drawing.deletions(15);
     const state = stateWith([having(drawStrand(0, 0).to(32)), having(drawStrand(0, 32).to(0))], { maxOffset: 32 });
     expectStrands(state, move(state, 16, end5p(0, true, 0)), drawStrand(0, 16).to(32), drawStrand(0, 32).to(0));
+    // one that the end stops on stays
+    expectStrands(state, move(state, 15, end5p(0, true, 0)), having(drawStrand(0, 15).to(32)), having(drawStrand(0, 32).to(0)));
+    expectStrands(state, move(state, -16, end3p(0, true, 31)), having(drawStrand(0, 0).to(16)), having(drawStrand(0, 32).to(0)));
+  });
+
+  test('deletions that would leave no base are removed', () => {
+    const opposite = (...deletions: number[]): Drawing => drawStrand(0, 16).to(0).deletions(...deletions);
+    const state = stateWith([drawStrand(0, 4).to(12).deletions(5, 10, 11), opposite(5, 10, 11)]);
+    expectStrands(state, move(state, 6, end5p(0, true, 4)), drawStrand(0, 10).to(12).deletions(11), opposite(11));
+    expectStrands(state, move(state, 5, end5p(0, true, 4)), drawStrand(0, 9).to(12).deletions(10, 11), opposite(10, 11));
+    // a domain whose other end moves too
+    expectStrands(state, move(state, -1, end3p(0, true, 11)), drawStrand(0, 4).to(11).deletions(5, 10), opposite(5, 10));
   });
 
   test('the opposite strand has an extension and a loopout before that domain', () => {
@@ -210,6 +224,13 @@ describe('insertions and deletions passed over (issue 92)', () => {
 });
 
 describe('found in review', () => {
+  test.for([3, -3])('domains with one base next to each other, moving together by %i, stop at the one that does not move', (delta) => {
+    const step = Math.sign(delta), at = [10, 10 + step], one = (offset: number) => drawStrand(0, offset).to(offset + 1);
+    const state = stateWith([...at, 10 + 3 * step].map(one));
+    const after = move(state, delta, ...at.flatMap((offset) => [end5p(0, true, offset), end3p(0, true, offset)]));
+    expectStrands(state, after, ...[...at.map((offset) => offset + step), 10 + 3 * step].map(one));
+  });
+
   test('ends moving to the end of the helix leave room for each other', () => {
     const state = stateWith([drawStrand(0, 5).to(10), drawStrand(0, 12).to(16)]);
     expectStrands(state, move(state, -100, end5p(0, true, 5), end3p(0, true, 9), end5p(0, true, 12)),

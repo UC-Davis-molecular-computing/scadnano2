@@ -197,7 +197,7 @@ function elementsOf(scene: MainScene, strand: Strand): Element[] {
     if (substrand.type === 'domain') {
       const place = places.get(substrand.helix);
       if (!place) return;
-      elements.push({ layer: LAYERS.domain, modes: ['domain'], substrandIdx: i, ...stroke(domainLine(place, base, substrand, i === last)), domain: { place, base, domain: substrand } });
+      elements.push({ layer: LAYERS.domain, modes: ['domain'], substrandIdx: i, ...stroke(domainLine(place, base, substrand, i === last && !strand.circular)), domain: { place, base, domain: substrand } });
       const groupBase = place.sizes.base;
       for (const { offset } of substrand.insertions) {
         const loop = curvePoints(insertionLoop(place, substrand, offset, settings.displayReverseDnaRightSideUp));

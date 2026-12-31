@@ -46,12 +46,14 @@ export const offset3p = (domain: Domain): number => domain.forward ? domain.end 
 
 /**
  * The offset of the base at index `idx` of a domain's DNA, as the Dart version finds it from the domain alone: the
- * letters of an insertion count toward the next offset, and an index that falls on a deletion gives the deleted offset.
+ * letters of an insertion count toward the next offset, if there is one, and an index that falls on a deletion gives the
+ * deleted offset.
  */
 export function offsetOfDnaIndex(domain: Domain, idx: number): number {
   const extra = new Map(domain.insertions.map((i) => [i.offset, i.length])), gone = new Set(domain.deletions);
+  const last = offset3p(domain);
   let offset = offset5p(domain);
-  for (let at = 0; at < idx; offset += domain.forward ? 1 : -1) {
+  for (let at = 0; at < idx && offset !== last; offset += domain.forward ? 1 : -1) {
     if (!gone.has(offset)) at++;
     at += extra.get(offset) ?? 0;
   }

@@ -439,6 +439,15 @@ describe('a crossover between two ends', () => {
     expect(undoCount()).toBe(1);
   });
 
+  test.for(['addInsertion', 'addDeletion'] as const)('also where the ends are covered by what %s adds', (type) => {
+    start(ends);
+    app.dispatch({ type, helix: 0, forward: true, offset: 7, allHelices: false });
+    app.dispatch({ type, helix: 1, forward: true, offset: 12, allHelices: false });
+    click(at(0, 7, true));
+    click(at(1, 12, true));
+    expect(strands().map(shape)).toContainEqual([[0, true, 2, 8], [1, true, 12, 18]]);
+  });
+
   test('a click on a 3\' end, then on a 5\' end, joins them the other way', () => {
     const actions = watchDispatch();
     click(at(2, 20, false)); // R's 3' end

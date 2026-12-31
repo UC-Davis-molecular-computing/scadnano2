@@ -44,6 +44,12 @@ describe('a strand with one domain', () => {
     expectStrands(nick(design, [0, true, 8], [0, true, 16]),
       drawStrand(0, 0).to(8), drawStrand(0, 8).to(16), drawStrand(0, 16).to(24));
   });
+
+  test('is not split where one side has only deletions', () => {
+    const deleted = designOf(1, drawStrand(0, 0).to(24).deletions(0, 1, 22, 23));
+    expect(nick(deleted, [0, true, 2], [0, true, 1], [0, true, 22])).toBe(deleted);
+    expectStrands(nick(deleted, [0, true, 3]), drawStrand(0, 0).to(3).deletions(0, 1), drawStrand(0, 3).to(24).deletions(22, 23));
+  });
 });
 
 describe('a nick splits the DNA sequence, and leaves the other strand on the helix alone', () => {

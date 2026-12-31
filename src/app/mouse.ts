@@ -69,7 +69,8 @@ export function mainPointer(scene: () => MainScene | undefined, group: () => str
       // the faint crossovers are over the strands, as in the Dart version
       const vertical = verticalCrossoverAt(s, at, slop);
       if (vertical) return joinByVerticalCrossover(vertical);
-      const top = pick(s, s.design.strands, at, slop)[0]?.parts[0];
+      // an insertion or deletion at an end covers it
+      const top = pick(s, s.design.strands, at, slop).map((hit) => hit.parts[0]!).find(({ kind }) => kind !== 'insertion' && kind !== 'deletion');
       if (top && clickEnd(s, top)) return;
     }
     clickMain(pick(s, s.design.strands, at, slop), keys);
@@ -191,22 +192,34 @@ function clickMain(hits: readonly Hit[], keys: Keys) {
     }
     return;
   }
-  // Only what is on top: as in the Dart version, an end, insertion or deletion keeps clicks from the domain under it.
+  // Only what is on top: as in the Dart version, an insertion or deletion keeps clicks from the domain under it, and an end
+  // keeps nicks from it. Unlike there, an insertion or deletion can be added at an end.
   const hit = hits[0], top = hit?.parts[0];
   if (!hit || !top) return;
   if (editModes.has('insertion') && top.kind === 'insertion') return removeAt('removeInsertion', top);
   if (editModes.has('deletion') && top.kind === 'deletion') return removeAt('removeDeletion', top);
-  if (top.kind !== 'domain' || hit.offset === undefined || !hit.domain) return;
-  const { start, end, helix, forward } = hit.domain, offset = hit.offset, allHelices = toggles(keys);
   if (editModes.has('nick')) {
+    if (top.kind !== 'domain' || !hit.domain || hit.offset === undefined) return;
     // both pieces have at least 2 bases, as in the Dart version
+    const { start, end, helix, forward } = hit.domain, { offset } = hit;
     if (start + 1 < offset && offset < end - 1) app.dispatch({ type: 'nick', helix, forward, offset });
-  } else if (editModes.has('insertion')) {
+    return;
+  }
+  // a crossover or loopout starts in the middle of the base next to it
+  const on = top.kind === 'crossover' || top.kind === 'loopout' ? hits.find(({ strand, parts }) => strand === hit.strand && parts[0]!.kind === 'domain') : hit;
+  if (!on?.domain || on.offset === undefined || !ON_DOMAIN.has(on.parts[0]!.kind)) return;
+  const { start, end, helix, forward } = on.domain, allHelices = toggles(keys);
+  // the round ends of the line, and the triangle of a 3' end, stick out of the domain a little
+  const offset = Math.min(Math.max(on.offset, start), end - 1);
+  if (editModes.has('insertion')) {
     app.dispatch({ type: 'addInsertion', helix, forward, offset, allHelices });
   } else if (editModes.has('deletion')) {
     app.dispatch({ type: 'addDeletion', helix, forward, offset, allHelices });
   }
 }
+
+/** Its line, and what is drawn at its ends, but not names and labels. */
+const ON_DOMAIN: ReadonlySet<Part['kind']> = new Set(['domain', 'strandEnd5p', 'strandEnd3p', 'domainEnd5p', 'domainEnd3p']);
 
 const removeAt = (type: 'removeInsertion' | 'removeDeletion', { helix, forward, offset }: Part) =>
   app.dispatch({ type, helix, forward, offset });

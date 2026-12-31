@@ -87,6 +87,8 @@ describe('strands', () => {
     expect(items(d, 'ends5p')).toEqual([]);
     expect(items(d, 'ends3p')).toEqual([]);
     expect(items(d, 'crossovers')).toHaveLength(2);
+    // the line of the last domain reaches the middle of its 3' base, where that crossover starts
+    expectNear(pointOf(items(d, 'domains')[1]!, 1), center(s, 1, 0, false));
   });
 
   test('a strand on a hidden helix draws nothing', () => {

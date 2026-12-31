@@ -95,14 +95,29 @@ describe.for(KINDS)('%s', (kind) => {
     expectStrands(state, add(state, kind, at(1, true, 8), true), ...drawings(8));
   });
 
-  test.for([7, 8])('domains that end at the offset stay the same (offset %i)', (offset) => {
-    // the strand going left on helix 0, and those on helix 1, are nicked between 7 and 8
-    const nicked = [drawStrand(0, 16).to(8), drawStrand(0, 8).to(0), drawStrand(1, 0).to(8), drawStrand(1, 8).to(16)];
-    const state = stateWith(2, right(), ...nicked, left(1));
-    expectStrands(state, add(state, kind, at(0, true, offset)), having(right(), kind, offset), ...nicked, left(1));
-    expectStrands(state, add(state, kind, at(0, true, offset), true),
-      having(right(), kind, offset), ...nicked, having(left(1), kind, offset));
-    for (const allHelices of [true, false]) expect(add(state, kind, at(0, false, offset), allHelices)).toBe(state);
+  test.for([0, 7, 8, 15])('domains that start or end at the offset have it too (offset %i)', (offset) => {
+    // the strand going left on helix 0, and the one going right on helix 1, are nicked between 7 and 8
+    const draw = (...having0: boolean[]) => [0, 1].flatMap((helix) => {
+      const with_ = (drawing: Drawing, start: number, end: number): Drawing =>
+        having0[helix] && start <= offset && offset < end ? having(drawing, kind, offset) : drawing;
+      return helix === 0
+        ? [with_(right(), 0, 16), with_(drawStrand(0, 16).to(8), 8, 16), with_(drawStrand(0, 8).to(0), 0, 8)]
+        : [with_(drawStrand(1, 0).to(8), 0, 8), with_(drawStrand(1, 8).to(16), 8, 16), with_(left(1), 0, 16)];
+    });
+    const state = stateWith(2, ...draw(false, false));
+    for (const forward of [true, false]) {
+      const added = add(state, kind, at(0, forward, offset));
+      expectStrands(state, added, ...draw(true, false));
+      expectStrands(state, add(state, kind, at(0, forward, offset), true), ...draw(true, true));
+      expectStrands(state, remove(added, kind, at(0, !forward, offset)), ...draw(false, false));
+    }
+  });
+
+  test('at the ends of a strand with DNA, the other bases keep theirs', () => {
+    const state = stateWith(1, drawStrand(0, 0).to(4).sequence('ACGT'), drawStrand(0, 4).to(0).sequence('ACGT'));
+    const sequences = (offset: number) => add(state, kind, at(0, true, offset)).design!.strands.map(strandDnaSequence);
+    expect(sequences(0)).toEqual(kind === 'insertion' ? ['A?CGT', 'ACG?T'] : ['CGT', 'ACG']);
+    expect(sequences(3)).toEqual(kind === 'insertion' ? ['ACGT?', '?ACGT'] : ['ACG', 'CGT']);
   });
 
   test.for(KINDS)('is not added to a domain that already has an %s there', (present) => {
@@ -239,4 +254,15 @@ describe('setInsertionLengths', () => {
 test('without a design, nothing happens', () => {
   const action: Action = { type: 'addInsertion', ...at(0, true, 8), allHelices: true };
   expect(appReducer(INITIAL_STATE, action)).toBe(INITIAL_STATE);
+});
+
+test('a deletion never leaves a domain without bases', () => {
+  // on helix 0, the strand going left has one base left at 5; on helix 1, both have more
+  const short = drawStrand(0, 6).to(4).deletions(4), long = [right(), right(1), left(1)];
+  const state = stateWith(2, short, ...long);
+  for (const forward of [true, false]) expect(add(state, 'deletion', at(0, forward, 5))).toBe(state);
+  // the other helices still get it
+  expectStrands(state, add(state, 'deletion', at(1, true, 5), true), short, right(), right(1).deletions(5), left(1).deletions(5));
+  expectStrands(state, add(state, 'insertion', at(0, true, 5)),
+    drawStrand(0, 6).to(4).deletions(4).insertions({ offset: 5, length: 1 }), right().insertions({ offset: 5, length: 1 }), right(1), left(1));
 });

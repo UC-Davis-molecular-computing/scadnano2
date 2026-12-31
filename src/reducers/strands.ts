@@ -18,7 +18,7 @@ export function deleteStrands(design: Design, addresses: readonly Address[]): De
 
 /**
  * Cuts a domain between `offset - 1` and `offset`. This splits a linear strand in two, and makes a circular strand
- * linear. Does nothing if no domain has bases on both sides of the cut.
+ * linear. Does nothing if no domain has bases on both sides of the cut, not counting deleted ones.
  * If a staple is split, the new strand on the 3' side gets the next staple color.
  */
 export function nick(design: Design, { helix, forward, offset }: Address, nextStapleColor: () => Color): Design {
@@ -35,6 +35,7 @@ export function nick(design: Design, { helix, forward, offset }: Address, nextSt
     deletions: domain.deletions.filter((deletion) => deletion >= offset),
     insertions: domain.insertions.filter((insertion) => insertion.offset >= offset),
   });
+  if (dnaLength(left) === 0 || dnaLength(right) === 0) return design;
   const [before, after] = forward ? [left, right] : [right, left];
   const substrands5p = [...strand.substrands.slice(0, substrandIdx), before];
   const substrands3p = [after, ...strand.substrands.slice(substrandIdx + 1)];

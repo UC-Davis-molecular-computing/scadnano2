@@ -275,6 +275,36 @@ describe('insertion and deletion modes', () => {
     expect(onHelix1().deletions).toEqual([]);
   });
 
+  test.for(['insertion', 'deletion'] as const)('a click on the first or last base adds an %s, and a click on it removes it', (kind) => {
+    // the ends of strands are drawn over the domain there: 5' and 3' ends going right (A, B), and going left (C)
+    for (const [helix, offset, forward] of [[0, 0, true], [0, 9, true], [0, 10, true], [0, 19, true], [1, 19, false], [1, 0, false]] as const) {
+      start(plain, [kind]);
+      const offsets = () => domains().map((d) => kind === 'insertion' ? d.insertions.map((i) => i.offset) : d.deletions).filter((all) => all.length > 0);
+      click(at(helix, offset, forward));
+      expect(offsets()).toEqual([[offset]]);
+      click(at(helix, offset, forward));
+      expect(offsets()).toEqual([]);
+    }
+  });
+
+  test('a click on the base next to a crossover, also in a circular strand, which has no ends', () => {
+    for (const circular of [false, true]) {
+      const strand = { ...drawStrand(0, 0).to(8).cross(1).to(0).build(), circular };
+      for (const [offset, forward] of [[7, true], [7, false], [0, true], [0, false]] as const) {
+        start({ ...plain, strands: [strand] }, ['deletion']);
+        click(at(forward ? 0 : 1, offset, forward));
+        expect(domains().map((d) => d.deletions)).toEqual(forward ? [[offset], []] : [[], [offset]]);
+      }
+    }
+  });
+
+  test('a click on the free end of an extension does nothing', () => {
+    start(plain, ['insertion']);
+    const before = app.state, d = before.design!.strands[3]!;
+    click(extensionEnds(current(), d, d.substrands.length - 1)!.free);
+    expect(app.state).toBe(before);
+  });
+
   test('Ctrl+click adds on every helix of the group that has a domain there', () => {
     start(plain, ['insertion']);
     click(at(0, 5, true), { ctrl: true });

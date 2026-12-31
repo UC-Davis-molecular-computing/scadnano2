@@ -12,22 +12,26 @@ type Change = (domain: Domain, offsets: ReadonlySet<number>) => InsertionsDeleti
 
 /**
  * Adds an insertion of 1 base, or a deletion, also in the other direction, so that the two strands still match. With
- * `allHelices`, also on all other helices in the group. Leaves out domains that end there, or that already have an
- * insertion or deletion there. Does nothing if the domain at the given address ends there, or already has the other kind.
+ * `allHelices`, also on all other helices in the group. Leaves out domains that already have an insertion or deletion
+ * there, and helices where a deletion would leave a domain without bases. Does nothing if the domain at the given address
+ * already has the other kind. Unlike in the Dart version, the first and last base of a domain can have them too.
  */
 export function addInsertionOrDeletion(
   design: Design, kind: 'insertion' | 'deletion', { helix, forward, offset }: Address, allHelices: boolean,
 ): Design {
-  const isInside = ({ start, end }: Domain): boolean => start < offset && offset < end - 1;
   const hasInsertion = ({ insertions }: Domain): boolean => insertions.some((insertion) => insertion.offset === offset);
   const hasDeletion = ({ deletions }: Domain): boolean => deletions.includes(offset);
   const clicked = domainsBetween(design, helix, forward, offset, offset + 1)[0]?.domain;
-  if (!clicked || !isInside(clicked) || (kind === 'insertion' ? hasDeletion : hasInsertion)(clicked)) return design;
+  if (!clicked || (kind === 'insertion' ? hasDeletion : hasInsertion)(clicked)) return design;
   const group = design.helices.get(helix)!.group;
-  const helices = allHelices ? helixIdxsByGroup(design).get(group)! : [helix];
+  const canHave = (idx: number): boolean => kind === 'insertion' || bothDirections({ helix: idx, forward, offset }).every((at) =>
+    domainsBetween(design, at.helix, at.forward, offset, offset + 1).every(({ domain }) =>
+      hasDeletion(domain) || hasInsertion(domain) || dnaLength(domain) > 1));
+  if (!canHave(helix)) return design;
+  const helices = (allHelices ? helixIdxsByGroup(design).get(group)! : [helix]).filter(canHave);
   return changeAt(design, helices.flatMap((idx) => bothDirections({ helix: idx, forward, offset })), (domain) => {
     const { insertions, deletions } = domain;
-    if (!isInside(domain) || hasDeletion(domain) || hasInsertion(domain)) return undefined;
+    if (hasDeletion(domain) || hasInsertion(domain)) return undefined;
     return kind === 'insertion'
       ? { insertions: [...insertions, { offset, length: 1 }].sort((a, b) => a.offset - b.offset) }
       : { deletions: [...deletions, offset].sort((a, b) => a - b) };
