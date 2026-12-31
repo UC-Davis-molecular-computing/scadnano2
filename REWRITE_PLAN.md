@@ -405,7 +405,7 @@ Taken from the current menus, actions and middleware. It needs your review.
 - Helix groups, grids, helix rolls and geometry settings
 - DNA assignment, vendor fields and modifications
 - Names, labels, colors, mismatches and base pair display
-- cadnano v2 import and export; oxDNA, oxView, DNA sequence and SVG export
+- cadnano v2 import and export; oxDNA, oxView, DNA sequence (also for CanDo) and SVG export (also with separate letters, for PowerPoint)
   - When porting the oxDNA and oxView export, avoid the bugs of both versions: insertions and deletions summed by `offset` instead of `offset - min_offset`, and the roll applied at offset 0 instead of at `min_offset`, also for inserted bases and extensions (scadnano#1175, scadnano-python-package#360); and circular strands exported as linear (scadnano-python-package#351). Use the helix group's geometry where it has one, as relaxing rolls does (scadnano-python-package#361).
 - Embedded oxView window
 - Setting helix rolls and helix coordinates based on crossovers
@@ -414,9 +414,7 @@ Taken from the current menus, actions and middleware. It needs your review.
 **Decide**
 
 - Autobreak: the Dart app still sends the design to a server running cadnano2. Write our own instead (scadnano#1063), perhaps from a newer algorithm such as https://www.biorxiv.org/content/10.1101/2024.03.18.585609
-- CanDo export
 - Separate font size settings for each kind of label
-- Exporting SVG text as separate letters for PowerPoint
 
 **Drop, because the new design makes them unnecessary**
 
