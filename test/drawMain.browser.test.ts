@@ -223,7 +223,7 @@ describe('text', () => {
       expect(at.get(`1 ${7 - i}`)).toBe(seq[8 + i]);
     }
     const off = newDrawing();
-    drawDna(off, sceneOf(design), design.strands);
+    drawDna(off, sceneOf(design, { showDna: false }), design.strands);
     expect(lettersOf(off, 'dna')).toBe('');
   });
 
@@ -233,7 +233,7 @@ describe('text', () => {
     drawNames(off, sceneOf(design), design.strands);
     expect(lettersOf(off, 'names')).toBe('');
     const plain = newDrawing(), withDna = newDrawing();
-    drawNames(plain, sceneOf(design, { showStrandNames: true }), design.strands);
+    drawNames(plain, sceneOf(design, { showStrandNames: true, showDna: false }), design.strands);
     drawNames(withDna, sceneOf(design, { showStrandNames: true, showDna: true }), design.strands);
     expect(lettersOf(plain, 'names')).toBe('abc');
     const base = sceneOf(design).places.get(0)!.sizes.base;
@@ -277,7 +277,7 @@ describe('stars and the slice bar', () => {
     const xs = items(d, 'stars').map((t) => pointOf(t, 0)[0]);
     for (const x of xs) expect(x).toBeCloseTo(center(s, 0, 3, true)[0], 6);
     const off = newDrawing();
-    drawMismatches(off, sceneOf(design));
+    drawMismatches(off, sceneOf(design, { showMismatches: false }));
     expect(items(off, 'stars')).toEqual([]);
   });
 

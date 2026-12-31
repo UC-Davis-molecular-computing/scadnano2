@@ -286,7 +286,8 @@ describe('strands', () => {
 
   test('a right click on the name of a domain is about that domain', () => {
     app.dispatch({ type: 'setSubstrandFields', substrands: [{ kind: 'domain', helix: 1, forward: false, offset: 9 }], fields: { name: 'second' } });
-    settings.showDomainNames = true;
+    // without the row of the DNA between them
+    Object.assign(settings, { showDomainNames: true, showDna: false });
     const [x, y] = at(1, 5, false), [, base] = at(1, 5, true);
     // the name is under the reverse domain
     const items = open([x, y + 0.9 * (y - base)]);

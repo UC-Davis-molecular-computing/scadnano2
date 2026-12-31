@@ -1,4 +1,4 @@
-// What the views show, and other settings, with the Dart version's defaults. The browser saves them all.
+// What the views show, and other settings, with the Dart version's defaults except where noted. The browser saves them all.
 
 export type BasePairDisplay = 'none' | 'lines' | 'rectangle';
 
@@ -95,9 +95,9 @@ export interface ViewSettings {
   oxviewWidthPercent: number;
 }
 
-/** As in the Dart version. */
+/** As in the Dart version, except where noted. */
 export const DEFAULT_VIEW_SETTINGS: ViewSettings = {
-  showDna: false,
+  showDna: true, // false in the Dart version
   showStrandNames: false,
   showStrandLabels: false,
   showDomainNames: false,
@@ -111,8 +111,8 @@ export const DEFAULT_VIEW_SETTINGS: ViewSettings = {
   showModifications: true,
   showModificationConnectors: true,
   modificationFontSize: 12,
-  showMismatches: false,
-  showDomainNameMismatches: false,
+  showMismatches: true, // false in the Dart version
+  showDomainNameMismatches: true, // false in the Dart version
   showUnpairedInsertionDeletions: true,
   warnAboutUnknownDnaOnExport: true,
   warnAboutUnknownDnaInOxview: true,

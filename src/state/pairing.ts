@@ -79,14 +79,18 @@ export const dnaMismatches = remember((design: Design): ReadonlyMap<Domain, read
   const result = new Map<Domain, number[]>();
   const pair = (c: string): string => ({ A: 'T', T: 'A', C: 'G', G: 'C', a: 't', t: 'a', c: 'g', g: 'c' } as Record<string, string>)[c] ?? c;
   for (const [helix, inHelix] of domainsByHelix(design)) {
+    // found once for the helix, which can have hundreds of domains
+    const across = new Map<Domain, Domain[]>(inHelix.map(({ domain }) => [domain, []]));
+    for (const [f, r] of overlappingDomains(design, helix)) {
+      across.get(f)!.push(r);
+      across.get(r)!.push(f);
+    }
     for (const { domain, strand } of inHelix) {
       if (strandDnaSequence(strand) === undefined) continue;
       const offsets: number[] = [];
-      for (const [f, r] of overlappingDomains(design, helix)) {
-        if (f !== domain && r !== domain) continue;
-        const other = f === domain ? r : f;
+      for (const other of across.get(domain)!) {
         if (other.dnaSequence === undefined) continue;
-        for (let offset = Math.max(f.start, r.start); offset < Math.min(f.end, r.end); offset++) {
+        for (let offset = Math.max(domain.start, other.start); offset < Math.min(domain.end, other.end); offset++) {
           if (domain.deletions.includes(offset)) continue;
           const length = (d: Domain) => d.insertions.find((i) => i.offset === offset)?.length;
           if (other.deletions.includes(offset) || length(domain) !== length(other)) { offsets.push(offset); continue; }

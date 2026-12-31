@@ -133,7 +133,7 @@ function start(design: Design, selectModes?: readonly SelectMode[], editModes: r
 }
 
 beforeEach(() => {
-  Object.assign(settings, DEFAULT_VIEW_SETTINGS, { showModifications: false });
+  Object.assign(settings, DEFAULT_VIEW_SETTINGS, { showDna: false, showModifications: false });
   dragging.preview = undefined;
   cancelRope();
   start(plain);

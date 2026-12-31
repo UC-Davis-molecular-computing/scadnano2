@@ -75,6 +75,24 @@ test('a deletion or an insertion on only one side is a DNA mismatch', () => {
   expect(dnaMismatches(d).get(reverse as never)).toEqual([1, 2]);
 });
 
+test('DNA mismatches with several domains across, on a helix with many', () => {
+  const count = 400, sequence = 'A'.repeat(8);
+  const d = readDesign(JSON.stringify({
+    grid: 'square', helices: [{ grid_position: [0, 0], max_offset: 8 * count + 8 }],
+    strands: Array.from({ length: count }, (_, i) => [
+      { color: '#000000', sequence, domains: [{ helix: 0, forward: true, start: 8 * i, end: 8 * i + 8 }] },
+      // its first letter, at its last offset, is the only one that doesn't pair
+      { color: '#000000', sequence: 'GTTTTTTT', domains: [{ helix: 0, forward: false, start: 8 * i + 4, end: 8 * i + 12 }] },
+    ]).flat(),
+  }));
+  const before = performance.now(), found = dnaMismatches(d);
+  // it took seconds when it looked for the domains across from each one separately
+  expect(performance.now() - before).toBeLessThan(1000);
+  // the last reverse domain has nothing across from its second half
+  expect([...found.values()].flat()).toHaveLength(2 * (count - 1));
+  expect(found.get(d.strands[2]!.substrands[0] as never)).toEqual([11]);
+});
+
 test('domain names mismatch unless the domains start and end together and are named like "a" and "a*"', () => {
   const named = (fName: string, rName: string | undefined, rStart = 0) => design(
     { domains: [{ helix: 0, forward: true, start: 0, end: 8, name: fName }] },
