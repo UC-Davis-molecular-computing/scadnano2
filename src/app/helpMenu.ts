@@ -17,7 +17,7 @@ const about = (): void => alert(`scadnano version ${import.meta.env.VITE_VERSION
   + 'scadnano is a program for designing synthetic DNA structures such as DNA origami.\n\n'
   + 'scadnano is a standalone project developed and maintained by the UC Davis Molecular Computing group. Though similar in design, scadnano is distinct from '
   + 'cadnano (https://cadnano.org), which is developed and maintained by the Douglas lab (https://bionano.ucsf.edu/) at UCSF. Autostaple and autobreak follow the '
-  + 'algorithms of cadnano2.');
+  + 'algorithms of cadnano2, and autobreak can use the energy model of pyOrigamiBreak, also by the Douglas lab.');
 
 export const helpMenu = (): MenuItem[] => [
   link('help (web interface)', `${GITHUB}/scadnano#readme`, 'Written for version 1, which works mostly the same.'),
@@ -39,5 +39,6 @@ export const helpMenu = (): MenuItem[] => [
   },
   link('Licenses', 'licenses.md', 'The licenses of the libraries that scadnano uses.'),
   link('License of cadnano2', 'LICENSE-cadnano2.txt', 'Autostaple and autobreak follow the algorithms of cadnano2, by Shawn Douglas, Nick Conway, Jonathan deWerd and others.'),
+  link('License of pyOrigamiBreak', 'LICENSE-pyOrigamiBreak.txt', 'When autobreak chooses nicks by binding, it uses the energy model of pyOrigamiBreak, by Tural Aksel, Erik Navarro, Nicholas Fong and Shawn Douglas.'),
   { label: 'About', run: about },
 ];

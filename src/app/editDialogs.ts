@@ -4,8 +4,8 @@ import { autobreakWithProblems, type AutobreakOptions } from '../reducers/autobr
 import type { StrandTrait } from '../reducers/selection.ts';
 import { DEFAULT_STRAND_COLOR, type Geometry } from '../state/design.ts';
 import { partKey, partsOf } from '../state/parts.ts';
-import { domainsOf, end5p, strandDnaLength } from '../state/queries.ts';
-import { ask, checkbox, decimal, integer } from './dialog.svelte.ts';
+import { domainsOf, end5p, strandDnaLength, strandDnaSequence } from '../state/queries.ts';
+import { ask, checkbox, choice, decimal, integer } from './dialog.svelte.ts';
 import { selectedStrands } from './clipboard.svelte.ts';
 import { app } from './store.svelte.ts';
 
@@ -56,7 +56,8 @@ export async function askGeometry() {
 }
 
 /** The dialog starts with the last answer. */
-let autobreakOptions: AutobreakOptions = { targetLength: 49, minLength: 15, maxLength: 60, minDistanceToCrossover: 3 };
+let autobreakOptions: AutobreakOptions = { targetLength: 49, minLength: 15, maxLength: 60, minDistanceToCrossover: 3, byBinding: false };
+const BY_LENGTH = 'length', BY_BINDING = 'binding to the scaffold';
 
 export async function askAutobreak() {
   const design = app.state.design!, selected = selectedStrands();
@@ -67,26 +68,40 @@ export async function askAutobreak() {
     // otherwise the scaffold would be broken too
     return alert('The design has no scaffold strand. To make a strand a scaffold, right-click it. Or select the strands that should be nicked.');
   }
+  const hasDna = design.strands.every((strand) => !strand.isScaffold || /^[ACGT]+$/i.test(strandDnaSequence(strand) ?? ''));
   const answer = await ask({
     title: chosen.length > 0 ? `Choose autobreak parameters (for ${chosen.length} selected ${chosen.length === 1 ? 'strand' : 'strands'})` : 'Choose autobreak parameters',
+    ...(scaffolds.size > 0 && !hasDna && { text: 'Some of the scaffold has no DNA sequence. Choosing nicks by binding then uses the average strength of all bases there. To use the '
+      + 'DNA, assign it to the scaffold first.' }),
     fields: {
-      targetLength: integer('target length', autobreakOptions.targetLength, { title: 'Staples get as near to this length as possible, in bases.' }),
+      by: choice('choose nicks by', [BY_LENGTH, BY_BINDING], autobreakOptions.byBinding ? BY_BINDING : BY_LENGTH,
+        `${BY_LENGTH}: the lengths of the staples get as near to the target length as possible.\n\n`
+        + `${BY_BINDING}: the staples bind to the scaffold as strongly as possible, which is estimated from the DNA of the scaffold, and from how far apart on `
+        + 'the scaffold the domains of the staple are: the farther, the harder it is to bring them together. This is the energy model of pyOrigamiBreak, by Aksel, '
+        + 'Navarro, Fong and Douglas, which makes staples of 21 to 60 bases.'),
+      targetLength: integer('target length', autobreakOptions.targetLength, { title: 'Staples get as near to this length as possible, in bases. Not used when nicks are chosen by binding.' }),
       minLength: integer('min length', autobreakOptions.minLength, { title: 'No staple is made shorter than this.' }),
       maxLength: integer('max length', autobreakOptions.maxLength, { title: 'No nicked staple is longer than this.' }),
       minDistanceToCrossover: integer('min distance to xover', autobreakOptions.minDistanceToCrossover, {
         title: 'There are at least this many bases between a nick and the nearest crossover, loopout or extension of the same strand.',
       }),
     },
-    problem: ({ targetLength, minLength, maxLength, minDistanceToCrossover }) =>
+    disabled: ({ by }) => by === BY_BINDING ? ['targetLength'] : [],
+    problem: ({ by, targetLength, minLength, maxLength, minDistanceToCrossover }) =>
       minLength < 1 || minDistanceToCrossover < 1 ? 'The lengths and the distance must be at least 1.'
+        : by === BY_BINDING ? scaffolds.size === 0 ? 'The design has no scaffold strand to bind to. To make a strand a scaffold, right-click it.'
+          : minLength > maxLength ? "The min length can't be more than the max length." : undefined
         : minLength > targetLength || targetLength > maxLength ? 'The target length must be between the min length and the max length.' : undefined,
   });
   if (!answer || !app.state.design) return;
-  autobreakOptions = answer;
+  const { by, ...numbers } = answer;
+  // the box of the target length can be empty while it is not used
+  const options = { ...numbers, targetLength: numbers.targetLength ?? autobreakOptions.targetLength, byBinding: by === BY_BINDING };
+  autobreakOptions = options;
   const strands = chosen.length > 0 ? chosen : 'staples' as const;
-  const { design: broken, uncut } = autobreakWithProblems(app.state.design, strands, answer, () => DEFAULT_STRAND_COLOR);
+  const { design: broken, uncut } = autobreakWithProblems(app.state.design, strands, options, () => DEFAULT_STRAND_COLOR);
   const wasBroken = broken !== app.state.design;
-  app.dispatch({ type: 'autobreak', strands, ...answer });
+  app.dispatch({ type: 'autobreak', strands, ...options });
   if (uncut.length > 0) {
     const places = uncut.slice(0, 5).map((strand) => {
       const { helix, offset } = end5p(domainsOf(strand)[0]!);
@@ -94,5 +109,5 @@ export async function askAutobreak() {
     });
     alert(`${uncut.length} ${uncut.length === 1 ? 'strand was' : 'strands were'} not nicked, because nicks at least ${answer.minDistanceToCrossover} bases from crossovers can't give only `
       + `lengths from ${answer.minLength} to ${answer.maxLength}:\n${places.join('\n')}${uncut.length > 5 ? '\n- …' : ''}`);
-  } else if (!wasBroken) alert('No strand was nicked: nicks would not bring the lengths nearer to the target length.');
+  } else if (!wasBroken) alert(`No strand was nicked: nicks would not ${options.byBinding ? 'make the staples bind more strongly' : 'bring the lengths nearer to the target length'}.`);
 }

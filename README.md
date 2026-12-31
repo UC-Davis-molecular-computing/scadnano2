@@ -57,6 +57,6 @@ The same action builds [the standalone programs](standalone/README.md), starts t
 
 ## Credits
 
-Autostaple and autobreak follow the algorithms of [cadnano2](https://github.com/douglaslab/cadnano2), by Shawn Douglas, Nick Conway, Jonathan deWerd and others, which is available under the [MIT license](public/LICENSE-cadnano2.txt).
+Autostaple and autobreak follow the algorithms of [cadnano2](https://github.com/douglaslab/cadnano2), by Shawn Douglas, Nick Conway, Jonathan deWerd and others, which is available under the [MIT license](public/LICENSE-cadnano2.txt). When autobreak chooses nicks by how strongly the staples bind, it uses the energy model of [pyOrigamiBreak](https://github.com/douglaslab/pyOrigamiBreak), by Tural Aksel, Erik Navarro, Nicholas Fong and Shawn Douglas ([paper](https://doi.org/10.1073/pnas.2406769121)), which is also available under the [MIT license](public/LICENSE-pyOrigamiBreak.txt).
 
 scadnano2 itself is available under the [MIT license](LICENSE.txt).

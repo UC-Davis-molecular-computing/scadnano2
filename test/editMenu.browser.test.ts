@@ -16,7 +16,7 @@ import '../src/app/style.css';
 import { INITIAL_STATE } from '../src/state/appState.ts';
 import type { Part, SelectMode } from '../src/state/parts.ts';
 import { createDesign, createHelices } from '../src/state/createDesign.ts';
-import { strandDnaLength } from '../src/state/queries.ts';
+import { domainsOf, strandDnaLength } from '../src/state/queries.ts';
 import { settings } from '../src/view/settings.svelte.ts';
 import { DEFAULT_VIEW_SETTINGS } from '../src/view/viewSettings.ts';
 import { drawStrand } from './drawStrand.ts';
@@ -329,6 +329,46 @@ test('autobreak', async () => {
   void find(label).run!();
   expect(dialogs.open!.question.fields['targetLength']!.value).toBe(7);
   dialogs.open!.answer(undefined);
+});
+
+test('autobreak by binding to the scaffold', async () => {
+  const label = 'Autobreak… (experimental)', by = 'binding to the scaffold', staples = () => now().strands.filter(({ isScaffold }) => !isScaffold);
+  const load = (isScaffold: boolean, dna?: string) => {
+    const drawing = drawStrand(0, 0).to(100);
+    app.dispatch({ type: 'loadDesign', design: createDesign({
+      helices: createHelices(3, 'square').map((helix) => ({ ...helix, maxOffset: 300 })), grid: 'square',
+      strands: [{ ...(dna ? drawing.sequence(dna) : drawing).build(), isScaffold }, drawStrand(0, 100).to(0).build()],
+    }) });
+  };
+  load(false);
+  select(['strand'], { kind: 'strand', helix: 0, forward: false, offset: 99 });
+  expect(await answer(label, { by })).toContain('no scaffold strand to bind to');
+
+  // without DNA it says that averages are used, and the target length, which is not used, can be empty
+  load(true);
+  app.dispatch({ type: 'clearSelection' });
+  void find(label).run!();
+  expect(dialogs.open!.question.text).toContain('no DNA sequence');
+  dialogs.open!.answer(undefined);
+  await answer(label, { by, targetLength: null as never, minLength: 21, maxLength: 60, minDistanceToCrossover: 3 });
+  expect(staples().length).toBeGreaterThan(1);
+
+  // 100 bases need two staples; the one with weak AT pairs gets more of them
+  load(true, 'AT'.repeat(25) + 'GC'.repeat(25));
+  void find(label).run!();
+  expect(dialogs.open!.question.text).toBeUndefined();
+  const { question } = dialogs.open!;
+  expect(question.fields['by']!.value).toBe(by);
+  expect(Number.isInteger(question.fields['targetLength']!.value)).toBe(true);
+  expect(question.disabled!({ by })).toEqual(['targetLength']);
+  expect(question.disabled!({ by: 'length' })).toEqual([]);
+  dialogs.open!.answer(undefined);
+  await answer(label, { minLength: 21, maxLength: 60 });
+  expect(staples()).toHaveLength(2);
+  const weak = staples().find((s) => domainsOf(s)[0]!.start === 0)!;
+  expect(strandDnaLength(weak)).toBeGreaterThan(50);
+  app.dispatch({ type: 'undo', times: 1 });
+  expect(staples()).toHaveLength(1);
 });
 
 test('selects all with the same traits', async () => {

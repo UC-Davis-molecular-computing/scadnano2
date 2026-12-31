@@ -280,10 +280,12 @@ export function editMenu(): MenuItem[] {
     },
     {
       label: 'Autobreak… (experimental)', disabled: !design, run: askAutobreak,
-      title: 'Puts nicks in long staple strands automatically, to bring their lengths as near to the target length as possible. If any strands are '
+      title: 'Puts nicks in long staple strands automatically, to bring their lengths as near to the target length as possible, or to make them bind to the '
+        + 'scaffold as strongly as possible. If any strands are '
         + 'selected, only those are nicked. A scaffold is only nicked if no staple is selected with it.\n\n'
         + 'WARNING: this is an experimental feature and may be modified or removed.\n\n'
-        + 'The method is that of cadnano2, by Shawn Douglas, Nick Conway, Jonathan deWerd and others.',
+        + 'The method is that of cadnano2, by Shawn Douglas, Nick Conway, Jonathan deWerd and others. How strongly staples bind is estimated as in pyOrigamiBreak, by '
+        + 'Tural Aksel, Erik Navarro, Nicholas Fong and Shawn Douglas.',
     },
   ];
 }

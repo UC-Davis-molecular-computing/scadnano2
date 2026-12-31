@@ -10,9 +10,14 @@
 // - the target length can be chosen. The dialog of cadnano2 has a field for it, but always uses 35.
 // - of several best solutions, it takes one with more even lengths
 // - domains with insertions can be cut too, though not next to an insertion or deletion
+//
+// Instead of by the lengths, the pieces can be chosen by how strongly they bind to the scaffold, as in pyOrigamiBreak; see
+// stapleEnergy.ts. That program also cuts at crossovers, which this one does not. It then has to look for a good combination
+// of the solutions for all staples; without such cuts, the best solution for each staple is the best for the design.
 
 import type { Color, Design, Strand } from '../state/design.ts';
 import { dnaLength, domainsOf, end5p, strandDnaLength, type Address } from '../state/queries.ts';
+import { unboundness } from './stapleEnergy.ts';
 import { nick } from './strands.ts';
 
 /** All in bases. */
@@ -22,6 +27,8 @@ export interface AutobreakOptions {
   readonly maxLength: number;
   /** Between a cut and the nearest crossover, loopout or extension. */
   readonly minDistanceToCrossover: number;
+  /** Makes the staples bind to the scaffold as strongly as possible, whatever `targetLength` is. A strand that does not bind to a scaffold is cut by its length. */
+  readonly byBinding?: boolean;
 }
 
 /** A place for a nick, as in `nick`. */
@@ -30,8 +37,10 @@ interface Cut extends Address {
   readonly position: number;
 }
 
-/** How bad some lengths are: the sums of their distances from the target, and of the squares of those, which decide ties. */
+/** How bad some pieces are: the sums of the distances of their lengths from the target, and of the squares of those, which decide ties. By binding, only `sum` is used. */
 interface Cost { readonly sum: number; readonly squares: number }
+/** Of the piece that starts after this many bases of the strand. */
+type PieceCost = (start: number, length: number) => Cost;
 const isLess = (a: Cost, b: Cost): boolean => a.sum < b.sum || (a.sum === b.sum && a.squares < b.squares);
 
 /** Does nothing to staples that can't be cut into pieces with allowed lengths. `which` has an address on each strand to cut. */
@@ -48,7 +57,7 @@ export function autobreakWithProblems(
   let result = design;
   for (const strand of design.strands) {
     if (ends ? !ends.has(keyOf(end5p(domainsOf(strand)[0]!))) : strand.isScaffold) continue;
-    const cuts = bestCuts(strand, options);
+    const cuts = bestCuts(strand, options, options.byBinding ? unboundness(design, strand) : undefined);
     if (!cuts) {
       if (strand.circular || strandDnaLength(strand) > options.maxLength) uncut.push(strand);
       continue;
@@ -61,17 +70,24 @@ export function autobreakWithProblems(
 const keyOf = ({ helix, forward, offset }: Address): string => `${helix} ${forward} ${offset}`;
 
 /** The best cuts, from 5' to 3', or undefined if there are none that give only allowed lengths. */
-function bestCuts(strand: Strand, options: AutobreakOptions): readonly Cut[] | undefined {
+function bestCuts(strand: Strand, options: AutobreakOptions, binding: ReturnType<typeof unboundness>): readonly Cut[] | undefined {
+  const costOf: PieceCost = binding ? (start, n) => ({ sum: binding(start, n), squares: 0 })
+    : (_, n) => ({ sum: Math.abs(n - options.targetLength), squares: (n - options.targetLength) ** 2 });
   const length = strandDnaLength(strand), cuts = possibleCuts(strand, options.minDistanceToCrossover);
-  if (!strand.circular) return shortestPath(cuts, length, options)?.cuts;
+  if (!strand.circular) return shortestPath(cuts, length, options, costOf)?.cuts;
   // every solution cuts the circle somewhere in its first `maxLength` bases, so it is enough to start at each place there
   let best: Solution | undefined;
+  /** The costs of the pieces that start at each base, which many of the solutions share. */
+  const known: Cost[][] = [];
   for (const [i, first] of cuts.entries()) {
     // no piece of a better solution is longer than this
-    const maxLength = best ? Math.min(options.maxLength, options.targetLength + best.cost.sum) : options.maxLength;
+    const maxLength = best && !binding ? Math.min(options.maxLength, options.targetLength + best.cost.sum) : options.maxLength;
     if (first.position >= maxLength) break;
     const turned = [...cuts.slice(i + 1), ...cuts.slice(0, i)].map((cut) => ({ ...cut, position: (cut.position - first.position + length) % length }));
-    const found = shortestPath(turned, length, { ...options, maxLength });
+    const found = shortestPath(turned, length, { ...options, maxLength }, (from, n) => {
+      const start = (first.position + from) % length;
+      return (known[start] ??= [])[n] ??= costOf(start, n);
+    });
     if (found && (!best || isLess(found.cost, best.cost))) best = { cost: found.cost, cuts: [first, ...found.cuts] };
   }
   return best?.cuts;
@@ -106,7 +122,7 @@ function possibleCuts(strand: Strand, minDistance: number): Cut[] {
 interface Solution { readonly cost: Cost; readonly cuts: readonly Cut[] }
 
 /** The best way to get from the 5' end of a linear strand to its 3' end by pieces with allowed lengths, using some of these cuts. */
-function shortestPath(cuts: readonly Cut[], length: number, { targetLength, minLength, maxLength }: AutobreakOptions): Solution | undefined {
+function shortestPath(cuts: readonly Cut[], length: number, { minLength, maxLength }: AutobreakOptions, costOf: PieceCost): Solution | undefined {
   const positions = [0, ...cuts.map(({ position }) => position), length];
   /** For each position that can be reached, the best way there: the cost, and the index of the position before. */
   const best: (Cost & { readonly from: number } | undefined)[] = [{ sum: 0, squares: 0, from: -1 }];
@@ -116,8 +132,8 @@ function shortestPath(cuts: readonly Cut[], length: number, { targetLength, minL
     for (let from = nearest; from < to && positions[to]! - positions[from]! >= minLength; from++) {
       const way = best[from];
       if (!way) continue;
-      const distance = Math.abs(positions[to]! - positions[from]! - targetLength);
-      const cost = { sum: way.sum + distance, squares: way.squares + distance ** 2 };
+      const piece = costOf(positions[from]!, positions[to]! - positions[from]!);
+      const cost = { sum: way.sum + piece.sum, squares: way.squares + piece.squares };
       const old = best[to];
       if (!old || isLess(cost, old)) best[to] = { ...cost, from };
     }
