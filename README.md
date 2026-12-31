@@ -19,6 +19,20 @@ npm run check
 npm run dev
 ```
 
+The browser tests also run in the engine of Safari, which is how the app is checked for Macs and iPads. Once:
+
+```
+npx playwright install webkit
+```
+
+and then, with `WEBKIT=1` set for the run:
+
+```
+WEBKIT=1 npx vitest run --project browser
+```
+
+In PowerShell that is `$env:WEBKIT=1` first, and `$env:WEBKIT=''` afterwards.
+
 `npm run dev` serves the app at http://localhost:5173. Add `?example=` and the name of an example, such as `?example=6_helix_origami_rectangle`, to open it at once.
 
 `npm run check` checks the types. [`test/compare`](test/compare/README.md) compares the port with the Dart version.

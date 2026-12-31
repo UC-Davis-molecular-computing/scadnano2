@@ -270,9 +270,9 @@ test('Escape after a click on an end stops drawing the crossover, so the next en
   const before = app.state.design!;
   await userEvent.click(canvas, { position: end3 });
   await moveTo(end5.x + 30, end5.y);
-  // the line of the crossover follows the pointer, to within the rounding of the pointer to device pixels
-  expect(pencil.pointer![0]).toBeCloseTo(view.x + (end5.x + 30) / view.zoom, 1);
-  expect(pencil.pointer![1]).toBeCloseTo(view.y + end5.y / view.zoom, 1);
+  // the line of the crossover follows the pointer, to within the rounding of the pointer to whole pixels, which WebKit does
+  const away = Math.hypot(pencil.pointer![0] - (view.x + (end5.x + 30) / view.zoom), pencil.pointer![1] - (view.y + end5.y / view.zoom));
+  expect(away).toBeLessThan(2 / view.zoom);
   await userEvent.keyboard('{Escape}');
   expect(pencil.pending).toBeUndefined();
   await userEvent.click(canvas, { position: end5 });

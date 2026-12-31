@@ -72,6 +72,9 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+// the browser itself pastes with Cmd+V on a Mac and on an iPad, and with Ctrl+V elsewhere; the app takes both
+const withMod = (keys: string) => /Mac|iPhone|iPad/.test(navigator.platform) ? `{Meta>}${keys}{/Meta}` : `{Control>}${keys}{/Control}`;
+
 const paste = (on: Element = document.body) => {
   const clipboardData = new DataTransfer();
   clipboardData.setData('text/plain', written);
@@ -163,15 +166,33 @@ test('Escape stops a paste that was chosen in the menu with the keyboard', async
   expect(clipboard.pasting).toBeUndefined();
 });
 
-test('Chrome sends a paste for both keys', async () => {
+test('the browser sends a paste for Ctrl+V, and Chrome also for Ctrl+Shift+V', async () => {
   let count = 0;
   const stop = (event: Event) => { count++; event.stopImmediatePropagation(); event.preventDefault(); };
   window.addEventListener('paste', stop, true);
   try {
-    await userEvent.keyboard('{Control>}v{/Control}');
+    await userEvent.keyboard(withMod('v'));
     await expect.poll(() => count).toBe(1);
-    await userEvent.keyboard('{Control>}{Shift>}v{/Shift}{/Control}');
-    await expect.poll(() => count).toBe(2);
+    await userEvent.keyboard(withMod('{Shift>}v{/Shift}'));
+    // Safari sends none, and then the clipboard is read instead, as the next test shows
+    if (/Chrome/.test(navigator.userAgent)) await expect.poll(() => count).toBe(2);
+  } finally {
+    window.removeEventListener('paste', stop, true);
+  }
+});
+
+test('where the browser sends no paste for Ctrl+Shift+V, as Safari, the clipboard is read instead', async () => {
+  select(['strand'], STRAND);
+  copyStrands();
+  const readText = vi.spyOn(navigator.clipboard, 'readText').mockImplementation(async () => written);
+  const before = now().strands.length;
+  // the browser's own paste, which Safari leaves out
+  const stop = (event: Event) => { event.stopImmediatePropagation(); event.preventDefault(); };
+  window.addEventListener('paste', stop, true);
+  try {
+    await userEvent.keyboard(withMod('{Shift>}v{/Shift}'));
+    await expect.poll(() => now().strands.length).toBe(before + 1);
+    expect(readText).toHaveBeenCalled();
   } finally {
     window.removeEventListener('paste', stop, true);
   }

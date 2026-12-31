@@ -387,7 +387,7 @@ Work through the feature list below. Each item is marked keep, drop or later bef
 
 **To decide**
 
-- **Safari.** The Dart version warns users of Safari that it does not support their browser. This version gives no such warning, only a message if WebGL 2 is missing. It has not been tested in Safari. Safari on iPads sends no event for a long press, so `canvas.svelte.ts` opens the context menus itself.
+- **Safari.** The Dart version warns users of Safari that it does not support their browser. This version gives no such warning, only a message if WebGL 2 is missing. Decide whether that is enough, because this has not been tried in Safari itself, only in its engine (WebKit), where all browser tests pass and `very_large_origami` draws and pans smoothly. What is different there: Safari has no File System Access API, so the app downloads files instead of saving to them, and says so; it sends no event for a long press, so `canvas.svelte.ts` opens the context menus itself; and it sends no paste for Cmd+Shift+V, so autopaste reads the clipboard instead, which asks the user the first time. The tests of the opened file are left out there (`vitest.config.ts`).
 - **Documentation and release notes** still describe version 1.
 
 **TODO**

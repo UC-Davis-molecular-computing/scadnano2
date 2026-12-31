@@ -13,7 +13,7 @@
   import { settings } from '../view/settings.svelte.ts';
   import AxisArrows from './AxisArrows.svelte';
   import { editMenu, exportMenu, fileMenu, viewMenu } from './barMenus.ts';
-  import { clipboard, hoverPaste, pasteText } from './clipboard.svelte.ts';
+  import { clipboard, hoverPaste, pasteFromClipboard, pasteText } from './clipboard.svelte.ts';
   import ContextMenu from './ContextMenu.svelte';
   import { contextMenu } from './contextMenu.svelte.ts';
   import Dialog from './Dialog.svelte';
@@ -146,6 +146,8 @@
   const isInField = ({ target }: Event) => target instanceof Element && !!target.closest('input, textarea');
   /** Whether the paste that comes next is by Ctrl+Shift+V. The paste itself doesn't say. */
   let isAutopaste = false;
+  /** Safari sends no paste for Ctrl+Shift+V, so the clipboard is read if none comes. */
+  let noPaste: ReturnType<typeof setTimeout> | undefined;
   /** When the middle button was released last. On Linux that pastes too, though here it ends panning. */
   let middleReleased = -Infinity;
   function onpointerup(event: PointerEvent) { if (event.button === 1) middleReleased = event.timeStamp; }
@@ -160,6 +162,10 @@
     const isBusy = dialogs.open || contextMenu.open;
     const isPaste = (event.ctrlKey || event.metaKey) && letterOf(event) === 'v';
     isAutopaste = isPaste && event.shiftKey;
+    clearTimeout(noPaste);
+    if (isAutopaste && !isBusy && design && !isCovered && !event.repeat && !isInField(event)) {
+      noPaste = setTimeout(() => { if (isAutopaste && design) { isAutopaste = false; void pasteFromClipboard(true); } }, 100);
+    }
     // holding the keys pastes once
     if (isPaste && event.repeat && !isBusy && !isInField(event)) event.preventDefault();
     else if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && letterOf(event) === 'o') {

@@ -127,6 +127,8 @@ test('every item of the menus has a tooltip, except examples, the history and su
   expect(without([...fileMenu(), ...editMenu(), ...viewMenu()])).toEqual([]);
 });
 
+// on a Mac, also in Safari on an iPad, the text of a box is selected with Cmd+A
+const selectAll = /Mac|iPhone|iPad/.test(navigator.platform) ? '{Meta>}a{/Meta}' : '{Control>}a{/Control}';
 const barMenu = (name: string) => userEvent.click(page.getByRole('menuitem', { name, exact: true }));
 const submenu = (name: string) => userEvent.hover(page.getByRole('menuitem', { name: `${name} ▸`, exact: true }));
 
@@ -140,12 +142,12 @@ test('a font size shows once its text does, and can be typed without the menu ta
   await expect.element(size).toHaveValue(16);
   await expect.element(size).toHaveAccessibleName('strand name font size');
   await userEvent.click(size);
-  await userEvent.keyboard('{Control>}a{/Control}24');
+  await userEvent.keyboard(`${selectAll}24`);
   expect(settings.strandNameFontSize).toBe(24);
   await userEvent.keyboard('{ArrowUp}');
   expect(settings.strandNameFontSize).toBe(25);
   // an empty box or 0 keeps the last size
-  await userEvent.keyboard('{Control>}a{/Control}0');
+  await userEvent.keyboard(`${selectAll}0`);
   expect(settings.strandNameFontSize).toBe(25);
   await expect.element(size).toBeVisible();
   await userEvent.click(page.getByRole('menuitemcheckbox', { name: 'Show strand labels' }));
