@@ -3,6 +3,7 @@
   import { isOrigami } from '../state/queries.ts';
   import { EDIT_MODES, isSelecting, type EditMode } from '../state/editModes.ts';
   import { END_MODES, type SelectMode } from '../state/parts.ts';
+  import { settings } from '../view/settings.svelte.ts';
   import { app } from './store.svelte.ts';
 
   type Button = { icon: string; tip: string; mode: SelectMode | 'allEnds' };
@@ -37,7 +38,7 @@
     moveGroup: ['move_group', 'm', '(m)ove group: This mode allows one to translate the helix group shown in the side view, by dragging in the main view with Ctrl (Cmd on Mac) or Shift held. (Without them, the normal panning of the view will occur, without changing the position of any helix group.)'],
   };
 
-  let shown = $state(true);
+  const shown = $derived(settings.showModes);
   const current = $derived(app.state);
   const buttons = $derived(current.design && isOrigami(current.design) ? [...SELECT, ...ORIGAMI] : SELECT);
   const isOn = (mode: Button['mode']) => mode === 'allEnds' ? END_MODES.every((m) => current.selectModes.has(m)) : current.selectModes.has(mode);
@@ -52,7 +53,7 @@
 </script>
 
 <div class="modes">
-  <button class="toggle" title={shown ? 'Hide the modes' : 'Show the modes'} onclick={() => { shown = !shown; }}>{shown ? '▸' : '◂'}</button>
+  <button class="toggle" title={shown ? 'Hide the modes' : 'Show the modes'} onclick={() => { settings.showModes = !shown; }}>{shown ? '▸' : '◂'}</button>
   {#if shown}
     {#if isSelecting(current.editModes)}
       <div class="column">

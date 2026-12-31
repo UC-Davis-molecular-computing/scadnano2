@@ -6,7 +6,7 @@
   let { dialog }: { dialog: NonNullable<typeof dialogs.open> } = $props();
   // svelte-ignore state_referenced_locally
   const { question, answer } = dialog;
-  const { title, text, fields, buttons } = question;
+  const { title, text, link, fields, buttons } = question;
   const values: Record<string, FieldValue> = $state(Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.value])));
   const disabled = $derived(question.disabled?.(values) ?? []);
   let problem: string | undefined = $state();
@@ -56,14 +56,17 @@
         {/if}
       </label>
     {/each}
-    {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
-    <div class="buttons">
-      {#each buttons ?? [] as button}
-        <button type="button" onclick={() => answer({ button })}>{button}</button>
-      {:else}
-        <button type="submit">OK</button>
-        <button type="button" onclick={() => answer(undefined)}>Cancel</button>
-      {/each}
+    {#if link}<a href={link.url} target="_blank" rel="noopener">{link.label}</a>{/if}
+    <div class="end">
+      {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+      <div class="buttons">
+        {#each buttons ?? [] as button}
+          <button type="button" onclick={() => answer({ button })}>{button}</button>
+        {:else}
+          <button type="submit">OK</button>
+          <button type="button" onclick={() => answer(undefined)}>Cancel</button>
+        {/each}
+      </div>
     </div>
   </form>
 </dialog>
@@ -80,6 +83,8 @@
   textarea { font-family: ui-monospace, monospace; width: 420px; max-width: 100%; box-sizing: border-box; }
   .text { margin: 0; max-width: 60ch; }
   .problem { margin: 0; max-width: 60ch; color: darkred; }
+  /* in sight also if the fields don't fit into the window */
+  .end { position: sticky; bottom: 0; margin-bottom: -18px; padding: 6px 0 18px; background: white; }
   .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
   .buttons button { font: inherit; padding: 5px 16px; }
 </style>

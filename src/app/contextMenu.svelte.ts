@@ -12,6 +12,8 @@ export interface MenuItem {
   readonly run?: () => unknown;
   /** Of a checkbox. `run` turns it on or off, and the menu stays open. */
   readonly checked?: boolean;
+  /** Of one of several that exclude each other: whether it is the one chosen now, and so can't be chosen. */
+  readonly current?: boolean;
   /** Of a box for a number, instead of `run`. */
   readonly number?: { readonly value: number; readonly min: number; readonly max?: number; readonly step?: number; readonly set: (value: number) => void };
 }

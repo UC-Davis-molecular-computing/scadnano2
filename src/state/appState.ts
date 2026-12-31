@@ -39,6 +39,8 @@ export interface UndoItem {
   readonly description: string;
   /** The design to go back to. */
   readonly design: Design;
+  /** The old and new indices of helices, if the edit changed them, so that the same helices stay selected. */
+  readonly helixIdxs?: readonly (readonly [number, number])[];
 }
 
 export const EMPTY_UNDO_REDO: UndoRedo = { undo: [], redo: [] };

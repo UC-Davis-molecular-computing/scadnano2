@@ -283,9 +283,10 @@ async function assignDna(strand: Strand) {
     ({ strand: strandPart(strand), sequence: sequenceOf(v), assignComplements: v.assignComplements, keepBoundSequences: v.assignComplements && v.keepBoundSequences });
   const answer = await ask({
     title: `assign DNA sequence to a strand of ${strandDnaLength(strand)} bases`,
+    link: { label: 'Information about sequence variants', url: 'https://scadnano-python-package.readthedocs.io/en/latest/#scadnano.M13Variant' },
     fields: {
       sequence: text('sequence', strandDnaSequence(strand) ?? '', { rows: 4, title: 'If it is longer than the strand, the rest is left out. If it is shorter, the other bases are unknown (?).' }),
-      scaffold: choice('sequence of a scaffold', [TYPED, ...SCAFFOLD_SEQUENCES.keys()], TYPED, 'See “M13Variant” in the documentation of the scadnano Python package for what these are.'),
+      scaffold: choice('sequence of a scaffold', [TYPED, ...SCAFFOLD_SEQUENCES.keys()], TYPED),
       rotation: integer('rotation', 0, { title: ROTATION }),
       assignComplements: checkbox('assign the complement to the strands bound to it', last.assignComplements,
         'If checked, then assign the complement of the DNA sequence to all strands that are bound to this one. The typical use of this option is that '
@@ -409,8 +410,11 @@ const modificationFields = (mod: Modification | undefined) => ({
 const internalFields = (mod: Modification | undefined) => {
   const bases = mod?.location === 'internal' ? mod.allowedBases : ['A', 'C', 'G', 'T'];
   return {
-    onBase: checkbox('attached to a base', bases !== undefined, 'If not, it is between two bases.'),
-    allowedBases: text('allowed bases', (bases ?? ['A', 'C', 'G', 'T']).join(''), { title: 'The bases that it can be attached to, for example T.' }),
+    onBase: checkbox('attached to a base', bases !== undefined, 'If checked, then this internal modification is attached to a DNA base (such as internal biotin /iBiodT/). In that '
+      + 'case the list of allowed DNA bases to which it can attach must be specified in the field “allowed bases”. If unchecked, then this internal modification goes in '
+      + 'between bases (e.g., a carbon linker such as /iSp9/).'),
+    allowedBases: text('allowed bases', (bases ?? ['A', 'C', 'G', 'T']).join(''), { title: 'For internal modifications that are attached to a base, this field specifies the bases to which '
+      + 'it can be attached. For instance, IDT can only attach a biotin modification /iBiodT/ to a T base, so one would enter T in this field.' }),
   };
 };
 interface ModificationAnswer {

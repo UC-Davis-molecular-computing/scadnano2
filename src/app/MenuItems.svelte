@@ -6,7 +6,7 @@
 
   /** `close` is called before an item runs that closes the menu. */
   let { items, close }: { items: readonly MenuItem[]; close?: () => void } = $props();
-  const hasChecks = $derived(items.some((item) => item.checked !== undefined));
+  const hasChecks = $derived(items.some((item) => item.checked !== undefined || item.current !== undefined));
 
   // The number boxes are not changed while typing in them: “0.” counts as 0, and writing that back would lose the point.
 
@@ -23,7 +23,7 @@
   {#if right}<span class="shortcut">{right}</span>{/if}
 {/snippet}
 
-{#each items as { label, title, shortcut, disabled = false, separated, run, items: inner, checked, number }}
+{#each items as { label, title, shortcut, disabled = false, separated, run, items: inner, checked, current, number }}
   {#if separated}<Menu.Separator class="menu-separator" />{/if}
   {#if inner}
     <Menu.Sub>
@@ -43,6 +43,6 @@
       {@render labelOf(label, shortcut, checked)}
     </Menu.CheckboxItem>
   {:else}
-    <Menu.Item class="menu-item" {title} {disabled} onSelect={() => { close?.(); run?.(); }}>{@render labelOf(label, shortcut)}</Menu.Item>
+    <Menu.Item class="menu-item" {title} disabled={disabled || current} onSelect={() => { close?.(); run?.(); }}>{@render labelOf(label, shortcut, current)}</Menu.Item>
   {/if}
 {/each}

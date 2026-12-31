@@ -237,15 +237,28 @@ export function changeGroup(
  */
 export function setGrid(design: Design, name: string, grid: Grid): Design {
   const group = design.groups.get(name);
-  if (!group || group.grid === grid) return design;
-  const geometry = group.geometry ?? design.geometry;
-  const helices = [...design.helices.values()].filter((helix) => helix.group === name).map((helix): Helix => {
+  if (!group || group.grid === grid || gridConflict(design, name, grid)) return design;
+  return { ...withHelices(design, helicesOnGrid(design, name, grid)), groups: new Map(design.groups).set(name, { ...group, grid }) };
+}
+
+function helicesOnGrid(design: Design, name: string, grid: Grid): Helix[] {
+  const group = design.groups.get(name)!, geometry = group.geometry ?? design.geometry;
+  return [...design.helices.values()].filter((helix) => helix.group === name).map((helix): Helix => {
     if (grid === 'none') return helix.position ? helix : { ...helix, gridPosition: undefined, position: { ...helixPosition(helix, group.grid, geometry), z: 0 } };
     return helix.gridPosition ? helix : { ...helix, position: undefined, gridPosition: nearestGridPosition(helix.position!, grid, geometry) };
   });
-  const places = new Set(helices.map((helix) => helix.gridPosition && `${helix.gridPosition.h} ${helix.gridPosition.v}`).filter(Boolean));
-  if (grid !== 'none' && places.size < helices.length) return design;
-  return { ...withHelices(design, helices), groups: new Map(design.groups).set(name, { ...group, grid }) };
+}
+
+/** Two helices of a group without a grid that would get the same grid position if it got this grid. */
+export function gridConflict(design: Design, name: string, grid: Grid): { readonly helices: readonly [number, number]; readonly gridPosition: GridPosition } | undefined {
+  if (grid === 'none' || design.groups.get(name)?.grid !== 'none') return undefined;
+  const byPlace = new Map<string, number>();
+  for (const { idx, gridPosition } of helicesOnGrid(design, name, grid)) {
+    const place = `${gridPosition!.h} ${gridPosition!.v}`, other = byPlace.get(place);
+    if (other !== undefined) return { helices: [other, idx], gridPosition: gridPosition! };
+    byPlace.set(place, idx);
+  }
+  return undefined;
 }
 
 /**

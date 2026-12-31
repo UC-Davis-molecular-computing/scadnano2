@@ -2,7 +2,7 @@
 
 import { autobreakWithProblems, type AutobreakOptions } from '../reducers/autobreak.ts';
 import type { StrandTrait } from '../reducers/selection.ts';
-import { DEFAULT_STRAND_COLOR } from '../state/design.ts';
+import { DEFAULT_STRAND_COLOR, type Geometry } from '../state/design.ts';
 import { partKey, partsOf } from '../state/parts.ts';
 import { domainsOf, end5p, strandDnaLength } from '../state/queries.ts';
 import { ask, checkbox, decimal, integer } from './dialog.svelte.ts';
@@ -36,23 +36,22 @@ export async function askSelectSimilar() {
   app.dispatch({ type: 'selectSimilarStrands', traits, excludeScaffolds });
 }
 
+export const geometryFields = (geometry: Geometry) => ({
+  risePerBasePair: decimal('rise per base pair (nm)', geometry.risePerBasePair),
+  helixRadius: decimal('helix radius (nm)', geometry.helixRadius),
+  interHelixGap: decimal('inter helix gap (nm)', geometry.interHelixGap),
+  basesPerTurn: decimal('bases per turn', geometry.basesPerTurn),
+  minorGrooveAngle: decimal('minor groove angle (degrees)', geometry.minorGrooveAngle),
+});
+export const geometryProblem = (v: Omit<Geometry, 'unknownFields'>): string | undefined => v.risePerBasePair <= 0 || v.helixRadius <= 0 || v.basesPerTurn <= 0
+  ? 'The rise, the radius and the bases per turn must be more than 0.'
+  : v.interHelixGap < 0 ? "The gap can't be negative." : undefined;
+
 export async function askGeometry() {
   const { design } = app.state;
   if (!design) return;
   const { geometry } = design;
-  const answer = await ask({
-    title: 'adjust geometric parameters',
-    fields: {
-      risePerBasePair: decimal('rise per base pair (nm)', geometry.risePerBasePair),
-      helixRadius: decimal('helix radius (nm)', geometry.helixRadius),
-      interHelixGap: decimal('inter helix gap (nm)', geometry.interHelixGap),
-      basesPerTurn: decimal('bases per turn', geometry.basesPerTurn),
-      minorGrooveAngle: decimal('minor groove angle (degrees)', geometry.minorGrooveAngle),
-    },
-    problem: (v) => v.risePerBasePair <= 0 || v.helixRadius <= 0 || v.basesPerTurn <= 0
-      ? 'The rise, the radius and the bases per turn must be more than 0.'
-      : v.interHelixGap < 0 ? "The gap can't be negative." : undefined,
-  });
+  const answer = await ask({ title: 'adjust geometric parameters', fields: geometryFields(geometry), problem: geometryProblem });
   if (answer) app.dispatch({ type: 'setGeometry', geometry: { ...geometry, ...answer } });
 }
 

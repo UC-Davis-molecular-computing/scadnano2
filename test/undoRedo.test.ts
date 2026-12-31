@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { appReducer } from '../src/reducers/appReducer.ts';
-import { INITIAL_STATE } from '../src/state/appState.ts';
+import { INITIAL_STATE, type AppState } from '../src/state/appState.ts';
 import { createDesign } from '../src/state/createDesign.ts';
 
 const design1 = createDesign({ grid: 'square' });
@@ -54,4 +54,21 @@ test('redoing twice goes forward two designs, and lets both actions be undone', 
     { description: from2To3, design: design2 },
     { description: from3To4, design: design3 },
   ]);
+});
+
+test('undoing and redoing new helix indices keeps the same helices selected', () => {
+  const design = createDesign({
+    grid: 'square', helices: [0, 1, 2].map((v) => ({ idx: v, maxOffset: 40, gridPosition: { h: 0, v } })),
+  });
+  const chosen = ({ design: d, selectedHelices }: AppState) => [...selectedHelices].map((idx) => d!.helices.get(idx)!.gridPosition!.v);
+  let state: AppState = { ...INITIAL_STATE, design, selectedHelices: new Set([0]) };
+  state = appReducer(state, { type: 'changeHelixIdxs', replacements: [[0, 1], [1, 0]] });
+  state = appReducer(state, { type: 'changeHelixIdxs', replacements: [[1, 2], [2, 1]] });
+  expect([...state.selectedHelices]).toEqual([2]);
+  state = appReducer(state, { type: 'undo', times: 2 });
+  expect([...state.selectedHelices]).toEqual([0]);
+  expect(chosen(state)).toEqual([0]);
+  state = appReducer(state, { type: 'redo', times: 2 });
+  expect([...state.selectedHelices]).toEqual([2]);
+  expect(chosen(state)).toEqual([0]);
 });

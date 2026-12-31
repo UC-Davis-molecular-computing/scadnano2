@@ -206,3 +206,16 @@ test('a drawing puts colored pixels on the WebGL canvas', async () => {
   expect([cr, cg, cb]).toEqual([255, 255, 255]);
   stop();
 });
+
+test('fitting uses the present size of the parent, also before the browser has told the canvas about it', async () => {
+  const { div, canvas, element, recorded } = setup();
+  const stop = showOnCanvas(canvas, (d) => { d.items('rims').push(0, 0, 100, 100, 0, 50); });
+  await new Promise(requestAnimationFrame);
+  div.style.height = '100px';
+  canvas.fit();
+  // the middle of the drawing is in the middle of the canvas, 100 pixels high
+  await clickAt(element, 200, 50);
+  expect(recorded.clicks[0]!.at[0]).toBeCloseTo(0, 1);
+  expect(recorded.clicks[0]!.at[1]).toBeCloseTo(0, 1);
+  stop();
+});

@@ -41,8 +41,8 @@ export function handleKey(event: KeyboardEvent, shownGroup: string): boolean {
     cancelPaste();
     return true;
   }
-  // nor in a menu, where letters choose items
-  if (target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="menubar"]')) return false;
+  // nor in an open menu, where letters choose items; after a menu closes, the focus stays on its button
+  if (target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="menubar"]:has([aria-expanded="true"])')) return false;
   const { state } = app, ctrl = event.ctrlKey || event.metaKey, { shiftKey: shift, altKey: alt } = event, key = letterOf(event);
   if (event.key === 'Escape') {
     cancelPencil();
@@ -80,8 +80,9 @@ export function handleKey(event: KeyboardEvent, shownGroup: string): boolean {
     if (state.selection.size > 0) app.dispatch({ type: 'deleteSelected' });
     else if (state.selectedHelices.size > 0 && state.design) {
       const byHelix = domainsByHelix(state.design);
-      const used = [...state.selectedHelices].some((idx) => (byHelix.get(idx)?.length ?? 0) > 0);
-      if (!used || confirm('Some of the selected helices have domains on them. Delete the helices and those domains?')) {
+      const selected = [...state.selectedHelices], used = selected.filter((idx) => (byHelix.get(idx)?.length ?? 0) > 0);
+      if (used.length === 0 || confirm(`${used.length === 1 ? `Selected helix ${used[0]} has domains on it.` : `Selected helices ${used.join(', ')} have domains on them.`} `
+        + `If you delete the selected helices, the domains will be removed. Are you sure you wish to remove selected ${selected.length === 1 ? 'helix' : 'helices'} ${selected.join(', ')}?`)) {
         app.dispatch({ type: 'deleteSelectedHelices' });
       }
     }

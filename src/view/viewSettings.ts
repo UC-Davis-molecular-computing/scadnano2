@@ -84,6 +84,8 @@ export interface ViewSettings {
   warnOnExitIfUnsaved: boolean;
   confirmBeforeReplacingDesign: boolean;
   clearHelixSelectionWhenLoading: boolean;
+  /** The buttons of the select and edit modes. */
+  showModes: boolean;
   /** The group in the side view. */
   shownGroup: string;
   /** The width of the side view, as a part of the window without oxView. */
@@ -152,6 +154,7 @@ export const DEFAULT_VIEW_SETTINGS: ViewSettings = {
   warnOnExitIfUnsaved: true,
   confirmBeforeReplacingDesign: true,
   clearHelixSelectionWhenLoading: false,
+  showModes: true,
   shownGroup: '',
   sideWidthPercent: 10,
   showOxview: false,

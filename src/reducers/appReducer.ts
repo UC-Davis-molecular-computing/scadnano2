@@ -51,7 +51,9 @@ export function appReducer(state: AppState = INITIAL_STATE, action: Action): App
       const { design, undoRedo } = state;
       const edited = edit(state, action);
       if (!design || edited.design === design) return state;
-      const item: UndoItem = { description: describeAction(action), design };
+      const item: UndoItem = {
+        description: describeAction(action), design, ...(action.type === 'changeHelixIdxs' && { helixIdxs: action.replacements }),
+      };
       return { ...edited, undoRedo: { undo: [...undoRedo.undo, item], redo: [] } };
     }
   }
@@ -75,10 +77,8 @@ function edit(state: AppState, action: EditAction): AppState {
   const design = editDesign(state, state.design, action, takeStapleColor);
   if (design === state.design) return state;
   // the selected helices keep being selected under their new idxs
-  const selectedHelices = action.type === 'changeHelixIdxs'
-    ? new Set([...state.selectedHelices].map((idx) => new Map(action.replacements).get(idx) ?? idx))
-    : state.selectedHelices;
-  const edited = { ...withDesign({ ...state, selectedHelices }, design), nextStapleColor };
+  const renumbered = action.type === 'changeHelixIdxs' ? withSelectedRenumbered(state, action.replacements) : state;
+  const edited = { ...withDesign(renumbered, design), nextStapleColor };
   // One moved strand is not selected. Otherwise, dragging one strand after another would select more and more of them.
   return action.type === 'moveStrands' && action.strands.length > 1 ? selectNewStrands(state, edited) : edited;
 }
@@ -153,26 +153,25 @@ function editDesign(
   }
 }
 
+const withSelectedRenumbered = (state: AppState, idxs: readonly (readonly [number, number])[]): AppState =>
+  ({ ...state, selectedHelices: new Set([...state.selectedHelices].map((idx) => new Map(idxs).get(idx) ?? idx)) });
+
 function undo(state: AppState, times: number): AppState {
-  let { design, undoRedo: { undo, redo } } = state;
   for (let i = 0; i < times; i++) {
-    const item = undo.at(-1);
+    const { design, undoRedo: { undo, redo } } = state, item = undo.at(-1);
     if (!item || !design) break;
-    redo = [...redo, { description: item.description, design }];
-    undo = undo.slice(0, -1);
-    design = item.design;
+    const back = item.helixIdxs ? withSelectedRenumbered(state, item.helixIdxs.map(([old, now]) => [now, old] as const)) : state;
+    state = { ...withDesign(back, item.design), undoRedo: { undo: undo.slice(0, -1), redo: [...redo, { ...item, design }] } };
   }
-  return !design || design === state.design ? state : { ...withDesign(state, design), undoRedo: { undo, redo } };
+  return state;
 }
 
 function redo(state: AppState, times: number): AppState {
-  let { design, undoRedo: { undo, redo } } = state;
   for (let i = 0; i < times; i++) {
-    const item = redo.at(-1);
+    const { design, undoRedo: { undo, redo } } = state, item = redo.at(-1);
     if (!item || !design) break;
-    undo = [...undo, { description: item.description, design }];
-    redo = redo.slice(0, -1);
-    design = item.design;
+    const forth = item.helixIdxs ? withSelectedRenumbered(state, item.helixIdxs) : state;
+    state = { ...withDesign(forth, item.design), undoRedo: { undo: [...undo, { ...item, design }], redo: redo.slice(0, -1) } };
   }
-  return !design || design === state.design ? state : { ...withDesign(state, design), undoRedo: { undo, redo } };
+  return state;
 }

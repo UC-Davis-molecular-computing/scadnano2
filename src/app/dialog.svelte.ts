@@ -31,6 +31,8 @@ type Values<F extends Fields> = { readonly [K in keyof F]: NonNullable<F[K]>['va
 export interface Question<F extends Fields> {
   readonly title: string;
   readonly text?: string;
+  /** Opens a page in a new tab. */
+  readonly link?: { readonly label: string; readonly url: string };
   readonly fields: F;
   /** In place of OK and Cancel. */
   readonly buttons?: readonly string[];

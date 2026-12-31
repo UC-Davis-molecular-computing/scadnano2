@@ -479,7 +479,9 @@ export class LayerCanvas<Layer extends string> {
   /** Shows everything drawn, as large as fits, in the middle. */
   fit() {
     const b = this.bounds;
-    if (!b) return;
+    if (!b || this.destroyed) return;
+    // what changed the drawing may have changed the size too, which the observer tells only later
+    if (this.width !== Math.max(1, this.parent.clientWidth) || this.height !== Math.max(1, this.parent.clientHeight)) this.resize();
     const w = b.right - b.left, h = b.bottom - b.top;
     const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.min(this.width / w, this.height / h)));
     this.setView({ zoom, x: (b.left + b.right) / 2 - this.width / 2 / zoom, y: (b.top + b.bottom) / 2 - this.height / 2 / zoom });

@@ -1,6 +1,6 @@
 # Plan: rewrite scadnano in TypeScript with a WebGL main view
 
-Status, December 2026: Phases 0 to 3 are done, so every feature under "Keep" is ported. Phase 4, the beta, is next.
+Status, December 2026: Phases 0 to 3 are done, and Phase 4, the beta, has begun. A review compared 642 features and details of the Dart version with this one; what it found missing under "Keep" has been added, except for what is under "To decide" in Phase 4.
 
 ## Goal
 
@@ -383,6 +383,12 @@ Work through the feature list below. Each item is marked keep, drop or later bef
 - The beta is an alternative at https://scadnano.org/2/, while the Dart version stays at https://scadnano.org. A push to `main` that passes the tests is deployed there; README.md says how. Each version links to the other under Help → Other versions.
 - Invite a few colleagues with large designs.
 - Switch when every "keep" feature is done and no data-loss bugs are open. Then scadnano2 is deployed to https://scadnano.org/, the Dart version gets its own address, and this repository gets a `dev` branch, deployed to an address of its own.
+
+**To decide**
+
+- **Download of a standalone program.** File → Download scadnano executable gives version 1 as a program that works without a network. There is none for version 2 yet.
+- **Safari.** The Dart version warns users of Safari that it does not support their browser. This version gives no such warning, only a message if WebGL 2 is missing. It has not been tested in Safari.
+- **Documentation and release notes** still describe version 1.
 
 **TODO**
 

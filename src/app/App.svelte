@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Menubar } from 'bits-ui';
   import { placeHelices } from '../geometry/layout.ts';
+  import { DEFAULT_GROUP_NAME } from '../state/design.ts';
   import type { LayerCanvas } from '../view/canvas.svelte.ts';
   import {
     drawBasePairs, drawDna, drawDomainNameMismatches, drawHelices, drawLengths, drawMismatches, drawModifications, drawNames,
@@ -16,6 +17,7 @@
   import { contextMenu } from './contextMenu.svelte.ts';
   import Dialog from './Dialog.svelte';
   import { dialogs } from './dialog.svelte.ts';
+  import { groupMenu } from './groupMenu.ts';
   import { helpMenu, ISSUES } from './helpMenu.ts';
   import { footerDetails, hovering } from './hover.svelte.ts';
   import { handleKey, letterOf } from './keys.ts';
@@ -36,8 +38,17 @@
   import View from './View.svelte';
 
   const design = $derived(app.state.design);
+  /** The groups before the last edit. */
+  let oldGroups: readonly string[] = [];
   $effect(() => {
-    if (design && !design.groups.has(settings.shownGroup)) settings.shownGroup = design.groups.keys().next().value ?? '';
+    if (!design) return;
+    const names = [...design.groups.keys()], at = oldGroups.indexOf(settings.shownGroup);
+    if (!design.groups.has(settings.shownGroup)) {
+      // undoing or redoing the renaming of the group shown
+      const isRenamed = at >= 0 && names.length === oldGroups.length && names.every((name, i) => i === at || name === oldGroups[i]);
+      settings.shownGroup = names[isRenamed ? at : 0] ?? '';
+    }
+    oldGroups = names;
   });
   const shownGroup = $derived(settings.shownGroup);
 
@@ -220,17 +231,25 @@
   <div class="panes" inert={loaded.error !== null}>
   <div class="design">
     <div class="side" style:width="{settings.sideWidthPercent}%">
-      {#if design.groups.size > 1}
-        <select class="group" bind:value={settings.shownGroup} title="Group shown in the side view">
-          {#each [...design.groups.keys()] as name}<option>{name}</option>{/each}
-        </select>
-      {/if}
-      <View styles={SIDE_LAYERS} draw={drawSideView} fitWhen={[loaded.fits, shownGroup, settings.invertY]} hoverWhen={underPointer} pointer={sideClicks} />
-      {#if settings.showAxisArrows}<AxisArrows view="side" invertY={settings.invertY} />{/if}
+      <Menubar.Root class="group-bar">
+        {#if design.groups.size > 1 || shownGroup !== DEFAULT_GROUP_NAME}<b title="Helix group shown in the side view">{shownGroup}</b>{/if}
+        <Menubar.Menu>
+          <Menubar.Trigger class="menu-title">Group</Menubar.Trigger>
+          <Menubar.Content class="menu below" align="start"><MenuItems items={groupMenu(shownGroup)} /></Menubar.Content>
+        </Menubar.Menu>
+      </Menubar.Root>
+      <div class="view">
+        <View styles={SIDE_LAYERS} draw={drawSideView} fitWhen={[loaded.fits, shownGroup, settings.invertY]} hoverWhen={underPointer} pointer={sideClicks} />
+        {#if settings.showAxisArrows}<AxisArrows view="side" invertY={settings.invertY} />{/if}
+      </div>
     </div>
     <div class="separator" role="separator" onpointerdown={dragSeparator((percent) => { settings.sideWidthPercent = percent; })}></div>
     <div class="main">
       <View {styles} draw={drawMain} fitWhen={[loaded.fits, settings.invertY]} hoverWhen={underPointer} pointer={mainClicks} />
+      {#if settings.onlyDisplaySelectedHelices && selectedHelices.size === 0 && design.helices.size > 0}
+        <p class="hidden">No helices are displayed here, because none are selected, and the option “Display only selected helices” is enabled. To display them, either
+          select some helices in the side view, or disable the option in View → Helices.</p>
+      {/if}
       {#if settings.showAxisArrows}<AxisArrows view="main" invertY={settings.invertY} />{/if}
     </div>
     <ModeButtons />
@@ -259,12 +278,13 @@
   .area > .message { position: absolute; inset: 0; z-index: 2; }
   .panes { display: flex; flex: 1; min-width: 0; }
   .design { display: flex; flex: 1; min-width: 0; }
-  .side { position: relative; min-width: 0; }
+  .side { display: flex; flex-direction: column; min-width: 0; }
+  .view { position: relative; flex: 1; min-height: 0; }
+  .hidden { position: absolute; top: 0; margin: 0; padding: 10px; max-width: 60ch; color: darkred; pointer-events: none; }
   .oxview { position: relative; }
   .main { position: relative; flex: 1; min-width: 0; }
   /* Not mid gray: Windows draws this cursor by inverting the colors under it, so that it would vanish. */
   .separator { width: 15px; background: #bbb; cursor: col-resize; flex: none; touch-action: none; }
-  .group { position: absolute; top: 4px; left: 4px; z-index: 1; max-width: calc(100% - 8px); }
   footer { height: 24px; padding: 0 5px; line-height: 24px; background: #eee; white-space: nowrap; overflow: hidden; }
   .reconnect { margin-left: 1em; }
   .problem { margin-left: 2em; color: darkred; }
