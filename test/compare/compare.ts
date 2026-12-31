@@ -436,6 +436,8 @@ function compare(task: Task, reference: RunReference): Result {
       const to = action.to ?? next.lastPaste?.to;
       if (to && to.forward !== from.forward) firstReversal = Math.min(firstReversal, saved.length);
     }
+    // these reverse the order of the domains
+    if (action.type === 'reflectStrands' && action.horizontal === action.reversePolarity) firstReversal = Math.min(firstReversal, saved.length);
     state = next;
     actions.push(action);
     saved.push(writeDesign(state.design!));
@@ -443,6 +445,10 @@ function compare(task: Task, reference: RunReference): Result {
   result.edits.push(...actions.map((action) => action.type));
 
   const theirs = reference(text, actions);
+  if ('error' in theirs && theirs.error.includes('grid is none, but Helix')) {
+    result.intended.push('Dart refuses files from before version 0.7 that left out the square grid');
+    return result;
+  }
   if ('error' in theirs) return fail(`only Dart refuses this file: ${theirs.error}`);
   result.sameText = saved[0] === theirs.ok[0];
   for (const [i, ours] of saved.entries()) {

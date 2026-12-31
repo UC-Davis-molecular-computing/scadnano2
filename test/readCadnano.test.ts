@@ -16,7 +16,7 @@ class Cadnano {
   constructor(nums: readonly number[], length = 32) {
     const row = <T>(value: () => T) => Array.from({ length }, value), none = () => [-1, -1, -1, -1];
     this.vstrands = nums.map((num, i) => ({
-      num, row: i, col: 2, scaf: row(none), stap: row(none), loop: row(() => 0), skip: row(() => 0), stap_colors: [] as number[][],
+      num, row: i, col: 2, scaf: row(none), stap: row(none), loop: row(() => 0), skip: row(() => 0), stap_colors: [] as number[][], scaf_colors: undefined as number[][] | undefined,
     }));
   }
   at(num: number) { return this.vstrands.find((helix) => helix.num === num)!; }
@@ -56,6 +56,14 @@ test('scaffolds and staples get their domains and colors', () => {
   expect(domainsOf(design)).toEqual([[[0, 2, 20, [], []], [1, 20, 5, [], []]], [[0, 9, 2, [], []], [1, 2, 9, [], []]], [[0, 20, 12, [], []]]]);
   expect(design.strands.map(({ isScaffold, circular, color }) => [isScaffold, circular, color]))
     .toEqual([[true, false, '#0066cc'], [false, false, '#0a0b0c'], [false, false, '#bfbfbf']]);
+});
+
+test('scaffolds get the colors that newer versions of cadnano write', () => {
+  const file = new Cadnano([0, 1]).strand('scaf', run(0, 2, 9)).strand('scaf', run(0, 12, 20)).strand('scaf', run(1, 9, 2), true).strand('stap', run(0, 9, 2));
+  file.at(0).scaf_colors = [[2, 0x0a0b0c]];
+  file.at(1).scaf_colors = [[5, 0x112233]];
+  expect(file.read().strands.map(({ isScaffold, color }) => [isScaffold, color]))
+    .toEqual([[true, '#0a0b0c'], [true, '#0066cc'], [false, '#bfbfbf'], [true, '#112233']]);
 });
 
 test('insertions and deletions at both ends of a domain are kept', () => {

@@ -1,14 +1,15 @@
 // Mirroring strands left to right, or top to bottom.
 
-import type { Design, Domain, Substrand } from '../state/design.ts';
+import type { Design, Domain } from '../state/design.ts';
+import { joinPieces, toPieces } from '../state/pieces.ts';
 import { domainsByHelix, domainsOf, mapStrands, strandsAt, type Address } from '../state/queries.ts';
 
 /**
  * Mirrors strands within the smallest box around them: `horizontal` mirrors left to right, otherwise top to bottom,
  * in the order of helices of their group. By default the 5' end stays on the same helix as before (left to right), or
  * below or above the 3' end as before (top to bottom); `reversePolarity` swaps that. Each substrand keeps its DNA, as in
- * the Dart version, so the sequence of the strand changes when the order of its substrands does. Helices get longer where
- * the strands go past their ends, as in the Dart version. Does nothing if `reflectStrandsOrProblem` gives a problem.
+ * the Dart version, so the sequence of the strand changes when the order of its substrands does. Internal modifications stay
+ * on their bases, unlike there. Helices get longer where the strands go past their ends, as in the Dart version. Does nothing if `reflectStrandsOrProblem` gives a problem.
  */
 export function reflectStrands(design: Design, addresses: readonly Address[], horizontal: boolean, reversePolarity: boolean): Design {
   const result = reflectStrandsOrProblem(design, addresses, horizontal, reversePolarity);
@@ -50,12 +51,13 @@ export function reflectStrandsOrProblem(
   }
 
   const mirrored = new Map([...strands].map((strand) => {
-    const substrands: Substrand[] = strand.substrands.map((ss) => ss.type === 'domain'
-      ? { ...mirrorDomain(ss), forward: forwardChanges ? !ss.forward : ss.forward }
-      : ss);
-    if (reverseOrder) substrands.reverse();
+    const pieces = toPieces(strand).map(({ substrand: ss, modifications }) => ({
+      substrand: ss.type === 'domain' ? { ...mirrorDomain(ss), forward: forwardChanges ? !ss.forward : ss.forward } : ss, modifications,
+    }));
+    if (reverseOrder) pieces.reverse();
+    const fields = joinPieces(pieces);
     // a strand that is its own mirror image stays the same object, so that nothing changes
-    return [strand, JSON.stringify(substrands) === JSON.stringify(strand.substrands) ? strand : { ...strand, substrands }];
+    return [strand, isSame(fields, joinPieces(toPieces(strand))) ? strand : { ...strand, ...fields }];
   }));
 
   const others = new Set(design.strands.filter((strand) => !strands.has(strand)));
@@ -78,5 +80,8 @@ function extendHelices(design: Design, domains: readonly Domain[]): Design['heli
   }
   return helices;
 }
+
+const isSame = (a: ReturnType<typeof joinPieces>, b: ReturnType<typeof joinPieces>): boolean =>
+  JSON.stringify([a.substrands, [...a.modificationsInt]]) === JSON.stringify([b.substrands, [...b.modificationsInt]]);
 
 const clash = (a: Domain, b: Domain): boolean => a.helix === b.helix && a.forward === b.forward && a.start < b.end && b.start < a.end;

@@ -6,6 +6,7 @@ body { display: flex; flex-direction: column; }
 .group-bar b { font-weight: 500; overflow-wrap: anywhere; padding: 4px; }
 .menu-title { font: inherit; border: 0; background: none; padding: 6px 10px; border-radius: 4px; color: #444; }
 .menu-title[data-state=open], .menu-title:hover { background: #e4e7ea; }
+.menu-title:disabled { color: #aaa; background: none; }
 .menu { min-width: 200px; max-height: calc(100vh - 60px); overflow-y: auto; padding: 5px 0; background: #fff; border: 1px solid #ccc; border-radius: 5px; box-shadow: 0 4px 14px #0002; outline: none; z-index: 10; }
 /* That begins lower, under the Group button. */
 .menu.below { max-height: var(--bits-floating-available-height); box-sizing: border-box; }

@@ -5,11 +5,12 @@
 // - The length of the helices always tells which of the two grids it is.
 // - Paranemic crossovers are possible between all rows. Cadnano has no rule about them, and its own files have such ones.
 // - Helices are moved if cadnano could not have them where they are. See positionsFor.
+// - Scaffolds of other colors than the usual one keep them, in the field that cadnano has for them since version 2.4.11.
 // - Helices are in the order in which they are shown, not in that of the design.
 // - Designs that cadnano would not read, or would read as something else, are refused.
 // The format: https://github.com/UC-Davis-molecular-computing/scadnano-python-package/blob/main/misc/cadnano-format-specs/v2.txt
 
-import { IllegalDesignError, type Design, type Domain, type GridPosition, type Strand } from './design.ts';
+import { IllegalDesignError, SCAFFOLD_COLOR, type Design, type Domain, type GridPosition, type Strand } from './design.ts';
 
 interface Base { readonly helix: number; readonly offset: number; readonly forward: boolean }
 interface VirtualHelix {
@@ -21,6 +22,7 @@ interface VirtualHelix {
   readonly skip: number[];
   readonly stap: number[][];
   readonly stap_colors: number[][];
+  scaf_colors?: number[][];
   readonly scafLoop: readonly number[];
   readonly stapLoop: readonly number[];
 }
@@ -118,7 +120,7 @@ function place(helices: ReadonlyMap<number, VirtualHelix>, changes: Changes, str
     helices.get(helix)![kind][offset] = [...link(before), ...link(after)];
   });
   for (const { helix, forward, start, end, insertions, deletions } of domains) {
-    const { loop, skip, stap_colors } = helices.get(helix)!;
+    const virtualHelix = helices.get(helix)!, { loop, skip, stap_colors } = virtualHelix;
     for (const { offset, length } of insertions) loop[offset] = length;
     for (const offset of deletions) skip[offset] = -1;
     // both strands of a helix share them in cadnano
@@ -131,7 +133,9 @@ function place(helices: ReadonlyMap<number, VirtualHelix>, changes: Changes, str
       }
       onHelix.set(offset, change);
     }
-    if (!strand.isScaffold) stap_colors.push([forward ? start : end - 1, parseInt(strand.color.slice(1), 16)]);
+    const color = [forward ? start : end - 1, parseInt(strand.color.slice(1), 16)];
+    if (!strand.isScaffold) stap_colors.push(color);
+    else if (strand.color !== SCAFFOLD_COLOR) (virtualHelix.scaf_colors ??= []).push(color);
   }
 }
 

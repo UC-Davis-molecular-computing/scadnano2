@@ -271,6 +271,8 @@ function reload(file: DiskFile, text: string) {
     app.dispatch({ type: 'replaceDesign', design: readDesign(text) });
     link({ handle, known });
     markSaved(app.state.design);
+    // it may be this file that could not be loaded before
+    loaded.error = null;
   } catch (error) {
     ignored = { file, text: known };
     opened.isBroken = true;

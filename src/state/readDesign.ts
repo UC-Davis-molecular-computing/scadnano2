@@ -30,7 +30,7 @@ export function readDesign(text: string): Design {
   const geometryJson = fields.object('geometry', 'parameters');
   const geometry = geometryJson ? readGeometry(geometryJson) : DEFAULT_GEOMETRY;
 
-  let { helices, groups } = readHelicesAndGroups(fields);
+  let { helices, groups } = readHelicesAndGroups(fields, version);
   if (version !== undefined && isBefore(version, 0, 13)) ({ helices, groups } = swapXAndZ(helices, groups));
 
   const modifications = readModifications(fields);
@@ -67,11 +67,13 @@ function readGeometry(json: Json): Geometry {
 type Groups = ReadonlyMap<string, HelixGroup>;
 interface HelixInFile { readonly helix: HelixFields & { readonly group: string }; readonly pitch: number; readonly yaw: number }
 
-function readHelicesAndGroups(fields: Fields): { helices: readonly HelixFields[]; groups: Groups } {
+function readHelicesAndGroups(fields: Fields, version: string | undefined): { helices: readonly HelixFields[]; groups: Groups } {
   const helicesInFile = fields.required('helices', fields.list('helices')).map(readHelix);
   const helices = helicesInFile.map(({ helix }) => helix);
   const groupsJson = fields.object('groups');
-  const grid = readGrid(fields);
+  // before version 0.7, files left out the square grid, which was the default
+  const isSquare = version !== undefined && isBefore(version, 0, 7) && !fields.has('grid') && helices.some(({ gridPosition }) => gridPosition);
+  const grid = isSquare ? 'square' : readGrid(fields);
   if (groupsJson) {
     const groups = new Map(Object.entries(groupsJson).map(([name, json]) => [name, readGroup(json, name, helices)]));
     return moveRotationsToGroups(helicesInFile, groups);
@@ -116,8 +118,9 @@ function readHelix(json: unknown, position: number): HelixInFile {
 function readGridPosition(fields: Fields): GridPosition | undefined {
   const position = fields.ints('grid_position');
   if (!position) return undefined;
+  // some old versions wrote a third number, which was not used
   const [h, v] = position;
-  if (h === undefined || v === undefined || position.length !== 2) {
+  if (h === undefined || v === undefined || position.length > 3) {
     throw new IllegalDesignError(`The grid_position of ${fields.what} must have two numbers, but it is [${position}]`);
   }
   return { h, v };

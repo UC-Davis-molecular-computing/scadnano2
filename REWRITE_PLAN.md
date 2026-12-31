@@ -393,7 +393,8 @@ Work through the feature list below. Each item is marked keep, drop or later bef
 **TODO**
 
 - **Autobreak that also looks at the DNA.** Autobreak now chooses nicks by the lengths of the staples only. The method of https://www.biorxiv.org/content/10.1101/2024.03.18.585609 (code at https://github.com/douglaslab/pyOrigamiBreak) prefers staples that bind more strongly, by their estimated free energy. Before starting: check the license of the code, and decide what to do for a scaffold without a DNA sequence.
-- **Compare more whole tasks with the Dart version.** This was done in December 2026 for designing an origami, DNA and exports, moving and copying with helix groups, view options and files, designs of the size of a real origami, and more on helix groups and exports. Not compared yet: helix groups, modifications and rope select in large designs, dragging the free ends of extensions, copying strands with modifications or vendor fields, and opening the exported files in oxDNA, oxView and cadnano.
+- **Compare more whole tasks with the Dart version.** This was done in December 2026 for designing an origami, DNA and exports, moving and copying, view options and files, designs of the size of a real origami, also with several helix groups, and parts of strands and modifications. Not compared yet: changing many extensions or modifications at once and moving helices to other groups in large designs, touchscreens, and opening the exported files in oxDNA, oxView and cadnano.
+- **Plates and wells assigned to strands.** The export to IDT plates does not use them, as in the Dart version, and says so. The Python package can use them (`use_default_plates=False`). An option for this would be a new feature.
 
 ---
 

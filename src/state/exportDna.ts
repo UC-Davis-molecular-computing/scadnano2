@@ -5,10 +5,11 @@
 // - For IDT's bulk input, a delimiter that is also in a field is refused.
 // - IDT's bulk input has the scale and purification of the strands' vendor fields.
 // - Fields of CSV files that contain a comma or a quote are quoted.
-// - For cadnano's format, strands can have any name, because that format has only their ends.
+// - For cadnano's format, strands can have any name, because that format has only their ends. The length is the number of
+//   bases, and bases without DNA are question marks, as in cadnano. The Dart version counts the letters of modifications too.
 
-import { IllegalDesignError, type Strand } from './design.ts';
-import { dnaLength, end3p, end5p, firstDomain, lastDomain } from './queries.ts';
+import { IllegalDesignError, WILDCARD, type Strand } from './design.ts';
+import { dnaLength, end3p, end5p, firstDomain, lastDomain, strandDnaLength, strandDnaSequence } from './queries.ts';
 import type { Sheet } from './writeXlsx.ts';
 
 const NO_SEQUENCE = '*****NONE*****';
@@ -110,7 +111,7 @@ export function idtPlates(strands: readonly Strand[], wells: 96 | 384, columnMaj
 /** The format in which cadnano version 2 exports the sequences of staples, which CanDo reads. */
 export function writeCadnanoCsv(strands: readonly Strand[]): string {
   const lines = strands.filter((strand) => !strand.isScaffold).map((strand) => {
-    const { start, end } = endsOf(strand), sequence = sequenceOf(strand, '');
+    const { start, end } = endsOf(strand), sequence = strandDnaSequence(strand) ?? WILDCARD.repeat(strandDnaLength(strand));
     return [inCadnano(start), inCadnano(end), csvField(sequence), sequence.length, strand.color.toUpperCase()].join(',');
   });
   return ['Start,End,Sequence,Length,Color', ...lines].map((line) => `${line}\n`).join('');

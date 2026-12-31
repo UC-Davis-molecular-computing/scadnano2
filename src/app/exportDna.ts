@@ -73,6 +73,11 @@ export async function askExportDna() {
   if (!answer) return;
   last = answer;
   const { format, domainDelimiter } = answer, chosen = chosenBy(answer);
+  const ignored = chosen.filter(({ vendorFields }) => vendorFields?.plate || vendorFields?.well).length;
+  if ((format === PLATES96 || format === PLATES384) && ignored > 0) {
+    alert(`The plates and wells assigned to ${ignored === 1 ? '1 strand' : `${ignored} strands`} are not used in this file, which fills the wells in order. `
+      + 'To use them, export the design with the scadnano Python package, with use_default_plates=False.');
+  }
   const strands = answer.sort ? sortStrands(chosen, PARTS[answer.part]!, answer.columnMajorStrands) : chosen;
   attempt(() => {
     if (format === CSV) download(writeCsv(strands, domainDelimiter), 'sequences.csv');

@@ -46,6 +46,24 @@ test('each base goes to its mirrored place, with deletions and insertions', () =
   expect(strandDnaSequence(after)).toBe('ACGTTGC');
 });
 
+test('internal modifications stay on their bases', () => {
+  const biotin = { location: 'internal', displayText: 'B', vendorCode: '/iBiodT/', connectorLength: 1, allowedBases: ['T'], unknownFields: {} } as const;
+  // the only Ts are those with a modification
+  const drawing = () => drawStrand(0, 0).to(6).loopout(1, 3).to(1).sequence('CCTCCCGTGAAATA').modificationInt(biotin, 2).modificationInt(biotin, 7).modificationInt(biotin, 12);
+  for (const strand of [drawing().build(), { ...drawing().build(), circular: true }]) {
+    const modified = createDesign({ helices: createHelices(3, 'square'), grid: 'square', strands: [strand] });
+    for (const horizontal of [true, false]) for (const reversePolarity of [true, false]) {
+      const after = reflect(modified, [at], horizontal, reversePolarity).strands[0]!, sequence = strandDnaSequence(after)!;
+      expect(after).not.toBe(strand);
+      expect([...after.modificationsInt.keys()].sort((a, b) => a - b)).toEqual([...sequence].flatMap((base, i) => base === 'T' ? [i] : []));
+    }
+  }
+  // also if the strand is its own mirror image, except for them
+  const symmetric = createDesign({ helices: createHelices(2, 'square'), grid: 'square',
+    strands: [drawStrand(0, 0).to(6).cross(1).to(0).modificationInt({ ...biotin, allowedBases: undefined }, 4).build()] });
+  expect([...reflect(symmetric, [at], false).strands[0]!.modificationsInt.keys()]).toEqual([10]);
+});
+
 test('refuses strands in two groups, or mirrored onto other domains; a strand that is its own mirror image stays the same', () => {
   const groups = new Map([['a', createGroup({ grid: 'square', helicesViewOrder: [0] })], ['b', createGroup({ grid: 'square', helicesViewOrder: [1] })]]);
   const twoGroups = createDesign({

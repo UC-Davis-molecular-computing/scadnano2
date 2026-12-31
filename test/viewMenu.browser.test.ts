@@ -1,6 +1,6 @@
 // The View menu's items for fitting and zooming, and for hiding the helices, in the whole app in Chrome.
 
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type {} from '@vitest/browser-playwright';
 import { page, userEvent } from 'vitest/browser';
 import { tick } from 'svelte';
@@ -8,7 +8,8 @@ import { render } from 'vitest-browser-svelte';
 import App from '../src/app/App.svelte';
 import { viewMenu } from '../src/app/barMenus.ts';
 import { contextMenu } from '../src/app/contextMenu.svelte.ts';
-import { loadText } from '../src/app/files.svelte.ts';
+import { dialogs } from '../src/app/dialog.svelte.ts';
+import { loaded, loadText } from '../src/app/files.svelte.ts';
 import { app } from '../src/app/store.svelte.ts';
 import '../src/app/style.css';
 import { INITIAL_STATE } from '../src/state/appState.ts';
@@ -97,6 +98,54 @@ test('a file that fails to load covers the views, and they are the same after it
   expect(document.querySelector('.message')).toBeNull();
   expect(document.querySelector('.main canvas')).toBe(canvas);
   expect(size()).toBe(before);
+});
+
+test('after a file fails to load, nothing edits the design behind the message, and a button leads back to it', async () => {
+  app.dispatch({ type: 'addHelix', group: 'default_group', gridPosition: { h: 0, v: 1 } });
+  const { design } = app.state;
+  loadText('no design', 'bad.sc');
+  await frames();
+  const dispatch = vi.spyOn(app, 'dispatch');
+  await userEvent.keyboard('{Control>}z{/Control}{Control>}a{/Control}{Delete}');
+  const clipboardData = new DataTransfer();
+  clipboardData.setData('text/plain', 'x');
+  expect(document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))).toBe(true);
+  expect(dispatch).not.toHaveBeenCalled();
+  dispatch.mockRestore();
+  expect(app.state.design).toBe(design);
+  await expect.element(page.getByRole('menuitem', { name: 'Edit' })).toBeDisabled();
+
+  await userEvent.click(page.getByRole('button', { name: 'Back to the design' }));
+  expect(loaded.error).toBeNull();
+  expect(document.querySelector('.message')).toBeNull();
+  await expect.element(page.getByRole('menuitem', { name: 'Edit' })).toBeEnabled();
+  await userEvent.keyboard('{Control>}z{/Control}');
+  expect(app.state.design!.helices.size).toBe(1);
+});
+
+test('what is open when a file fails to load is closed, and the Edit menu does not open from another menu', async () => {
+  const bar = (name: string) => page.getByRole('menuitem', { name, exact: true });
+  const menus = () => document.querySelectorAll('.menu').length;
+  await bar('Edit').click();
+  await expect.poll(menus).toBe(1);
+  loadText('no design', 'bad.sc');
+  await expect.poll(menus).toBe(0);
+  // the first click opens another menu
+  await bar('File').click();
+  await expect.poll(menus).toBe(1);
+  await userEvent.hover(document.querySelectorAll('.menu-title')[1]!);
+  await frames();
+  await expect.element(page.getByText('Undo', { exact: false }).first()).not.toBeInTheDocument();
+  await userEvent.keyboard('{Escape}');
+
+  loaded.error = null;
+  await frames();
+  let run = false;
+  contextMenu.open = { x: 50, y: 50, items: [{ label: 'an edit', run: () => { run = true; } }] };
+  await expect.element(page.getByText('an edit')).toBeVisible();
+  loadText('no design', 'bad.sc');
+  await expect.element(page.getByText('an edit')).not.toBeInTheDocument();
+  expect([contextMenu.open, dialogs.open, run]).toEqual([undefined, undefined, false]);
 });
 
 test('typing a zoom speed keeps what is typed', async () => {

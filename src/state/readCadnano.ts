@@ -4,6 +4,7 @@
 // - A circular strand that stays on one helix can be read.
 // - The direction of a domain is the one its bases go in, instead of the one its helix has in cadnano, so that it is
 //   right also for designs that other programs wrote. Only a domain of one base goes the way it does in cadnano.
+// - Scaffolds have the colors that cadnano writes since version 2.4.11.
 
 import { createDesign, createGroup, createStrand } from './createDesign.ts';
 import { DEFAULT_GROUP_NAME, IllegalDesignError, SCAFFOLD_COLOR, type Color, type Design, type Domain, type Insertion } from './design.ts';
@@ -27,7 +28,8 @@ interface VirtualHelix {
   readonly loop: readonly number[];
   /** For each offset, -1 if it is deleted. */
   readonly skip: readonly number[];
-  readonly colors: ReadonlyMap<number, Color>;
+  /** Of strands, by the offsets where they or their domains start. */
+  readonly colors: Readonly<Record<Kind, ReadonlyMap<number, Color>>>;
 }
 
 export const isCadnano = (json: unknown): boolean => typeof json === 'object' && json !== null && 'vstrands' in json;
@@ -64,10 +66,12 @@ function readHelix(json: unknown, i: number): VirtualHelix {
     }
     return link as number[];
   });
-  const colors = (fields.list('stap_colors') ?? []).filter((c): c is [number, number] => Array.isArray(c) && c.length === 2 && c.every(Number.isInteger));
+  const colors = (key: string) => new Map((fields.list(key) ?? [])
+    .filter((c): c is [number, number] => Array.isArray(c) && c.length === 2 && c.every(Number.isInteger))
+    .map(([offset, color]) => [offset, parseColor(color)]));
   return {
     num: number('num'), row: number('row'), col: number('col'), scaf: links('scaf'), stap: links('stap'), loop: ints('loop'), skip: ints('skip'),
-    colors: new Map(colors.map(([offset, color]) => [offset, parseColor(color)])),
+    colors: { scaf: colors('scaf_colors'), stap: colors('stap_colors') },
   };
 }
 
@@ -82,8 +86,8 @@ function strandsOf(helices: ReadonlyMap<number, VirtualHelix>) {
         if (bases.length === 0) continue;
         for (const base of bases) seen[kind].add(keyOf(base));
         const isScaffold = kind === 'scaf';
-        const colorAt = (base: Base) => helices.get(base.helix)!.colors.get(base.offset);
-        const color = isScaffold ? SCAFFOLD_COLOR : (circular ? bases.map(colorAt).find((c) => c !== undefined) : colorAt(bases[0]!)) ?? NO_COLOR;
+        const colorAt = (base: Base) => helices.get(base.helix)!.colors[kind].get(base.offset);
+        const color = (circular ? bases.map(colorAt).find((c) => c !== undefined) : colorAt(bases[0]!)) ?? (isScaffold ? SCAFFOLD_COLOR : NO_COLOR);
         strands.push(createStrand({ substrands: domainsOf(helices, kind, bases), isScaffold, circular, color }));
       }
     }

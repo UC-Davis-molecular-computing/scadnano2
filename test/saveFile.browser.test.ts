@@ -216,6 +216,24 @@ test('the dialog for DNA sequences exports the chosen strands in the chosen form
   expect((await downloads[1]!.text).startsWith('PK')).toBe(true);
 });
 
+test('exporting plates says that the plates and wells assigned to strands are not used', async () => {
+  const strand = (offset: number, more: object) => ({ sequence: 'ACGT', domains: [{ helix: 0, forward: true, start: offset, end: offset + 4 }], ...more });
+  const vendor_fields = { scale: '25nm', purification: 'STD', plate: 'mine', well: 'C7' };
+  loadText(JSON.stringify({ grid: 'square', helices: [{ max_offset: 40, grid_position: [0, 0] }], strands: [strand(0, { vendor_fields }), strand(10, {})] }), 'dna.sc');
+  const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
+  const list = () => page.getByText('export format', { exact: true }).element().closest('label')!.querySelector('select')!;
+  for (const [format, alerts] of [['CSV (.csv)', 0], ['IDT 96-well plate(s) (.xlsx)', 1]] as const) {
+    const before = downloads.length;
+    void askExportDna();
+    await expect.element(page.getByRole('button', { name: 'OK' })).toBeVisible();
+    await userEvent.selectOptions(list(), format);
+    await page.getByRole('button', { name: 'OK' }).click();
+    await expect.poll(() => downloads.length).toBe(before + 1);
+    expect(alert).toHaveBeenCalledTimes(alerts);
+  }
+  expect(alert.mock.lastCall![0]).toContain('assigned to 1 strand are not used');
+});
+
 test('exporting to oxDNA and oxView, of all or only the selected strands', async () => {
   const strand = (offset: number, sequence?: string) => ({ sequence, domains: [{ helix: 0, forward: true, start: offset, end: offset + 4 }] });
   loadText(JSON.stringify({ grid: 'square', helices: [{ max_offset: 40, grid_position: [0, 0] }],

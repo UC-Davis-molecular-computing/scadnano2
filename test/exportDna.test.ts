@@ -53,7 +53,10 @@ test("IDT's bulk input has the vendor fields of each strand", () => {
 
 test("cadnano's format has the ends of staples, also of those with a name", () => {
   expect(writeCadnanoCsv([{ ...plain, isScaffold: true }, { ...hairpin, name: 'mine', color: '#0a0b0c' }, { ...plain, color: '#ffffff' }])).toBe(
-    'Start,End,Sequence,Length,Color\n0[2],1[2],ACGTTTGGCC,10,#0A0B0C\n0[10],0[12],*****NONE*****,14,#FFFFFF\n');
+    'Start,End,Sequence,Length,Color\n0[2],1[2],ACGTTTGGCC,10,#0A0B0C\n0[10],0[12],???,3,#FFFFFF\n');
+  // only bases count, as in cadnano
+  const modified = { ...drawStrand(0, 2).to(6).sequence('ACGT').build(), modification5p: mod5p, modificationsInt: new Map([[3, onT]]), color: '#ffffff' as const };
+  expect(writeCadnanoCsv([modified])).toContain('\n0[2],0[5],ACGT,4,#FFFFFF\n');
 });
 
 test('strands are sorted by the chosen part, by offset first or by helix first', () => {

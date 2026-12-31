@@ -34,6 +34,15 @@ test('a scaffold and a staple, with a crossover, insertions, deletions and color
   for (const key of ['scaf', 'stap', 'loop', 'skip']) expect(vstrands[1]![key]).toHaveLength(32);
 });
 
+test('scaffolds of another color than the usual one keep it', () => {
+  const [red, usual] = [strand([domain(0, true, 2, 6), domain(1, false, 2, 6)], { color: '#ff0000' }), strand([domain(1, false, 10, 16)])];
+  const design = designOf([red, usual]);
+  expect(written(design).vstrands.map((helix) => helix.scaf_colors)).toEqual([[[2, 0xff0000]], [[5, 0xff0000]]]);
+  expect(readCadnano(written(design)).strands.map(({ color }) => color)).toEqual(['#ff0000', '#0066cc']);
+  // the field is only there if needed
+  expect(Object.keys(written(designOf([usual])).vstrands[1]!)).not.toContain('scaf_colors');
+});
+
 test('crossovers between domains in the same direction are linked both ways', () => {
   expect(links(designOf([strand([domain(0, true, 2, 4), domain(0, true, 8, 10)])]), 0)).toEqual(['2: -1,-1,0,3', '3: 0,2,0,8', '8: 0,3,0,9', '9: 0,8,-1,-1']);
   expect(links(designOf([strand([domain(1, false, 8, 10), domain(1, false, 2, 4)])]), 1)).toEqual(['2: 1,3,-1,-1', '3: 1,8,1,2', '8: 1,9,1,3', '9: -1,-1,1,8']);

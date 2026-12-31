@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Menubar } from 'bits-ui';
+  import { untrack } from 'svelte';
   import { placeHelices } from '../geometry/layout.ts';
   import { DEFAULT_GROUP_NAME } from '../state/design.ts';
   import type { LayerCanvas } from '../view/canvas.svelte.ts';
@@ -38,6 +39,19 @@
   import View from './View.svelte';
 
   const design = $derived(app.state.design);
+  /** Whether an error covers the design. Nothing should edit it then, because that would not be seen. */
+  const isCovered = $derived(!!design && loaded.error !== null);
+  /** The open menu of the bar. */
+  let barMenu = $state('');
+  $effect(() => {
+    if (!isCovered) return;
+    // what was open before can still edit the design; not what opens later, such as questions about files
+    untrack(() => {
+      barMenu = '';
+      contextMenu.open = undefined;
+      dialogs.open?.answer(undefined);
+    });
+  });
   /** The groups before the last edit. */
   let oldGroups: readonly string[] = [];
   $effect(() => {
@@ -138,7 +152,7 @@
   function onpaste(event: ClipboardEvent) {
     const automatic = isAutopaste;
     isAutopaste = false;
-    if (dialogs.open || contextMenu.open || !design || isInField(event)) return;
+    if (dialogs.open || contextMenu.open || !design || isCovered || isInField(event)) return;
     event.preventDefault();
     if (event.timeStamp - middleReleased > 200) pasteText(event.clipboardData?.getData('text/plain') ?? '', automatic);
   }
@@ -156,9 +170,9 @@
       // the browser would save the page
       event.preventDefault();
       if (!isBusy && !event.repeat) void (event.shiftKey && savesToFile() ? saveFileAs() : saveFile());
-    } else if (!isBusy && design && handleKey(event, shownGroup)) {
+    } else if (!isBusy && design && !isCovered && handleKey(event, shownGroup)) {
       event.preventDefault();
-    } else if (design && !loaded.error && !dialogs.open && (event.ctrlKey || event.metaKey) && letterOf(event) === 'a' && !isInField(event)) {
+    } else if (design && !isCovered && !dialogs.open && (event.ctrlKey || event.metaKey) && letterOf(event) === 'a' && !isInField(event)) {
       // where it selects nothing in the design, the browser would select all text of the page
       event.preventDefault();
     }
@@ -201,12 +215,13 @@
 
 <svelte:window {onerror} {onunhandledrejection} onpointerdowncapture={takeKeyboardBack} {onbeforeunload} {onkeydown} {onpaste} {onpointerup} {ondragover} {ondrop} />
 
-<Menubar.Root class="menu-bar">
+<Menubar.Root class="menu-bar" bind:value={barMenu}>
   <b title="This is a beta version, so please keep copies of your designs, and report problems with Help → Bug report.">scadnano 2 <small>beta</small></b>
   {#each [['File', fileMenu], ['Edit', editMenu], ['View', viewMenu], ['Export', exportMenu], ['Help', helpMenu]] as const as [name, items]}
     <Menubar.Menu>
-      <Menubar.Trigger class="menu-title">{name}</Menubar.Trigger>
-      <Menubar.Content class="menu" align="start"><MenuItems items={items()} /></Menubar.Content>
+      <Menubar.Trigger class="menu-title" disabled={name === 'Edit' && isCovered}>{name}</Menubar.Trigger>
+      <!-- a disabled menu would still open when the pointer comes from another open one -->
+      {#if name !== 'Edit' || !isCovered}<Menubar.Content class="menu" align="start"><MenuItems items={items()} /></Menubar.Content>{/if}
     </Menubar.Menu>
   {/each}
 </Menubar.Root>
@@ -220,7 +235,9 @@
 {#snippet message()}
   <div class="message">
     {@render fileProblem()}
-    {#if loaded.error}<pre>{loaded.error}</pre>
+    {#if loaded.error}
+      <pre>{loaded.error}</pre>
+      {#if design}<button onclick={() => { loaded.error = null; }}>Back to the design</button>{/if}
     {:else}<NoDesign />{/if}
   </div>
 {/snippet}
@@ -231,7 +248,7 @@
   <!-- an error covers the views, which stay where they are for the next design -->
   <div class="area">
   {#if loaded.error}{@render message()}{/if}
-  <div class="panes" inert={loaded.error !== null}>
+  <div class="panes" inert={isCovered}>
   <div class="design">
     <div class="side" style:width="{settings.sideWidthPercent}%">
       <Menubar.Root class="group-bar">

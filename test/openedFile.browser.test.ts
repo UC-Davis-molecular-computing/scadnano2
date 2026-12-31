@@ -328,6 +328,17 @@ describe('when something else changes the file', () => {
     await until(() => expect(target.textContent).not.toContain('a.sc has changed, but'));
   });
 
+  test('opening the broken file says so, and once it is a design again, it is shown', async () => {
+    await open('a.sc');
+    await put('a.sc', 'broken');
+    await until(() => expect(opened.isBroken).toBe(true));
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await open('a.sc');
+    expect(loaded.error).toContain('Could not load a.sc');
+    await put('a.sc', text(5));
+    await until(() => expect([helices(), loaded.error]).toEqual([5, null]));
+  });
+
   test('a file that is no design for a while is loaded without a question once it is one again', async () => {
     await open('a.sc');
     await put('a.sc', '{"helices": [');

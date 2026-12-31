@@ -33,6 +33,20 @@ test.for([[[0]], [[0, 1, 2]], [[0, 5]], [[0, 0]]])('a wrong order of helices %j 
   expect(design.groups.get('default_group')!.helicesViewOrder).toEqual([0, 1]);
 });
 
+test('files from before version 0.7 without a grid have the square one, which they left out', () => {
+  const gridOf = (version: string, design: object = {}) => readDesign(file({}, { version, grid: undefined, ...design })).groups.get('default_group')!.grid;
+  expect(gridOf('0.6.7')).toBe('square');
+  expect(gridOf('0.6.7', { grid: 'hex' })).toBe('hex');
+  expect(gridOf('0.6.7', { helices: [{ max_offset: 8, position: { x: 0, y: 0, z: 0 } }] })).toBe('none');
+  expect(() => gridOf('0.7.0')).toThrow('the grid is none');
+});
+
+test('a third number in a grid position, which some old versions wrote, is not used', () => {
+  const read = (position: number[]) => readDesign(file({}, { helices: [{ grid_position: position }] })).helices.get(0)!.gridPosition;
+  expect(read([3, 4, 0])).toEqual({ h: 3, v: 4 });
+  for (const wrong of [[3], [3, 4, 0, 0]]) expect(() => read(wrong)).toThrow('must have two numbers');
+});
+
 test.for([['#12345678', '#123456'], ['#aBc', '#aabbcc'], ['nonsense', '#000000']])('color %s is read as %s', ([color, expected]) => {
   expect(readDesign(file({ color })).strands[0]!.color).toBe(expected);
 });
