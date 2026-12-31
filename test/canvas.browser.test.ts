@@ -236,6 +236,32 @@ test('a drawing puts colored pixels on the WebGL canvas', async () => {
   stop();
 });
 
+test('restyling into another order draws the layers in it, also those drawn before', async () => {
+  const { canvas, element } = setup();
+  canvas.setView({ x: 0, y: 0, zoom: 1 });
+  // the same circle in two layers of different colors, so that the pixel in the middle says which is on top
+  const stop = showOnCanvas(canvas, d => {
+    d.items('newHelixRim').push(200, 150, 100, 100, 0, 50);
+    d.items('rims').push(200, 150, 100, 100, 0, 50);
+  });
+  const middle = async () => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const copy = document.createElement('canvas');
+    copy.width = element.width; copy.height = element.height;
+    copy.getContext('2d')!.drawImage(element, 0, 0);
+    const ratio = element.width / 400;
+    return [...copy.getContext('2d')!.getImageData(Math.round(200 * ratio), Math.round(150 * ratio), 1, 1).data.slice(0, 3)];
+  };
+  // rims comes after newHelixRim in the layers, so its red is on top
+  expect(await middle()).toEqual([255, 0, 0]);
+  const { rims, ...rest } = SIDE_LAYERS;
+  canvas.restyle({ rims, ...rest });
+  expect(await middle()).toEqual([218, 165, 32]); // goldenrod
+  canvas.restyle(SIDE_LAYERS);
+  expect(await middle()).toEqual([255, 0, 0]);
+  stop();
+});
+
 test('fitting without anything drawn leaves room to the left of the origin and above it', async () => {
   const { canvas, element, recorded } = setup();
   canvas.setView({ x: 500, y: 500, zoom: 7 });

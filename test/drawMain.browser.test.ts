@@ -221,11 +221,33 @@ describe('selection', () => {
     expect(items(d, 'crossovers')).toHaveLength(1);
     drawSelection(d, sceneOf(same), selectionOf(STRAND));
     expect(items(d, 'selectedSameHelixCrossovers')).toHaveLength(1);
-    const styles = mainLayers({ strokeWidth: 9, crossoverOpacity: 0.2, crossoverOpacitySameHelix: 0.7 });
+    const styles = mainLayers({ strokeWidth: 9, crossoverOpacity: 0.2, crossoverOpacitySameHelix: 0.7, drawDomainLinesOverCrossovers: true });
     expect(styles.crossovers).toMatchObject({ width: 9, opacity: 0.2 });
     expect(styles.sameHelixCrossovers).toMatchObject({ width: 9, opacity: 0.7 });
     expect(styles.selectedSameHelixCrossovers).toMatchObject({ width: 10, opacity: 0.7 });
     expect(Object.keys(styles)).toEqual(Object.keys(MAIN_LAYERS));
+  });
+
+  test('the setting puts the domain lines over the crossovers, loopouts and extensions, or under them', () => {
+    const settings = { strokeWidth: 9, crossoverOpacity: 0.2, crossoverOpacitySameHelix: 0.7, drawDomainLinesOverCrossovers: true };
+    const order = (layers: Record<string, unknown>, layer: string) => Object.keys(layers).indexOf(layer);
+    const over = mainLayers(settings), under = mainLayers({ ...settings, drawDomainLinesOverCrossovers: false });
+    // under them, the lines come first, which is what the layers say
+    const pairs = [['domains', 'loopouts', 'sameHelixCrossovers'], ['selectedLines', 'selectedCurves', 'selectedSameHelixCrossovers']] as const;
+    for (const [lines, curves, last] of pairs) {
+      for (const other of [curves, last]) {
+        expect(order(under, lines)).toBeLessThan(order(under, other));
+        expect(order(over, lines)).toBeGreaterThan(order(over, other));
+      }
+    }
+    // and nothing else moves, or changes
+    expect(Object.keys(over).toSorted()).toEqual(Object.keys(under).toSorted());
+    expect(Object.keys(over).filter((l) => l !== 'domains' && l !== 'selectedLines'))
+      .toEqual(Object.keys(under).filter((l) => l !== 'domains' && l !== 'selectedLines'));
+    expect(over).toMatchObject(under);
+    // the ends of strands stay over the lines, so that a click can still reach them
+    expect(order(over, 'domains')).toBeLessThan(order(over, 'ends5p'));
+    expect(order(over, 'selectedLines')).toBeLessThan(order(over, 'selectedEnds5p'));
   });
 
   test('without showHelices, nothing of the helices is drawn, whatever else is shown', () => {

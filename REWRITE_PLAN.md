@@ -272,7 +272,7 @@ Autostaple (`src/reducers/autostaple.ts`) follows cadnano2, and `test/compare/au
 - File → Open, examples, dropping a file, panning and zooming, and a View menu with the display settings, at the Dart version's defaults, except that DNA sequences, DNA mismatches and domain name mismatches are shown from the start.
 
 It was compared by eye with the Dart app on the examples. Known differences:
-- **Drawing order.** Parts of strands are drawn in layers for the whole design (lines, then crossovers, then ends, ...), while the Dart version draws strand by strand. Where two strands overlap, a part of the earlier one can therefore be on top, for example its crossover over a later strand's line. December 2026, David: mention it in the documentation, and make it an option. The default should draw the domain lines after the crossovers and extensions, because a design can have very long ones, and there is usually enough background left to select them by.
+- **Drawing order.** Parts of strands are drawn in layers for the whole design (lines, then crossovers, then ends, ...), while the Dart version draws strand by strand. Where two strands overlap, a part of the earlier one can therefore be on top, for example its crossover over a later strand's line. December 2026, David: mention it in the documentation, and make it an option. The default should draw the domain lines after the crossovers and extensions, because a design can have very long ones, and there is usually enough background left to select them by. Done: see below; it still has to go into the documentation.
 - **Large text.** Letters come from a texture of 60-pixel letters, so text that is much larger on screen is soft. Distance-field letters would fix that if it matters. December 2026, David: worth doing only if a library for three.js gives it with no noticeable cost, even in huge designs, and with little code of our own.
 - **Zoom limits.** They are 0.01 to 20 pixels per SVG unit (a base is about 10 of them, 10 exactly at the default rise of 0.332 nm). The Dart version gives `svg-pan-zoom` the same two numbers, and although the library takes them as multiples of the scale the drawing had when the page set the view up, that scale is 1 there (`fit: false` in web/index.html), so the two versions stop at the same sizes. December 2026, David: the limits are good; make them settings, in a new View → Zoom submenu with the zoom speed. Done: see below.
 - **Selection.** Selected parts are drawn again on top of the others, so that selecting redraws only them. A selected crossover therefore shows a little of its strand's color under the pink. A selected modification's text turns pink; the Dart version's wide pink outline covers the letters.
@@ -412,6 +412,11 @@ Work through the feature list below. Each item is marked keep, drop or later bef
   browser offers 10.7 GB (measured on scadnano.org), and leaves only the number of its record, the file name and the small settings in localStorage.
   A design that an older version of the beta saved in localStorage is still read, and the next save moves it into the database. The menu keeps the
   wording of version 1, since users know it.
+
+- **The domain lines are drawn over the crossovers.** They go over the crossovers, loopouts and extensions, which a design can have very long ones of,
+  and under the ends of strands, which stay on top. View → Strands → “Domain lines over crossovers” turns it off, and then the lines are under them, as
+  before. Changing it reorders what is already drawn, without drawing it again, and the SVG export writes the layers in the same order. Version 1 draws
+  strand by strand and so has neither order: there a crossover of one strand covers the domains of the strands after it.
 
 - **View → Zoom.** A submenu holds the zoom speed, which was loose in the View menu, and the two limits, which version 1 keeps to itself: the smallest
   and largest number of pixels that one unit of the design's coordinates may take, where one base is about 10 units wide. The defaults are version 1's

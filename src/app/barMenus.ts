@@ -352,6 +352,15 @@ export function viewMenu(): MenuItem[] {
         opacity('crossoverOpacity', 'Crossover opacity', 'Adjust the opacity of crossover curves between different helices.'),
         opacity('crossoverOpacitySameHelix', 'Crossover opacity (same helix)',
           'Adjust the opacity of crossover curves between domains on the same helix and same direction.'),
+        {
+          ...check('drawDomainLinesOverCrossovers', 'Domain lines over crossovers',
+            'Draw the lines of domains above the crossovers, loopouts and extensions, instead of below them.\n\n'
+            + 'A design can have very long crossovers, loopouts and extensions, which would otherwise cross the domains of many helices and cover them. '
+            + 'Enough of each is still visible to see and to point at.\n\n'
+            + "The 5' and 3' ends of strands stay above both. Version 1 draws strand by strand, so it has neither order: a crossover of one strand covers "
+            + 'the domains of the strands after it.'),
+          separated: true,
+        },
       ],
     },
     {

@@ -1,6 +1,8 @@
 // The layers of the views, bottom to top, with the colors and widths of the Dart version's CSS. Everything in one layer
 // is drawn above everything in the layers before it. The Dart version draws strand by strand instead, so where two
 // strands overlap, a part of the earlier one can be on top here, e.g. its crossover over a later strand's line.
+// Which layer the domain lines are in is a setting (View -> Strands): over the crossovers, loopouts and extensions, as
+// by default, or under them.
 
 import type { RGB, Style } from './gpu.ts';
 import { DEFAULT_VIEW_SETTINGS, type ViewSettings } from './viewSettings.ts';
@@ -23,9 +25,24 @@ export const POINT = 4 / 3;
 /** The blur of the Dart version's shadow filter. */
 const GLOW = 2.5;
 
-type StrandSettings = Pick<ViewSettings, 'strokeWidth' | 'crossoverOpacity' | 'crossoverOpacitySameHelix'>;
+type StrandSettings = Pick<ViewSettings, 'strokeWidth' | 'crossoverOpacity' | 'crossoverOpacitySameHelix' | 'drawDomainLinesOverCrossovers'>;
 
-export const mainLayers = ({ strokeWidth: width, crossoverOpacity: opacity, crossoverOpacitySameHelix: opacitySameHelix }: StrandSettings) => ({
+/** Moves the layer `moved` just above `last`, keeping every other layer where it is. Both must be there. */
+function over<T extends object>(layers: T, moved: keyof T, last: keyof T): T {
+  const entries = Object.entries(layers).filter(([name]) => name !== moved);
+  entries.splice(entries.findIndex(([name]) => name === last) + 1, 0, [moved as string, layers[moved]]);
+  return Object.fromEntries(entries) as T;
+}
+
+export const mainLayers = (settings: StrandSettings) => {
+  const layers = strandLayers(settings);
+  if (!settings.drawDomainLinesOverCrossovers) return layers;
+  // the lines of the domains, and those of the selected ones, go above the crossovers, loopouts and extensions
+  return over(over(layers, 'domains', 'sameHelixCrossovers'), 'selectedLines', 'selectedSameHelixCrossovers');
+};
+
+/** With the domain lines under the crossovers, loopouts and extensions, which they cover where the setting says so. */
+const strandLayers = ({ strokeWidth: width, crossoverOpacity: opacity, crossoverOpacitySameHelix: opacitySameHelix }: StrandSettings) => ({
   // each helix's circle goes under its lines, as in the Dart version; a selected one has a red outline
   helixCircleRims: { kind: 'boxes', color: RED },
   helixCircles: { kind: 'boxes' },

@@ -46,6 +46,12 @@ export interface ViewSettings {
   showHelixCircles: boolean;
   /** Whether loading a design fits it into the views. */
   autofit: boolean;
+  /**
+   * Domain lines are drawn over the crossovers, loopouts and extensions, instead of under them. A design can have very
+   * long ones, and enough of them is still visible to click. The Dart version draws strand by strand, so it has neither
+   * order: a crossover of one strand covers the lines of the strands after it.
+   */
+  drawDomainLinesOverCrossovers: boolean;
   /** How much one notch of a mouse wheel zooms. */
   zoomSpeed: number;
   /** How far the views can zoom out and in, in pixels per unit of the design's coordinates, where a base is about 10 of them. */
@@ -136,6 +142,7 @@ export const DEFAULT_VIEW_SETTINGS: ViewSettings = {
   showHelices: true,
   showHelixCircles: true,
   autofit: true,
+  drawDomainLinesOverCrossovers: true,
   zoomSpeed: 0.3,
   // the limits that the Dart version gives svg-pan-zoom, which the user can't change there
   minZoom: 0.01,

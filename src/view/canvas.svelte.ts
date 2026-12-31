@@ -535,6 +535,12 @@ export class LayerCanvas<Layer extends string> {
   /** Changes the widths and opacities of the layers. Nothing else of their styles can change. */
   restyle(styles: Record<Layer, Style>) {
     this.styles = styles;
+    // the layers may also be in another order now, which the meshes drawn before don't know
+    const names = Object.keys(styles) as Layer[];
+    for (const mesh of this.extents.keys()) {
+      const { layer, halo } = mesh.userData as { layer: Layer; halo: boolean };
+      mesh.renderOrder = names.indexOf(layer) - (halo ? 0.5 : 0);
+    }
     for (const name of Object.keys(styles) as Layer[]) {
       const { width = 1, opacity = 1 } = styles[name];
       for (const material of [this.gpu.materials[name], this.gpu.halos[name]]) {
@@ -563,6 +569,7 @@ export class LayerCanvas<Layer extends string> {
         return [...halo ? [[halo, order - 0.5] as const] : [], [this.gpu.materials[name], order] as const].map(([material, renderOrder]) => {
           const mesh = new Mesh(geometry, material);
           mesh.renderOrder = renderOrder;
+          mesh.userData = { layer: name, halo: material === halo }; // so that restyle() can put it in another order
           mesh.frustumCulled = false; // three.js can't compute bounds, because only the shaders know the positions. See render().
           this.scene.add(mesh);
           this.extents.set(mesh, extent);
