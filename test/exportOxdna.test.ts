@@ -41,9 +41,16 @@ test('the files of oxDNA', () => {
   expectNear(second.slice(2, 6), [RISE, Math.sin(turn - up), Math.cos(turn - up), 0]);
 });
 
+// a box of 1 holds nothing, which is what there is; the Dart version and the Python package write the same
 test('without strands', () => {
-  expect(writeOxdna(designOf(), [])).toEqual({ dat: 't = 0\nb = 7.5 7.5 7.5\nE = 0 0 0\n', top: '0 0\n' });
+  expect(writeOxdna(designOf(), [])).toEqual({ dat: 't = 0\nb = 1 1 1\nE = 0 0 0\n', top: '0 0\n' });
+  expect(view(designOf()).box).toEqual([1, 1, 1]);
   expect(view(designOf()).systems[0].strands).toEqual([]);
+});
+
+test('one base, which the box has room around', () => {
+  const design = designOf(drawStrand(0, 0).to(1).sequence('A'));
+  expect(writeOxdna(design, design.strands).dat.split('\n')[1]).toBe('b = 7.5 7.5 7.5');
 });
 
 describe('oxView', () => {

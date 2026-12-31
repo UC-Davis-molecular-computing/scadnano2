@@ -186,8 +186,10 @@ function placeStrands(design: Design, strands: readonly Strand[]): System {
     for (const { nucleotides } of placed) for (const { center } of nucleotides) [min, max] = [Math.min(min, center[axis]!), Math.max(max, center[axis]!)];
     return max - min;
   });
-  // some room, and large enough that oxView draws all crossovers
-  return { strands: placed, idsAt, boxSide: 1.5 * (Math.max(0, ...sides) + 5) };
+  // some room, and large enough that oxView draws all crossovers; with no bases at all there is nothing to hold, and
+  // the Dart version writes 1 there
+  const empty = placed.every(({ nucleotides }) => nucleotides.length === 0);
+  return { strands: placed, idsAt, boxSide: empty ? 1 : 1.5 * (Math.max(...sides) + 5) };
 }
 
 /** The ids of the bases before (5') and after (3') the one at `index`, if there are any. */

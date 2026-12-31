@@ -48,7 +48,8 @@ export function readCadnano(json: unknown): Design {
     throw new IllegalDesignError('The helices of a cadnano design must all have the same length.');
   }
   // The file does not say. Cadnano's helices have the length of some number of 21 bases on the honeycomb grid, and of 32
-  // on the square grid. If both fit, this chooses honeycomb, as the Dart version.
+  // on the square grid. If both fit, this chooses honeycomb, as the Dart version. The files that version 2 writes never
+  // have such a length, so its own designs come back from cadnano on the grid they went there with.
   const grid = length % 21 === 0 ? 'honeycomb' : 'square';
   return createDesign({
     groups: new Map([[DEFAULT_GROUP_NAME, createGroup({ grid, helicesViewOrder: list.map(({ num }) => num) })]]),
