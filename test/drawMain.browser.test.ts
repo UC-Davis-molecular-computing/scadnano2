@@ -81,6 +81,23 @@ describe('strands', () => {
     expect(Math.max(...ys)).toBeGreaterThan(cy);
   });
 
+  test("a strand of one base gets both the square and the triangle at that base, over its short line", () => {
+    const one = designOf(2, drawStrand(0, 5).to(6).color(BLUE).build()), s = sceneOf(one), d = newDrawing();
+    drawStrands(d, s, one.strands);
+    const [square] = items(d, 'ends5p'), [triangle] = items(d, 'ends3p'), [line] = items(d, 'domains');
+    expect([items(d, 'ends5p').length, items(d, 'ends3p').length, items(d, 'domains').length]).toEqual([1, 1, 1]);
+    const middle = center(s, 0, 5, true);
+    expectNear(pointOf(square!, 0), middle);
+    // the triangle surrounds the same middle
+    for (const k of [0, 1] as const) {
+      expect(Math.min(...[0, 1, 2].map((c) => pointOf(triangle!, c)[k]))).toBeLessThan(middle[k]);
+      expect(Math.max(...[0, 1, 2].map((c) => pointOf(triangle!, c)[k]))).toBeGreaterThan(middle[k]);
+    }
+    // and the line is the left half of the base, under both of them, since it is shortened at the 3' end
+    expectNear(pointOf(line!, 0), middle);
+    expectNear(pointOf(line!, 1), [middle[0] - base / 2, middle[1]]);
+  });
+
   test('a circular strand has no ends, and a crossover that closes it', () => {
     const circular = designOf(2, hairpin().circular().build()), s = sceneOf(circular), d = newDrawing();
     drawStrands(d, s, circular.strands);

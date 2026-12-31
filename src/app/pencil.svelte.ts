@@ -4,7 +4,8 @@
 // a faint crossover between two ends on helices next to each other adds it. These differ from the Dart version:
 // - A new strand stops before the domains on each side of it, and at the ends of the helix. The Dart version checks only
 //   the base under the pointer, so it can jump over domains, and keeps the last offset it accepted.
-// - Dragging back to the first base makes the strand one base long, which is dropped as nothing, as in the Dart version.
+// - Dragging back to the first base makes a strand of one base, which the Dart version drops as nothing. A plain click
+//   still draws nothing: the pointer has to move a few pixels for a drag to begin.
 // - With "dynamically update helices", the helix is made longer when the strand is dropped, in the same undo step. In the
 //   Dart version it grows while dragging, follows the pointer back, and stays after undo.
 // - The color of the preview is the next staple color, which the strand gets; the Dart version uses up a color for each
@@ -227,12 +228,13 @@ export function dragNewStrand(scene: () => MainScene | undefined, start: Address
   const low = Math.max(extend ? -Infinity : helix.minOffset, ...row.filter((d) => d.end <= start.offset).map((d) => d.end));
   const high = Math.min(extend ? Infinity : helix.maxOffset - 1, ...row.filter((d) => d.start > start.offset).map((d) => d.start - 1));
   const color = STAPLE_COLORS[app.state.nextStapleColor]!;
-  let current = start.offset, stopped = false;
+  let current = start.offset, stopped = false, moved = false;
   const span = () => ({ start: Math.min(start.offset, current), end: Math.max(start.offset, current) + 1 });
   return {
     move(p) {
       if (stopped || (stopped = edited(design))) return;
       const offset = Math.min(high, Math.max(low, Math.floor(place.placement.unapply(...p)[0] / base)));
+      moved = true;
       if (offset === current && dragging.preview) return;
       current = offset;
       const domain: Domain = { type: 'domain', helix: helix.idx, forward: start.forward, ...span(), deletions: [], insertions: [], unknownFields: {} };
@@ -240,7 +242,8 @@ export function dragNewStrand(scene: () => MainScene | undefined, start: Address
     },
     drop() {
       dragging.preview = undefined;
-      if (stopped || current === start.offset || edited(design)) return;
+      // a drop without a move draws nothing; the canvas sends one only once the pointer has moved a few pixels
+      if (stopped || !moved || edited(design)) return;
       const { start: from, end: to } = span();
       const actions: EditAction[] = [];
       if (from < helix.minOffset || to > helix.maxOffset) {

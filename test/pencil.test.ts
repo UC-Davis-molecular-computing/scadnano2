@@ -273,17 +273,17 @@ describe('drawing a strand', () => {
     expect(shape(strands().at(-1)!)).toEqual([[1, false, 20, 26]]);
   });
 
-  test('dragging back to the first base, and dropping there, adds nothing', () => {
+  test('dragging back to the first base, and dropping there, adds a strand of one base', () => {
     const d = press(at(0, 5, false))!;
     d.move(at(0, 9, false));
     d.move(at(0, 5, false));
     expect(preview()).toEqual([[[0, false, 5, 6]]]);
     d.drop();
-    expect(app.state.design!.strands).toBe(rows.strands);
-    expect(undoCount()).toBe(0);
-    // nor a press and drop without a move
-    press(at(0, 5, false))!.drop();
-    expect(undoCount()).toBe(0);
+    expect(shape(strands().at(-1)!)).toEqual([[0, false, 5, 6]]);
+    expect(undoCount()).toBe(1);
+    // but a press and drop without a move adds nothing, as a click draws nothing
+    press(at(0, 12, false))!.drop();
+    expect(undoCount()).toBe(1);
   });
 
   test('with dynamicallyUpdateHelices it goes past the end of the helix, and the drop makes the helix longer in the same undo step', () => {

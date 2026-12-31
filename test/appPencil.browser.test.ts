@@ -179,6 +179,26 @@ test('dragging with the pencil from the right to the left draws the strand betwe
   expect(added.map(describeDomains)).toEqual([[{ helix, forward, start, end: start + 5 }]]);
 });
 
+test('dragging away and back to the first base draws a strand of one base, and a click draws nothing', async () => {
+  const rows = await onlyScaffold();
+  const { helix, forward } = rows[0]!, start = offsetInside(helix, forward, 6);
+  await userEvent.keyboard('p');
+  const before = app.state.design!;
+  const from = baseOnCanvas(helix, start, forward), away = baseOnCanvas(helix, start + 3, forward);
+  // a click, which does not move the pointer, draws nothing
+  await press(from.x, from.y);
+  await release(from.x, from.y);
+  expect(app.state.design).toBe(before);
+  // and a drag out and back makes the strand of one base
+  await press(from.x, from.y);
+  await moveTo(away.x, away.y);
+  await moveTo(from.x, from.y);
+  expect(dragging.preview?.strands?.map(describeDomains)).toEqual([[{ helix, forward, start, end: start + 1 }]]);
+  await release(from.x, from.y);
+  const added = app.state.design!.strands.filter((s) => !before.strands.includes(s));
+  expect(added.map(describeDomains)).toEqual([[{ helix, forward, start, end: start + 1 }]]);
+});
+
 /** The position on the canvas of a point `part` of the way across a base, along its helix. */
 function partOfBase(helix: number, offset: number, forward: boolean, part: number) {
   const place = probe.scene!()!.places.get(helix)!, [, y] = baseCenter(place.y, place.sizes.base, offset, forward);
