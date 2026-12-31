@@ -171,6 +171,7 @@ test('loading another file closes the menu and the dialog', async () => {
 });
 
 test('Ctrl+O never reaches the browser, which would replace the app, and opens no file chooser meanwhile', async () => {
+  settings.saveToOpenedFile = false; // the other chooser can't be replaced here
   const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
   const press = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'o', ctrlKey: true, cancelable: true }));
   await openNameDialog();

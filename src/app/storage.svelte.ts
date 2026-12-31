@@ -15,7 +15,9 @@ import { SELECT_MODES } from '../state/parts.ts';
 import { writeDesign } from '../state/writeDesign.ts';
 import { settings } from '../view/settings.svelte.ts';
 import { DEFAULT_VIEW_SETTINGS, SAVE_DESIGN, type ViewSettings } from '../view/viewSettings.ts';
-import { isUnsaved, loaded, loadExample, loadText, markUnsaved } from './files.svelte.ts';
+import { choose } from './dialog.svelte.ts';
+import { digest, findFile, isNotFound, removeFiles, type DiskFile } from './fileHandles.ts';
+import { hasEdits, link, loaded, loadExample, loadText, markUnsaved, opened, savesToFile } from './files.svelte.ts';
 import { app } from './store.svelte.ts';
 
 /** Not the Dart version's keys, in case both are on the same site. */
@@ -25,6 +27,8 @@ const KEYS = {
   outdated: 'scadnano2:outdated',
   /** There if the saved design has edits that its file doesn't have. */
   unsaved: 'scadnano2:unsaved',
+  /** The number of the design's file in `fileHandles.ts`. */
+  file: 'scadnano2:file',
 } as const;
 
 /** How long after the last edit the design is saved, in milliseconds. */
@@ -40,9 +44,9 @@ class BrowserStorage {
 }
 export const storage = new BrowserStorage();
 
-interface Saved { readonly design: Design | null; readonly filename: string | null; readonly isUnsaved: boolean }
-const NOTHING: Saved = { design: null, filename: null, isUnsaved: false };
-const present = (): Saved => ({ design: app.state.design, filename: loaded.filename, isUnsaved: isUnsaved() });
+interface Saved { readonly design: Design | null; readonly filename: string | null; readonly hasEdits: boolean; readonly file: number | undefined }
+const NOTHING: Saved = { design: null, filename: null, hasEdits: false, file: undefined };
+const present = (): Saved => ({ design: app.state.design, filename: loaded.filename, hasEdits: hasEdits(), file: opened.id });
 
 /** What doesn't have to be saved, because it already is, or is an example nobody edited. */
 let saved = NOTHING;
@@ -57,19 +61,23 @@ function saveDesign() {
   clearTimeout(timer);
   timer = undefined;
   const now = present(), { design, filename } = now;
-  if (!design || (design === saved.design && filename === saved.filename && now.isUnsaved === saved.isUnsaved)) return;
+  if (!design || (Object.keys(now) as (keyof Saved)[]).every((key) => now[key] === saved[key])) return;
   try {
     localStorage.setItem(KEYS.design, writeDesign(design));
     localStorage.setItem(KEYS.filename, filename ?? '');
     localStorage.removeItem(KEYS.outdated);
-    if (now.isUnsaved) localStorage.setItem(KEYS.unsaved, 'yes');
+    storeFileId();
+    if (now.hasEdits) localStorage.setItem(KEYS.unsaved, 'yes');
     else localStorage.removeItem(KEYS.unsaved);
     saved = now;
     stored = { count: loaded.count, isReplaced: false };
     storage.problem = undefined;
   } catch (error) {
     const { message } = error as Error;
-    if (stored?.count === loaded.count && !stored.isReplaced) {
+    if (!now.hasEdits && now.file !== undefined) {
+      // It is in its file, which is loaded the next time. An older version would only hide that.
+      removeDesign();
+    } else if (stored?.count === loaded.count && !stored.isReplaced) {
       // better than nothing
       try { localStorage.setItem(KEYS.outdated, 'yes'); } catch { /* then it comes back without a warning */ }
       storage.problem = `The latest edits are not saved in the browser, and will be gone when you leave the page: ${message}`;
@@ -81,6 +89,14 @@ function saveDesign() {
   }
 }
 
+/** Also where the design itself is not saved, to load the file again the next time. */
+function storeFileId() {
+  try {
+    if (opened.id === undefined) localStorage.removeItem(KEYS.file);
+    else localStorage.setItem(KEYS.file, `${opened.id}`);
+  } catch { /* then the next visit doesn't know the file */ }
+}
+
 function removeDesign() {
   clearTimeout(timer);
   timer = undefined;
@@ -89,6 +105,7 @@ function removeDesign() {
   storage.problem = undefined;
   try {
     for (const key of [KEYS.design, KEYS.filename, KEYS.outdated, KEYS.unsaved]) localStorage.removeItem(key);
+    storeFileId();
   } catch { /* the browser allows no storage, so there is nothing in it */ }
 }
 
@@ -104,9 +121,27 @@ function readSettings(found: Partial<Record<keyof ViewSettings, unknown>>): Part
     .filter((key) => isValid(key, found[key])).map((key) => [key, found[key]]));
 }
 
-/** Brings back what was saved, but not the design unless `withDesign`. */
-export function restore(withDesign: boolean) {
-  let text: string | null, filename: string | null, isOutdated: boolean, hasEdits: boolean, selectedHelices: readonly unknown[] = [];
+/** The design's file from the last visit, and what is in it, if the browser still lets scadnano read it. */
+interface KeptFile { readonly file: DiskFile; readonly text?: string; readonly isMissing?: boolean }
+async function keptFile(): Promise<KeptFile | undefined> {
+  try {
+    const id = localStorage.getItem(KEYS.file), file = id === null ? undefined : await findFile(Number(id));
+    if (!file) return undefined;
+    const reading = file.handle.getFile().then((found) => found.text()).then((text) => ({ file, text }), (error: unknown) => ({ file, isMissing: isNotFound(error) }));
+    // a drive that doesn't answer should not keep scadnano from opening
+    return await Promise.race([reading, new Promise<KeptFile>((resolve) => { setTimeout(() => resolve({ file }), 2000); })]);
+  } catch (error) {
+    console.error('Could not find the file of the last visit:', error);
+    return undefined;
+  }
+}
+
+/**
+ * Brings back what was saved, but not the design unless `withDesign`. If only its file `kept` has changed since then, shows
+ * what is in the file. If the design has edits too, `lookAtFile` asks later.
+ */
+export function restore(withDesign: boolean, kept?: KeptFile) {
+  let text: string | null, filename: string | null, isOutdated: boolean, isEdited: boolean, selectedHelices: readonly unknown[] = [];
   try {
     const found = JSON.parse(localStorage.getItem(KEYS.interface) ?? '{}');
     Object.assign(settings, readSettings(found.settings ?? {}));
@@ -120,19 +155,35 @@ export function restore(withDesign: boolean) {
     text = localStorage.getItem(KEYS.design);
     filename = localStorage.getItem(KEYS.filename);
     isOutdated = localStorage.getItem(KEYS.outdated) !== null;
-    hasEdits = localStorage.getItem(KEYS.unsaved) !== null;
+    isEdited = localStorage.getItem(KEYS.unsaved) !== null;
   } catch (error) {
     console.error('Could not read what the browser saved:', error);
     return;
   }
-  if (!withDesign || !text) return;
-  loadText(text, filename || 'design.sc');
-  const { design } = app.state;
-  if (!design) return;
-  if (hasEdits || isOutdated) markUnsaved();
-  saved = present();
-  stored = { count: loaded.count, isReplaced: false };
-  if (isOutdated) storage.problem = 'This is an older version of the design: the last edits could not be saved in the browser.';
+  if (!withDesign) return;
+  const file = kept && !kept.isMissing && savesToFile() ? kept.file : undefined;
+  const isChanged = !!file && !!kept!.text && (!text || (!isEdited && !isOutdated && digest(kept!.text) !== file.known));
+  if (!isChanged || !loadText(kept!.text!, file!.handle.name, file!.handle)) {
+    // the file may be broken now
+    loaded.error = null;
+    if (!text) {
+      link(file ?? null);
+      if (kept?.isMissing && savesToFile()) loaded.error = `${kept.file.handle.name} could not be found. It may have been deleted, moved or renamed.`;
+      return;
+    }
+    loadText(text, filename || 'design.sc');
+    if (!app.state.design) return;
+    if (file) link(file);
+    if (isEdited || isOutdated || kept?.isMissing) markUnsaved();
+    saved = present();
+    stored = { count: loaded.count, isReplaced: false };
+  }
+  const design = app.state.design!;
+  if (kept?.isMissing && savesToFile()) {
+    void choose('File not found', `${kept.file.handle.name} could not be found. It may have been deleted, moved or renamed. This is the design as you edited it `
+      + 'last. To keep it, save it to a file.', ['OK']);
+  }
+  if (isOutdated && !isChanged) storage.problem = 'This is an older version of the design: the last edits could not be saved in the browser.';
   const helices = [...design.helices.keys()].filter((idx) => selectedHelices.includes(idx));
   if (helices.length > 0) app.dispatch({ type: 'selectHelices', helices, how: 'only' });
 }
@@ -159,10 +210,13 @@ export function startSaving(): () => void {
   const leave = () => {
     if (stored?.isReplaced) saved = NOTHING;
     save();
+    // another tab may have stored its own
+    if (settings.saveDesign === 'never' && opened.id !== undefined) storeFileId();
   };
   /** Only for changes by other tabs. */
   const replaced = ({ key }: StorageEvent) => {
-    if (stored && (key === KEYS.design || key === null)) stored = { ...stored, isReplaced: true };
+    // the design alone doesn't tell, if the other tab saved the same one to another file
+    if (stored && [KEYS.design, KEYS.filename, KEYS.file, null].some((replacedKey) => replacedKey === key)) stored = { ...stored, isReplaced: true };
   };
   window.addEventListener('pagehide', leave);
   window.addEventListener('storage', replaced);
@@ -172,6 +226,16 @@ export function startSaving(): () => void {
       const { editModes, selectModes, selectedHelices } = app.state;
       const text = JSON.stringify({ settings, editModes: [...editModes], selectModes: [...selectModes], selectedHelices: [...selectedHelices] });
       try { localStorage.setItem(KEYS.interface, text); } catch { /* the settings are not worth a message */ }
+    });
+    $effect(() => {
+      // after opening or saving a file, and when the design has none anymore
+      const { id } = opened;
+      void opened.isBroken;
+      untrack(() => {
+        if (id !== undefined) removeExampleFromUrl();
+        if (settings.saveDesign === 'never') storeFileId();
+        else if (settings.saveDesign !== 'onExit' || id !== undefined) saveDesign();
+      });
     });
     $effect(() => {
       const { saveDesign: when, saveDesignPeriod: seconds } = settings;
@@ -199,7 +263,7 @@ let stopSaving: (() => void) | undefined;
 
 /** For the start of the app: opens `example`, or without one, the design saved last. Returns a function that stops saving. */
 export async function start(example?: string): Promise<() => void> {
-  restore(example === undefined);
+  restore(example === undefined, example === undefined ? await keptFile() : undefined);
   if (example !== undefined) {
     await loadExample(example).catch((error: Error) => { loaded.error = `Could not load the example ${example}: ${error.message}`; });
     saved = present();
@@ -214,5 +278,5 @@ export function reset() {
   // first, or leaving the page would save it again
   stopSaving?.();
   for (const key of Object.values(KEYS)) localStorage.removeItem(key);
-  location.reload();
+  void removeFiles().catch(() => {}).then(() => location.reload());
 }

@@ -71,6 +71,8 @@ export interface ViewSettings {
   exportSvgEnds3p: boolean;
   /** Pictures of selected strands show also the base pairs with other strands. */
   exportBasePairsIfOtherStrandNotSelected: boolean;
+  /** Saving writes to the file that the design was opened from, if the browser can do that, instead of downloading it. */
+  saveToOpenedFile: boolean;
   saveDesign: typeof SAVE_DESIGN[number];
   /** The seconds between saving the design, for `periodic`. */
   saveDesignPeriod: number;
@@ -133,6 +135,7 @@ export const DEFAULT_VIEW_SETTINGS: ViewSettings = {
   exportSvgEnds5p: true,
   exportSvgEnds3p: true,
   exportBasePairsIfOtherStrandNotSelected: false,
+  saveToOpenedFile: true, // not in the Dart version
   saveDesign: 'onEdit',
   saveDesignPeriod: 30,
   warnOnExitIfUnsaved: true,

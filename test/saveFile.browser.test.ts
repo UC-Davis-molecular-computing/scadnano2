@@ -1,4 +1,4 @@
-// Saving the design to a file, and what shows that it is not saved, in the whole app in Chrome. The download is caught, so
+// Saving the design as a download, and what shows that it is not saved, in the whole app in Chrome. The download is caught, so
 // that no file is written.
 
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -29,7 +29,7 @@ const warns = () => !window.dispatchEvent(new Event('beforeunload', { cancelable
 beforeEach(async () => {
   localStorage.clear();
   app.state = INITIAL_STATE;
-  Object.assign(settings, DEFAULT_VIEW_SETTINGS);
+  Object.assign(settings, DEFAULT_VIEW_SETTINGS, { saveToOpenedFile: false });
   downloads = [];
   const blobs = new Map<string, Blob>(), { createObjectURL } = URL;
   vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {

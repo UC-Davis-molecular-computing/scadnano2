@@ -134,6 +134,7 @@ function editDesign(
     case 'setStrandFields': return setStrandFields(design, action.strands, action.fields);
     case 'setSubstrandFields': return setSubstrandFields(design, action.substrands, action.fields);
     case 'setScaffold': return setScaffold(design, action.strands, action.isScaffold, takeStapleColor);
+    case 'replaceDesign': return action.design;
     case 'setVendorFields': return setVendorFields(design, action.strands, action.change);
     case 'removeVendorFields': return removeVendorFields(design, action.strands);
     case 'addModifications': case 'editModifications': return setModifications(design, action.targets, action.modification);

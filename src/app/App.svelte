@@ -25,7 +25,8 @@
   import { pencil, pencilPreview } from './pencil.svelte.ts';
   import { rope } from './rope.svelte.ts';
   import { mainLayers, SIDE_LAYERS, type MainLayer, type SideLayer } from '../view/style.ts';
-  import { chooseFile, isUnsaved, loaded, loadFile, saveFile } from './files.svelte.ts';
+  import { chooseFile, hasEdits, isUnsaved, loaded, loadFile, opened, savesToFile } from './files.svelte.ts';
+  import { isWriting, reconnect, saveFile, saveFileAs, watchFile } from './openedFile.svelte.ts';
   import { storage } from './storage.svelte.ts';
   import { app } from './store.svelte.ts';
   import View from './View.svelte';
@@ -88,6 +89,9 @@
 
   $effect(() => { document.title = `${isUnsaved() ? '*' : ''}${loaded.filename ?? 'scadnano'}`; });
 
+  const handle = $derived(opened.file?.handle);
+  $effect(() => handle && watchFile(handle));
+
   /** Text dragged into a field, which the browser puts there. */
   const isTextForField = (event: DragEvent) =>
     event.target instanceof Element && !!event.target.closest('input, textarea') && !event.dataTransfer?.types.includes('Files');
@@ -96,16 +100,19 @@
     event.preventDefault();
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
   }
-  function ondrop(event: DragEvent) {
+  async function ondrop(event: DragEvent) {
     if (isTextForField(event)) return;
     event.preventDefault();
     const files = event.dataTransfer?.files;
     if (!files || files.length === 0) return;
     if (files.length > 1) { alert('More than one file dropped! Please drop only one .sc, .dna, or .json file.'); return; }
     const file = files[0]!;
+    // before anything else, because the browser forgets what was dropped once this function pauses
+    const item = [...event.dataTransfer!.items].find(({ kind }) => kind === 'file'), dropped = savesToFile() ? item?.getAsFileSystemHandle?.() : undefined;
     if (!/\.(sc|dna|json)$/i.test(file.name)) { alert(`${file.name} is not a .sc, .dna, or .json file.`); return; }
-    if (design && settings.confirmBeforeReplacingDesign && !confirm('Are you sure you want to replace the current design?')) return;
-    void loadFile(file);
+    const found = await dropped?.catch(() => null);
+    await loadFile(file, found?.kind === 'file' ? found as FileSystemFileHandle : undefined,
+      () => !design || !settings.confirmBeforeReplacingDesign || confirm('Are you sure you want to replace the current design?'));
   }
   const isInField = ({ target }: Event) => target instanceof Element && !!target.closest('input, textarea');
   /** Whether the paste that comes next is by Ctrl+Shift+V. The paste itself doesn't say. */
@@ -129,11 +136,11 @@
     else if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && letterOf(event) === 'o') {
       // always, because the browser would open the file in place of the app
       event.preventDefault();
-      if (!isBusy) chooseFile();
-    } else if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && letterOf(event) === 's') {
+      if (!isBusy) void chooseFile();
+    } else if ((event.ctrlKey || event.metaKey) && !event.altKey && letterOf(event) === 's') {
       // the browser would save the page
       event.preventDefault();
-      if (!isBusy && !event.repeat) saveFile();
+      if (!isBusy && !event.repeat) void (event.shiftKey && savesToFile() ? saveFileAs() : saveFile());
     } else if (!isBusy && design && handleKey(event, shownGroup)) {
       event.preventDefault();
     }
@@ -143,7 +150,8 @@
     const { undo, redo } = app.state.undoRedo;
     // not only because of edits before the page was opened, if the browser keeps them
     const isKept = undo.length + redo.length === 0 && settings.saveDesign !== 'never' && !storage.problem;
-    if (settings.warnOnExitIfUnsaved && isUnsaved() && !isKept && !storage.isReset) event.preventDefault();
+    if (isWriting()) event.preventDefault();
+    if (settings.warnOnExitIfUnsaved && hasEdits() && !isKept && !storage.isReset) event.preventDefault();
   }
 
   function dragSeparator(event: PointerEvent) {
@@ -171,8 +179,15 @@
   {/each}
 </Menubar.Root>
 
+{#snippet fileProblem()}
+  {#if opened.isLocked}
+    <button class="reconnect" onclick={reconnect} title="The browser needs your permission to look at the design's file again.">Reconnect to {handle?.name}</button>
+  {/if}{#if opened.problem}<span class="problem">{opened.problem}</span>{/if}
+{/snippet}
+
 {#snippet message()}
   <div class="message">
+    {@render fileProblem()}
     {#if loaded.error}<pre>{loaded.error}</pre>
     {:else}<p>No design loaded. Open a .sc file (File → Open, Ctrl+O), drop one here, or load an example from the File menu.</p>{/if}
   </div>
@@ -202,7 +217,7 @@
     <ModeButtons />
   </div>
   </div>
-  <footer>{details ?? loaded.filename}{#if storage.problem}<span class="problem">{storage.problem}</span>{/if}</footer>
+  <footer>{details ?? loaded.filename}{@render fileProblem()}{#if storage.problem}<span class="problem">{storage.problem}</span>{/if}</footer>
 {/if}
 
 {#key contextMenu.open}{#if contextMenu.open}<ContextMenu menu={contextMenu.open} />{/if}{/key}
@@ -218,6 +233,7 @@
   .separator { width: 15px; background: #bbb; cursor: col-resize; flex: none; }
   .group { position: absolute; top: 4px; left: 4px; z-index: 1; max-width: calc(100% - 8px); }
   footer { height: 24px; padding: 0 5px; line-height: 24px; background: #eee; white-space: nowrap; overflow: hidden; }
+  .reconnect { margin-left: 1em; }
   .problem { margin-left: 2em; color: darkred; }
   .message { flex: 1; padding: 10px; background: #eee; color: darkred; overflow: auto; }
   .message pre { white-space: pre-wrap; }

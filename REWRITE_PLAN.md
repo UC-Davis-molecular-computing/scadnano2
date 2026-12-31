@@ -322,11 +322,11 @@ Relaxing rolls counts an insertion or deletion at the last offset of a domain, n
 
 The views and the selected strands can be exported as SVG files (`src/app/exportSvg.ts`), and the selected strands copied as an image. `src/view/svg.ts` turns the same lists of shapes that the views draw into SVG, one group per layer, so what is hidden is not in the file (https://github.com/UC-Davis-molecular-computing/scadnano/issues/178).
 
-Next: saving to the opened file (below).
+Next: autostaple, and the embedded oxView view.
 
-### To do: saving to the opened file
+### Saving to the opened file
 
-With the browser's [File System API](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API), scadnano should save and reload files as desktop programs do. This is for https://github.com/UC-Davis-molecular-computing/scadnano/issues/619 and https://github.com/UC-Davis-molecular-computing/scadnano/issues/292. "The file" below is the local file that belongs to the design, or none.
+Done in `src/app/openedFile.svelte.ts` and `src/app/fileHandles.ts`, following the suggestions below for the open questions, which David can still change. With the browser's [File System API](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API), scadnano saves and reloads files as desktop programs do. This is for https://github.com/UC-Davis-molecular-computing/scadnano/issues/619 and https://github.com/UC-Davis-molecular-computing/scadnano/issues/292. "The file" below is the local file that belongs to the design, or none.
 
 **What David decided:**
 
@@ -348,8 +348,8 @@ With the browser's [File System API](https://developer.mozilla.org/en-US/docs/We
 - A page never learns the path of a file. It gets a `FileSystemFileHandle`, which has only the name, but can read and write the file, also after it was changed. So the design's file is a nullable handle rather than a string with a path. Handles can't be stored in localStorage, only in IndexedDB. The handle goes next to `loaded.filename` in `src/app/files.svelte.ts`, not in the state that undo changes.
 - Handles come from `showOpenFilePicker`, `showSaveFilePicker`, and for dropped files `DataTransferItem.getAsFileSystemHandle`, which must be called before any `await` in the drop event.
 - Writing to a file that was opened or dropped asks the user for permission the first time.
-- Reloading the page keeps the permission to read. It is gone a little after the last scadnano tab was closed, and may be taken back when all of them were in the background for many hours. The browser can ask again only after a click or key press, and then offers "Allow on every visit" (Chrome 122 and later). Without permission, scadnano can't tell whether the file is there or has changed: reading gives `NotAllowedError`, and for a missing file `NotFoundError`.
-- `FileSystemObserver` tells of changes to a file, in Chrome and Edge on desktops since version 133. It isn't a standard yet. Without it, `getFile().lastModified` can be checked every second or two, and when the window gets the focus.
+- Reloading the page keeps the permission to read only while another scadnano tab is open (tried with a dropped file in Chrome 159 without a window). It is gone a little after the last scadnano tab was closed, and may be taken back when all of them were in the background for many hours. The browser can ask again only after a click or key press, and then offers "Allow on every visit" (Chrome 122 and later). Without permission, scadnano can't tell whether the file is there or has changed: reading gives `NotAllowedError`, and for a missing file `NotFoundError`.
+- `FileSystemObserver` tells of changes to a file, in Chrome and Edge on desktops since version 133. It isn't a standard yet. It missed a change now and then, so `getFile().lastModified` is also checked every two seconds, and when the window gets the focus.
 - A renamed or moved file looks like a deleted one, and the page doesn't learn the new name.
 
 **Details to get right:**
@@ -367,7 +367,7 @@ With the browser's [File System API](https://developer.mozilla.org/en-US/docs/We
   - If the file isn't a legal design, keep the design, say so in the footer, and ask before a save replaces that file.
 - Several tabs share localStorage and IndexedDB. Store each handle under its own random id, and that id in localStorage together with the design, so that a design never comes back with the file of another one. "Reset local storage" also removes the handles.
 
-**Open questions**, with a suggestion for each. The first three change a decision above.
+**Open questions**, with a suggestion for each, which is what scadnano does now. The first three change a decision above.
 
 1. *The page opens.* Forgetting the file whenever it differs from localStorage means that every reload with unsaved edits loses the connection, and that an older design in localStorage hides a newer file. Suggestion:
    - only the design in localStorage has changed since the file was last read or written: show it with a `*`, and keep the file;

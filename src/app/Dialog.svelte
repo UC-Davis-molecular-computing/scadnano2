@@ -6,7 +6,7 @@
   let { dialog }: { dialog: NonNullable<typeof dialogs.open> } = $props();
   // svelte-ignore state_referenced_locally
   const { question, answer } = dialog;
-  const { title, fields } = question;
+  const { title, text, fields, buttons } = question;
   const values: Record<string, FieldValue> = $state(Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.value])));
   const disabled = $derived(question.disabled?.(values) ?? []);
   let problem: string | undefined = $state();
@@ -34,6 +34,7 @@
 <dialog bind:this={element} class="dialog" aria-labelledby="dialog-title" oncancel={(e) => { e.preventDefault(); answer(undefined); }}>
   <form onsubmit={submit} novalidate>
     <h2 id="dialog-title">{title}</h2>
+    {#if text}<p class="text">{text}</p>{/if}
     {#each Object.entries(fields) as [key, field]}
       <label title={field.title} class={{ off: disabled.includes(key), tick: field.input === 'checkbox' }}>
         {#if field.input === 'checkbox'}
@@ -57,8 +58,12 @@
     {/each}
     {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
     <div class="buttons">
-      <button type="submit">OK</button>
-      <button type="button" onclick={() => answer(undefined)}>Cancel</button>
+      {#each buttons ?? [] as button}
+        <button type="button" onclick={() => answer({ button })}>{button}</button>
+      {:else}
+        <button type="submit">OK</button>
+        <button type="button" onclick={() => answer(undefined)}>Cancel</button>
+      {/each}
     </div>
   </form>
 </dialog>
@@ -73,6 +78,7 @@
   label.off { color: #999; }
   input:not([type=checkbox]):not([type=color]), select, textarea { font: inherit; padding: 4px 6px; min-width: 0; }
   textarea { font-family: ui-monospace, monospace; width: 420px; max-width: 100%; box-sizing: border-box; }
+  .text { margin: 0; max-width: 60ch; }
   .problem { margin: 0; max-width: 60ch; color: darkred; }
   .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
   .buttons button { font: inherit; padding: 5px 16px; }

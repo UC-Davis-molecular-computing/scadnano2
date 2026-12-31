@@ -10,10 +10,11 @@ import type { MenuItem } from './contextMenu.svelte.ts';
 import { askExportDna, exportCadnanoCsv } from './exportDna.ts';
 import { exportOxdna } from './exportOxdna.ts';
 import { copyImage, exportSvg } from './exportSvg.ts';
-import { chooseFile, EXAMPLES, exportCadnano, fitViews, loadExample, saveFile } from './files.svelte.ts';
+import { chooseFile, EXAMPLES, exportCadnano, fitViews, loadExample, mayReplace, savesToFile } from './files.svelte.ts';
 import { copyStrands, pasteFromClipboard, selectedStrands } from './clipboard.svelte.ts';
 import { askGeometry, askSelectSimilar } from './editDialogs.ts';
 import { NAME_MISMATCHES } from './hover.svelte.ts';
+import { saveFile, saveFileAs, toggleSavingToFile } from './openedFile.svelte.ts';
 import { reset } from './storage.svelte.ts';
 import { app } from './store.svelte.ts';
 
@@ -34,12 +35,23 @@ const saving = (when: ViewSettings['saveDesign'], label: string, title: string):
 export const fileMenu = (): MenuItem[] => [
   {
     label: '📄 Load example', title: 'Load one of the designs that come with scadnano.',
-    items: EXAMPLES.map((name) => ({ label: name, run: () => loadExample(name) })),
+    items: EXAMPLES.map((name) => ({ label: name, run: () => loadExample(name, mayReplace) })),
   },
   { label: '📂 Open…', shortcut: 'Ctrl+O', title: 'Open a design from a .sc file. You can also drag a file into the window.', run: () => chooseFile() },
   {
     label: '💾 Save', shortcut: 'Ctrl+S', separated: true, disabled: !app.state.design, run: saveFile,
-    title: 'Save the design to a .sc file, which the browser downloads. A * before the name in the title of the tab shows that there are unsaved changes.',
+    title: (savesToFile() ? 'Save the design to the file it was opened from or last saved to. If there is none, asks for one. '
+      : 'Save the design to a .sc file, which the browser downloads. ')
+      + 'A * before the name in the title of the tab shows that there are unsaved changes.',
+  },
+  {
+    label: 'Save As…', shortcut: 'Ctrl+Shift+S', disabled: !app.state.design || !savesToFile(), run: saveFileAs,
+    title: 'Save the design to another file, which later saves then go to.',
+  },
+  {
+    label: 'Save to the opened file', checked: savesToFile(), run: toggleSavingToFile,
+    title: 'If checked, saving writes to the file that the design was opened from, and if another program changes that file, such as a Python script, the '
+      + 'changed design is shown. Otherwise, saving downloads the design as a new file. Only some browsers support this, for example Chrome and Edge.',
   },
   check('warnOnExitIfUnsaved', 'Warn on exit if unsaved',
     'If checked, before attempting to close or refresh the page, if the design has changed since it was last saved, a warning dialog is displayed to ask '
@@ -48,7 +60,7 @@ export const fileMenu = (): MenuItem[] => [
     'If checked, when dragging a file to the scadnano browser tab, if a design is currently loaded, then a confirmation window will display to ask before '
     + 'replacing the current design. Uncheck to suppress this popup window confirmation.'),
   {
-    label: 'Import cadnano v2…', separated: true, run: () => chooseFile('.json'),
+    label: 'Import cadnano v2…', separated: true, run: () => chooseFile(['.json']),
     title: 'Open a design from a .json file of cadnano version 2. Dragging it into the window does the same. Saving it writes a .sc file.',
   },
   {

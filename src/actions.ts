@@ -147,6 +147,8 @@ export type EditAction =
   | { readonly type: 'removeVendorFields'; readonly strands: readonly Address[] }
   /** One or two extensions, given as parts. */
   | { readonly type: 'convertExtensionsToDomains'; readonly extensions: readonly Part[] }
+  /** Shows the design's file again, after something else changed it. */
+  | { readonly type: 'replaceDesign'; readonly design: Design }
   /** Several edits that are undone together. */
   | { readonly type: 'batch'; readonly description: string; readonly actions: readonly EditAction[] };
 
@@ -236,6 +238,7 @@ export function describeAction(action: EditAction): string {
     case 'removeDna': case 'removeAllDna': return 'remove DNA sequence';
     case 'assignDomainNameComplementsFromBoundStrands': return 'assign domain name complement from bound strands';
     case 'assignDomainNameComplementsFromBoundDomains': return 'assign domain name complement from bound domains';
+    case 'replaceDesign': return 'load changed file';
     case 'batch': return action.description;
   }
 }

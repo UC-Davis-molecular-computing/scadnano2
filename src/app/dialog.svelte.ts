@@ -30,7 +30,10 @@ type Values<F extends Fields> = { readonly [K in keyof F]: NonNullable<F[K]>['va
 
 export interface Question<F extends Fields> {
   readonly title: string;
+  readonly text?: string;
   readonly fields: F;
+  /** In place of OK and Cancel. */
+  readonly buttons?: readonly string[];
   /** The fields that can't be changed now, because of the values of others. */
   readonly disabled?: (values: Values<F>) => readonly (keyof F)[];
   /** The values of other fields to change when the user changes `key`. */
@@ -56,6 +59,11 @@ export function ask<F extends Fields>(question: Question<F>): Promise<Values<F> 
       },
     };
   });
+}
+
+/** Asks with a button for each answer. Gives the one chosen, or undefined if the user closes the dialog with Escape. The first one gets the focus. */
+export async function choose<B extends string>(title: string, text: string, buttons: readonly B[]): Promise<B | undefined> {
+  return (await ask({ title, text, buttons, fields: {} }) as { readonly button: B } | undefined)?.button;
 }
 
 /** Why the form can't be used with these values, if it can't. */
