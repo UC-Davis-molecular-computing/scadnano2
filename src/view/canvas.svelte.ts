@@ -249,8 +249,42 @@ export class LayerCanvas<Layer extends string> {
       if (held && !holds) this.pointer.keysReleased?.();
       held = holds;
     };
+    /** Where the fingers on the canvas are, by the ids of their pointers. */
+    const fingers = new Map<number, { clientX: number; clientY: number }>();
+    /** What two fingers began with: the view, and their middle on the canvas and distance. */
+    let pinch: { view: View; middle: Point; distance: number } | undefined;
+    const twoFingers = () => {
+      const rect = canvas.getBoundingClientRect(), [a, b] = [...fingers.values()];
+      const middle: Point = [(a!.clientX + b!.clientX) / 2 - rect.left, (a!.clientY + b!.clientY) / 2 - rect.top];
+      return { middle, distance: Math.max(1, Math.hypot(a!.clientX - b!.clientX, a!.clientY - b!.clientY)) };
+    };
+    /** Keeps what was between the fingers between them, unlike the Dart version. */
+    const movePinch = () => {
+      const { view, middle: [x0, y0], distance: before } = pinch!, { middle: [x, y], distance } = twoFingers();
+      const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, view.zoom * distance / before));
+      this.setView({ zoom, x: view.x + x0 / view.zoom - x / zoom, y: view.y + y0 / view.zoom - y / zoom });
+    };
+    /** Where and when the last tap of a finger was, for double taps. */
+    let lastTap: { clientX: number; clientY: number; timeStamp: number } | undefined;
     const down = (e: PointerEvent) => {
       watchKeys(e);
+      if (e.pointerType === 'touch') {
+        // the first finger; the release of an earlier one was missed
+        if (e.isPrimary) { fingers.clear(); pinch = undefined; }
+        fingers.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
+        if (pinch) return;
+        if (fingers.size === 2 && (!drag || fingers.has(drag.id))) {
+          // the first finger was not meant to drag, draw or click
+          cancelDrag();
+          endBox();
+          drag = undefined;
+          hover(undefined);
+          lastTap = undefined;
+          try { canvas.setPointerCapture(e.pointerId); } catch { /* the pinch still works inside the canvas */ }
+          pinch = { view: this.view, ...twoFingers() };
+          return;
+        }
+      }
       if (drag) return;
       const boxes = e.button === 0 && !!this.pointer.boxes?.(e);
       const keys = { ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, altKey: e.altKey };
@@ -266,6 +300,8 @@ export class LayerCanvas<Layer extends string> {
     const move = (e: PointerEvent) => {
       // the release of a key can be missed, e.g. in the browser's context menu
       watchKeys(e);
+      if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
+      if (pinch) return movePinch();
       if (!drag) {
         // the main button pressed outside the canvas and still held: no hovering
         hover((e.buttons & 1) === 0 ? e : undefined, e);
@@ -294,6 +330,16 @@ export class LayerCanvas<Layer extends string> {
     };
     const noMenu = (e: MouseEvent) => { e.preventDefault(); e.stopPropagation(); allowMenus(); };
     const up = (e: PointerEvent) => {
+      if (fingers.delete(e.pointerId) && pinch) {
+        const [rest] = fingers;
+        pinch = fingers.size >= 2 ? { view: this.view, ...twoFingers() } : undefined;
+        // the finger that is left pans on, and does not click
+        if (!pinch && rest) {
+          const [id, { clientX, clientY }] = rest;
+          drag = { x: clientX, y: clientY, clientX, clientY, view: this.view, id, pans: true, moved: true, boxes: false, keys: e, button: 0 };
+        }
+        return;
+      }
       if (!drag || e.pointerId !== drag.id) return;
       const ended = drag;
       drag = undefined;
@@ -317,6 +363,14 @@ export class LayerCanvas<Layer extends string> {
         this.pointer.box?.(ended.box, ended.keys);
       } else if (!ended.moved) {
         this.pointer.click?.(e, toPage(e), SLOP / this.view.zoom);
+      }
+      if (e.pointerType === 'touch') {
+        const isTap = e.type === 'pointerup' && !ended.moved && !ended.cancelled;
+        const isDouble = isTap && lastTap && e.timeStamp - lastTap.timeStamp < 300 && Math.hypot(e.clientX - lastTap.clientX, e.clientY - lastTap.clientY) < 20;
+        lastTap = isTap && !isDouble ? { clientX: e.clientX, clientY: e.clientY, timeStamp: e.timeStamp } : undefined;
+        const rect = canvas.getBoundingClientRect();
+        // as in the Dart version, but around the finger instead of the middle of the view
+        if (isDouble) this.zoomAt(e.clientX - rect.left, e.clientY - rect.top, 1.3);
       }
       // the pointer hovers again, after what the click did
       if (e.type === 'pointerup') hover(e, e);
@@ -348,7 +402,7 @@ export class LayerCanvas<Layer extends string> {
       e.preventDefault();
       watchKeys(e);
       // not while panning or drawing a box, but while dragging something, as in the Dart version
-      if (drag && !drag.handler) return;
+      if (pinch || drag && !drag.handler) return;
       // Chrome turns the wheel sideways while Shift is held, as for a rope
       const pixels = (e.deltaY || (e.shiftKey ? e.deltaX : 0)) * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? this.height : 1);
       const rect = canvas.getBoundingClientRect();

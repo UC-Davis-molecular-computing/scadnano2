@@ -263,7 +263,7 @@
   .oxview { position: relative; }
   .main { position: relative; flex: 1; min-width: 0; }
   /* Not mid gray: Windows draws this cursor by inverting the colors under it, so that it would vanish. */
-  .separator { width: 15px; background: #bbb; cursor: col-resize; flex: none; }
+  .separator { width: 15px; background: #bbb; cursor: col-resize; flex: none; touch-action: none; }
   .group { position: absolute; top: 4px; left: 4px; z-index: 1; max-width: calc(100% - 8px); }
   footer { height: 24px; padding: 0 5px; line-height: 24px; background: #eee; white-space: nowrap; overflow: hidden; }
   .reconnect { margin-left: 1em; }
