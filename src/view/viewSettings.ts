@@ -64,6 +64,10 @@ export interface ViewSettings {
   dynamicallyUpdateHelices: boolean;
   /** Selection boxes and ropes select also what is only partly inside them. */
   selectionBoxIntersection: boolean;
+  /** Whether a click that deselects several objects asks first. */
+  warnDeselect: boolean;
+  /** How many objects have to be selected for that question. */
+  warnDeselectCount: number;
   pastedStrandsKeepColor: boolean;
   /** Which crossovers set the coordinates of helices where none is selected. At least one of these is on. */
   scaffoldCrossoversSetCoordinates: boolean;
@@ -140,6 +144,8 @@ export const DEFAULT_VIEW_SETTINGS: ViewSettings = {
   onlyDisplaySelectedHelices: false,
   dynamicallyUpdateHelices: false,
   selectionBoxIntersection: false,
+  warnDeselect: true,
+  warnDeselectCount: 5,
   pastedStrandsKeepColor: true,
   scaffoldCrossoversSetCoordinates: true,
   stapleCrossoversSetCoordinates: true,

@@ -3,7 +3,7 @@
 import type { Point } from '../geometry/layout.ts';
 import type { Strand } from '../state/design.ts';
 import { isSelecting } from '../state/editModes.ts';
-import { isStrandSelectable, modeOf, type Part, type SelectMode } from '../state/parts.ts';
+import { isStrandSelectable, modeOf, partKey, type Part, type SelectMode } from '../state/parts.ts';
 import type { Box, PointerHandler } from '../view/canvas.svelte.ts';
 import { domainsBetween } from '../state/queries.ts';
 import type { MainScene } from '../view/drawMain.ts';
@@ -16,6 +16,7 @@ import { contextMenu, type MenuItem } from './contextMenu.svelte.ts';
 import { helixMenu, menuForHit } from './menus.ts';
 import { finishRope, hoverRope, pressRope } from './rope.svelte.ts';
 import { helixTooltip, hitTooltip, hovering, nameStarTooltip } from './hover.svelte.ts';
+import { choose } from './dialog.svelte.ts';
 import { settings } from '../view/settings.svelte.ts';
 import { app } from './store.svelte.ts';
 
@@ -175,13 +176,32 @@ function topSelectable(hits: readonly Hit[]): { hit: Hit; part: Part } | undefin
   return undefined;
 }
 
+/**
+ * Selects only `part`, after asking if that deselects as many objects as the user wants to be asked about. A click on the
+ * background deselects nothing, so a click on another object is the way a large selection is lost by mistake.
+ */
+async function selectOnly(part: Part) {
+  const { selection } = app.state, losing = selection.size - (selection.has(partKey(part)) ? 1 : 0);
+  if (settings.warnDeselect && losing >= settings.warnDeselectCount) {
+    const many = losing === selection.size ? `the ${losing === 1 ? 'object that is' : `${losing} objects that are`} selected now`
+      : `${losing} of the ${selection.size} objects that are selected now`;
+    const answer = await choose('Deselect?', `A click selects only what it is on, so this one deselects ${many}. To add to the selection instead, hold `
+      + 'Ctrl or Shift while clicking.\n\nThis question can be asked about another number of objects, or not at all, under Edit → Copy/Paste/Select.',
+    ['Deselect', 'Cancel']);
+    if (answer !== 'Deselect') return;
+  }
+  app.dispatch({ type: 'select', parts: [part], how: 'only' });
+}
+
 function clickMain(hits: readonly Hit[], keys: Keys) {
   const { design, editModes } = app.state;
   if (!design) return;
   if (isSelecting(editModes)) {
     // A plain click selects only it, as the Dart version means to, though there it adds strands and domains to the selection.
     const top = topSelectable(hits);
-    if (top) app.dispatch({ type: 'select', parts: [top.part], how: toggles(keys) ? 'toggle' : keys.shiftKey ? 'add' : 'only' });
+    if (!top) return;
+    if (toggles(keys) || keys.shiftKey) app.dispatch({ type: 'select', parts: [top.part], how: toggles(keys) ? 'toggle' : 'add' });
+    else void selectOnly(top.part);
     return;
   }
   if (editModes.has('ligate')) {

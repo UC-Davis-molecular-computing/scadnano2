@@ -1,6 +1,7 @@
 // What clicks and selection boxes in the main and side views do to the real store, by the edit and select modes.
 
 import { beforeEach, describe, expect, test } from 'vitest';
+import { dialogs } from '../src/app/dialog.svelte.ts';
 import { hovering } from '../src/app/hover.svelte.ts';
 import { mainPointer, sidePointer } from '../src/app/mouse.ts';
 import { app } from '../src/app/store.svelte.ts';
@@ -14,6 +15,7 @@ import type { Box } from '../src/view/canvas.svelte.ts';
 import { extensionEnds, type MainScene } from '../src/view/drawMain.ts';
 import { sideCircles } from '../src/view/drawSide.ts';
 import { pick, pickHelixCircle } from '../src/view/pick.ts';
+import { settings as appSettings } from '../src/view/settings.svelte.ts';
 import { DEFAULT_VIEW_SETTINGS } from '../src/view/viewSettings.ts';
 import { drawStrand } from './drawStrand.ts';
 
@@ -91,6 +93,55 @@ describe('selecting with clicks', () => {
     expect(selected()).toEqual([A]);
     click(at(0, 14, true));
     expect(selected()).toEqual([B]);
+  });
+
+  test('a click that deselects several objects asks first', async () => {
+    // the settings are shared with the other tests
+    try {
+      const settle = async () => { await Promise.resolve(); };
+      app.dispatch({ type: 'selectAll' });
+      expect(selected()).toHaveLength(5);
+      // the strand clicked stays selected, so four are deselected: one fewer than the number to ask about
+      click(at(0, 4, true));
+      expect(dialogs.open).toBeUndefined();
+      expect(selected()).toEqual([A]);
+
+      // four others, and a click on a strand that is not one of them
+      click(at(0, 14, true), { shift: true });
+      click(at(1, 4, false), { shift: true });
+      click(at(2, 4, true), { shift: true });
+      appSettings.warnDeselectCount = 4;
+      click(at(2, 12, true));
+      await settle();
+      expect(dialogs.open!.question.text).toContain('deselects the 4 objects that are selected now');
+      expect(selected()).toHaveLength(4);
+      dialogs.open!.answer({ button: 'Cancel' });
+      await settle();
+      expect(selected()).toHaveLength(4);
+
+      click(at(2, 12, true));
+      await settle();
+      dialogs.open!.answer({ button: 'Deselect' });
+      await settle();
+      expect(selected()).toHaveLength(1);
+
+      // the one clicked is not counted, because it stays selected
+      app.dispatch({ type: 'selectAll' });
+      click(at(0, 4, true));
+      await settle();
+      expect(dialogs.open!.question.text).toContain('deselects 4 of the 5 objects that are selected now');
+      dialogs.open!.answer(undefined);
+      await settle();
+      expect(selected()).toHaveLength(5);
+
+      // or where the user does not want to be asked at all
+      appSettings.warnDeselect = false;
+      click(at(0, 4, true));
+      expect(dialogs.open).toBeUndefined();
+      expect(selected()).toEqual([A]);
+    } finally {
+      Object.assign(appSettings, { warnDeselect: DEFAULT_VIEW_SETTINGS.warnDeselect, warnDeselectCount: DEFAULT_VIEW_SETTINGS.warnDeselectCount });
+    }
   });
 
   test('Shift+click adds to the selection and Ctrl+click toggles', () => {

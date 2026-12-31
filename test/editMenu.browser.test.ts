@@ -150,6 +150,28 @@ test('releasing the middle button, which pastes on Linux, pastes nothing', () =>
   expect(clipboard.pasting).toBeUndefined();
 });
 
+test('the number of objects to warn about is only in the menu while the warning is on', async () => {
+  const warn = () => page.getByRole('menuitemcheckbox', { name: /Warn before deselecting/ });
+  const count = () => page.getByText('Objects selected before warning', { exact: true });
+  try {
+    await userEvent.click(page.getByRole('menuitem', { name: 'Edit' }));
+    await userEvent.hover(page.getByRole('menuitem', { name: /^Copy\/Paste\/Select/ }));
+    await expect.element(warn()).toBeVisible();
+    await expect.element(count()).toBeVisible();
+    await userEvent.click(warn());
+    expect(settings.warnDeselect).toBe(false);
+    await expect.element(count()).not.toBeInTheDocument();
+    await userEvent.click(warn());
+    await expect.element(count()).toBeVisible();
+    const box = count().element().closest('label')!.querySelector('input')!;
+    await userEvent.fill(box, '9');
+    expect(settings.warnDeselectCount).toBe(9);
+  } finally {
+    Object.assign(settings, { warnDeselect: DEFAULT_VIEW_SETTINGS.warnDeselect, warnDeselectCount: DEFAULT_VIEW_SETTINGS.warnDeselectCount });
+    await userEvent.keyboard('{Escape}');
+  }
+});
+
 test('Escape stops a paste that was chosen in the menu with the keyboard', async () => {
   select(['strand'], STRAND);
   copyStrands();

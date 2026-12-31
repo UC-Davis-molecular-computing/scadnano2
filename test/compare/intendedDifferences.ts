@@ -1,14 +1,17 @@
 // Differences from the Dart version that are on purpose, because the Dart version has a bug.
 //
-// The example designs and random edits do not reach these other ones:
-// - Dart does not let a helix take a grid position used by a helix of another group.
-// - Dart drops the geometry of a group when its position, rotation or order of helices is adjusted.
-// - Dart leaves helices selected by idx when their idxs change, so another helix becomes selected.
-// - Dart does not read vendor fields written by the Python package.
-// - Dart ligates through an extension, and adds a helix where there already is one. These make illegal designs.
-// - Dart accepts domains with start >= end, circular strands with extensions, and extensions with a negative length.
-// - Dart keeps internal modifications beyond the end of their strand.
-// - Dart ignores modifications of strands if the design has no list of modifications. This refuses the file instead.
+// The example designs and random edits do not reach these other ones, each filed against the Dart version:
+// - Dart does not let a helix take a grid position used by a helix of another group (1211).
+// - Dart drops the geometry of a group when its position, rotation or order of helices is adjusted (1210).
+// - Dart leaves helices selected by idx when their idxs change, so another helix becomes selected (1212).
+// - Dart ligates through an extension, which deletes it and leaves a domain twice (1299), and adds a helix where there
+//   already is one (1300). Both make designs that cannot be opened again.
+// - Dart accepts domains with start >= end, circular strands with extensions, and extensions with a negative length (1301).
+// - Dart keeps internal modifications beyond the end of their strand (1302).
+// - Dart ignores modifications of strands if the design has no list of modifications (1303). This refuses the file instead.
+//
+// Dart read no vendor fields written by the Python package (v0.19.0 to v0.22.0, which wrote the key "vendor"), which was
+// fixed in its dev branch on 2026-12-30 (1169). Builds older than that still lose them.
 
 type Json = Record<string, any>;
 

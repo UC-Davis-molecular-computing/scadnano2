@@ -195,6 +195,18 @@ export function editMenu(): MenuItem[] {
         },
         check('pastedStrandsKeepColor', 'Pasted strands keep original color',
           'If checked, when copying and pasting a strand, the color is preserved. If unchecked, then a new color is generated.'),
+        {
+          ...check('warnDeselect', 'Warn before deselecting',
+            'A click selects only the object it is on, so one click can deselect many objects. A click on the background deselects nothing.\n\n'
+            + 'If checked, a click that would deselect at least the number of objects below asks first. Hold Ctrl or Shift while clicking to add to the '
+            + 'selection instead of replacing it.'),
+          separated: true,
+        },
+        ...only(settings.warnDeselect, {
+          label: 'Objects selected before warning',
+          title: 'How many objects have to be selected for a click that deselects them to ask first.',
+          number: { value: settings.warnDeselectCount, min: 1, step: 1, set: (value: number) => { settings.warnDeselectCount = Math.max(1, Math.round(value)); } },
+        }),
       ],
     },
     {
