@@ -306,6 +306,15 @@ test('Alt+Shift+A asks for the traits too', async () => {
   expect(dialogs.open?.question.title).toContain('same traits');
 });
 
+test('the buttons of a dialog are below its last field', async () => {
+  const done = find('Set geometric parameters…').run!();
+  await expect.poll(() => document.querySelector('dialog .buttons')).not.toBeNull();
+  const last = [...document.querySelectorAll('dialog input')].at(-1)!.getBoundingClientRect();
+  expect(document.querySelector('dialog .end')!.getBoundingClientRect().top).toBeGreaterThanOrEqual(last.bottom);
+  dialogs.open!.answer(undefined);
+  await done;
+});
+
 test('sets the geometry, but none that cannot be drawn', async () => {
   expect(await answer('Set geometric parameters…', { risePerBasePair: 0 })).toContain('more than 0');
   expect(app.state.undoRedo.undo).toEqual([]);

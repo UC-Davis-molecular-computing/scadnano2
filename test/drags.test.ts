@@ -772,18 +772,18 @@ describe('closestAddress', () => {
 
   test('is the base under a point on a helix, in the top or bottom row', () => {
     const places = current().places.values();
-    expect(closestAddress(places, base(), at(1, 7, false))).toEqual({ helix: 1, forward: false, offset: 7 });
-    expect(closestAddress(current().places.values(), base(), at(2, 0, true))).toEqual({ helix: 2, forward: true, offset: 0 });
+    expect(closestAddress(places, at(1, 7, false))).toEqual({ helix: 1, forward: false, offset: 7 });
+    expect(closestAddress(current().places.values(), at(2, 0, true))).toEqual({ helix: 2, forward: true, offset: 0 });
   });
 
   test('is on the nearest helix, kept within its offsets unless beyondEnds', () => {
     const [x, y] = at(0, 3, true);
     const far: Point = [x + 40 * base(), y - 500];
-    expect(closestAddress(current().places.values(), base(), far)).toEqual({ helix: 0, forward: true, offset: 29 });
-    expect(closestAddress(current().places.values(), base(), far, true)).toEqual({ helix: 0, forward: true, offset: 43 });
+    expect(closestAddress(current().places.values(), far)).toEqual({ helix: 0, forward: true, offset: 29 });
+    expect(closestAddress(current().places.values(), far, true)).toEqual({ helix: 0, forward: true, offset: 43 });
     const left: Point = [x - 10 * base(), at(2, 3, false)[1] + 500];
-    expect(closestAddress(current().places.values(), base(), left)).toEqual({ helix: 2, forward: false, offset: 0 });
-    expect(closestAddress(current().places.values(), base(), left, true)).toEqual({ helix: 2, forward: false, offset: -7 });
+    expect(closestAddress(current().places.values(), left)).toEqual({ helix: 2, forward: false, offset: 0 });
+    expect(closestAddress(current().places.values(), left, true)).toEqual({ helix: 2, forward: false, offset: -7 });
   });
 
   test('is on the helix whose rectangle is nearest, counting how far past its end the point is', () => {
@@ -792,8 +792,8 @@ describe('closestAddress', () => {
       helices: createHelices(2, 'square').map((helix) => ({ ...helix, maxOffset: helix.idx === 0 ? 10 : 30 })), grid: 'square',
     }));
     const [x, y] = at(0, 0, true), b = base();
-    expect(closestAddress(current().places.values(), b, [x + 25 * b, y])).toEqual({ helix: 1, forward: true, offset: 25 });
-    expect(closestAddress(current().places.values(), b, [x + 11 * b, y])).toEqual({ helix: 0, forward: true, offset: 9 });
+    expect(closestAddress(current().places.values(), [x + 25 * b, y])).toEqual({ helix: 1, forward: true, offset: 25 });
+    expect(closestAddress(current().places.values(), [x + 11 * b, y])).toEqual({ helix: 0, forward: true, offset: 9 });
   });
 
   test('counts how far before the start of each helix the point is, from its own minOffset', () => {
@@ -803,8 +803,8 @@ describe('closestAddress', () => {
       grid: 'square',
     }));
     const [x, y] = at(0, 0, true), b = base();
-    expect(closestAddress(current().places.values(), b, [x - 15 * b, y])).toEqual({ helix: 1, forward: true, offset: -15 });
-    expect(closestAddress(current().places.values(), b, [x - b, y])).toEqual({ helix: 0, forward: true, offset: 0 });
+    expect(closestAddress(current().places.values(), [x - 15 * b, y])).toEqual({ helix: 1, forward: true, offset: -15 });
+    expect(closestAddress(current().places.values(), [x - b, y])).toEqual({ helix: 0, forward: true, offset: 0 });
   });
 
   test('halfway between two helices it is on the first', () => {
@@ -813,13 +813,13 @@ describe('closestAddress', () => {
     // the point is as far from both
     expect(y - (p0.y + 2 * b)).toBe(p1.y - y);
     const point = p0.placement.apply(5.5 * b, y);
-    expect(closestAddress(current().places.values(), b, point)).toEqual({ helix: 0, forward: false, offset: 5 });
+    expect(closestAddress(current().places.values(), point)).toEqual({ helix: 0, forward: false, offset: 5 });
   });
 
   test('is on one of the places given', () => {
     const only = [current().places.get(2)!];
-    expect(closestAddress(only, base(), at(0, 5, false))).toEqual({ helix: 2, forward: true, offset: 5 });
-    expect(closestAddress([], base(), at(0, 5, false))).toBeUndefined();
+    expect(closestAddress(only, at(0, 5, false))).toEqual({ helix: 2, forward: true, offset: 5 });
+    expect(closestAddress([], at(0, 5, false))).toBeUndefined();
   });
 });
 

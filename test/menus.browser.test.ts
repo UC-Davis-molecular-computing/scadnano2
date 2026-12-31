@@ -381,6 +381,15 @@ describe('modifications', () => {
     expect(valuesWith()).toMatchObject({ location: "5'", vendorCode: '/5Q/', displayText: 'Q' });
   });
 
+  test('what is offered again has the edits made since, so that adding it keeps them', async () => {
+    await run(find(open(at(0, 0, true)), 'add modification…'), { vendorCode: '/5V/', displayText: 'V' });
+    const old = strand(0).modification5p!;
+    app.dispatch({ type: 'editModifications', targets: [{ helix: 0, forward: true, offset: 0 }].map((s) => ({ strand: s })), modification: { ...old, displayText: 'edited', connectorLength: 2 } });
+    await run(find(open(at(0, 12, true)), 'add modification…'), {});
+    expect(now().strands.map((s) => s.modification5p?.displayText)).toEqual(['edited', 'edited', undefined, undefined]);
+    expect(strand(0).modification5p!.connectorLength).toBe(2);
+  });
+
   test('says what is missing', async () => {
     const item = find(onA(), 'add modification…'), good = { vendorCode: '/i/', location: 'internal' };
     expect(await problem(item, { ...good, vendorCode: ' ' })).toContain('vendor code');

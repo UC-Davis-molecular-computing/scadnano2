@@ -72,7 +72,8 @@
 </dialog>
 
 <style>
-  .dialog { min-width: 340px; max-width: min(720px, 92vw); max-height: 90vh; padding: 18px 22px; border: 1px solid #aaa; border-radius: 8px; box-shadow: 0 8px 30px #0004; }
+  /* scroll-padding: a field that gets the focus is not left behind the buttons */
+  .dialog { scroll-padding-bottom: 64px; min-width: 340px; max-width: min(720px, 92vw); max-height: 90vh; padding: 18px 22px; border: 1px solid #aaa; border-radius: 8px; box-shadow: 0 8px 30px #0004; }
   .dialog::backdrop { background: #0003; }
   form { display: flex; flex-direction: column; gap: 10px; }
   h2 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
@@ -84,7 +85,7 @@
   .text { margin: 0; max-width: 60ch; }
   .problem { margin: 0; max-width: 60ch; color: darkred; }
   /* in sight also if the fields don't fit into the window */
-  .end { position: sticky; bottom: 0; margin-bottom: -18px; padding: 6px 0 18px; background: white; }
+  .end { position: sticky; bottom: -18px; margin-bottom: -18px; padding: 6px 0 18px; background: white; }
   .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
   .buttons button { font: inherit; padding: 5px 16px; }
 </style>

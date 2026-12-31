@@ -207,6 +207,16 @@ test('a drawing puts colored pixels on the WebGL canvas', async () => {
   stop();
 });
 
+test('fitting without anything drawn leaves room to the left of the origin and above it', async () => {
+  const { canvas, element, recorded } = setup();
+  canvas.setView({ x: 500, y: 500, zoom: 7 });
+  canvas.fit();
+  await clickAt(element, 100, 100);
+  expect(recorded.clicks[0]!.at[0]).toBeCloseTo(0, 5);
+  expect(recorded.clicks[0]!.at[1]).toBeCloseTo(0, 5);
+  expect(recorded.clicks[0]!.slop).toBe(2);
+});
+
 test('fitting uses the present size of the parent, also before the browser has told the canvas about it', async () => {
   const { div, canvas, element, recorded } = setup();
   const stop = showOnCanvas(canvas, (d) => { d.items('rims').push(0, 0, 100, 100, 0, 50); });

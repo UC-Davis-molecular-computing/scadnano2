@@ -12,7 +12,7 @@ import { isSameAddress, placeStrands } from '../reducers/moveStrands.ts';
 import { readCopiedStrands, writeCopiedStrands, type CopiedStrands } from '../state/copiedStrands.ts';
 import type { Design } from '../state/design.ts';
 import { strandsAt, type Address } from '../state/queries.ts';
-import { designBase, type MainScene, type Preview } from '../view/drawMain.ts';
+import type { MainScene, Preview } from '../view/drawMain.ts';
 import { closestAddress } from '../view/pick.ts';
 import { settings } from '../view/settings.svelte.ts';
 import { cancelRope } from './rope.svelte.ts';
@@ -85,7 +85,7 @@ export function hoverPaste(scene: MainScene | undefined, at?: Point) {
   const { pasting } = clipboard;
   if (!pasting || !scene || (!at && pasting.place)) return;
   const { copied, design, place } = pasting, { extendHelices } = options();
-  const to = at ? closestAddress(scene.places.values(), designBase(design), at, extendHelices) : copied.from;
+  const to = at ? closestAddress(scene.places.values(), at, extendHelices) : copied.from;
   if (!to || (place?.extendHelices === extendHelices && isSameAddress(to, place.to))) return;
   const move = { ...copied, to, extendHelices };
   // past the helices they stay where they were

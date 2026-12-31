@@ -7,7 +7,7 @@ import type { Domain, Strand } from '../state/design.ts';
 import { modeOf, partsOf, type Part, type SelectMode } from '../state/parts.ts';
 import type { Address } from '../state/queries.ts';
 import {
-  crossoverCurve, crossovers, designBase, domainLine, domainTexts, END_SIZE, endShape, extensionEnds, insertionLoop, loopoutCurve,
+  crossoverCurve, crossovers, domainLine, domainTexts, END_SIZE, endShape, extensionEnds, insertionLoop, loopoutCurve,
   modificationsOf, modificationText, type MainScene,
 } from './drawMain.ts';
 import type { Box } from './canvas.svelte.ts';
@@ -28,7 +28,7 @@ interface Element {
   /** The points along its lines and curves and around its shapes, on the page. A shape ends with its first point again. */
   readonly outline: () => readonly (readonly Point[])[];
   /** For finding the base of its helix under a point, if it is drawn by a domain. */
-  readonly domain?: { readonly place: HelixPlace; readonly base: number; readonly domain: Domain };
+  readonly domain?: { readonly place: HelixPlace; readonly domain: Domain };
 }
 
 const LAYERS = { domain: 0, loopout: 1, crossover: 2, end5p: 3, end3p: 4, insertion: 5, deletion: 6, modification: 7, name: 8 };
@@ -75,7 +75,7 @@ export function pick(scene: MainScene, strands: readonly Strand[], p: Point, slo
       if (element.distance(p) > slop) continue;
       const hit: Hit = { strand, parts: partsOfElement(strand, element, true) };
       const d = element.domain;
-      found.push({ hit: d ? { ...hit, domain: d.domain, offset: offsetAt(d.place, d.base, p) } : hit, layer: element.layer, order });
+      found.push({ hit: d ? { ...hit, domain: d.domain, offset: offsetAt(d.place, p) } : hit, layer: element.layer, order });
     }
   });
   found.sort((a, b) => b.layer - a.layer || b.order - a.order);
@@ -131,8 +131,8 @@ export function partsInRope(
 }
 
 /** The base of a helix under a point on the page: its offset, rounded down as the Dart version does. */
-export function offsetAt(place: HelixPlace, base: number, [x, y]: Point): number {
-  return Math.floor(place.placement.unapply(x, y)[0] / base);
+export function offsetAt(place: HelixPlace, [x, y]: Point): number {
+  return Math.floor(place.placement.unapply(x, y)[0] / place.sizes.base);
 }
 
 /**
@@ -140,29 +140,26 @@ export function offsetAt(place: HelixPlace, base: number, [x, y]: Point): number
  * helix nearest to the point, the offset across from it, in the top row (forward) or the bottom row. The offset is kept
  * within the helix, unless `beyondEnds`.
  */
-export function closestAddress(places: Iterable<HelixPlace>, base: number, p: Point, beyondEnds = false): Address | undefined {
+export function closestAddress(places: Iterable<HelixPlace>, p: Point, beyondEnds = false): Address | undefined {
   let best: { place: HelixPlace; x: number; y: number; distance: number } | undefined;
   for (const place of places) {
-    const [x, y] = place.placement.unapply(...p), { minOffset, maxOffset } = place.helix;
+    const [x, y] = place.placement.unapply(...p), { minOffset, maxOffset } = place.helix, { base } = place.sizes;
     const dx = Math.max(minOffset * base - x, 0, x - maxOffset * base), dy = Math.max(place.y - y, 0, y - (place.y + 2 * base));
     const distance = Math.hypot(dx, dy);
     if (!best || distance < best.distance) best = { place, x, y, distance };
   }
   if (!best) return undefined;
-  const { place: { helix, y: top }, x, y } = best, offset = Math.floor(x / base);
+  const { place: { helix, y: top, sizes: { base } }, x, y } = best, offset = Math.floor(x / base);
   return {
     helix: helix.idx, forward: y - top < base,
     offset: beyondEnds ? offset : Math.min(helix.maxOffset - 1, Math.max(helix.minOffset, offset)),
   };
 }
 
-/**
- * The base of a helix that a point on the page is on, inside the helix's rectangle; undefined if it is between helices.
- * Without a base width, that of each helix's own group is used, with which the helices are drawn.
- */
-export function addressUnder(places: Iterable<HelixPlace>, baseOfAll: number | undefined, p: Point): Address | undefined {
+/** The base of a helix that a point on the page is on, inside the helix's rectangle; undefined if it is between helices. */
+export function addressUnder(places: Iterable<HelixPlace>, p: Point): Address | undefined {
   for (const place of places) {
-    const [x, y] = place.placement.unapply(...p), { helix } = place, base = baseOfAll ?? place.sizes.base;
+    const [x, y] = place.placement.unapply(...p), { helix, sizes: { base } } = place;
     if (x >= helix.minOffset * base && x < helix.maxOffset * base && y >= place.y && y < place.y + 2 * base) {
       return { helix: helix.idx, offset: Math.floor(x / base), forward: y - place.y < base };
     }
@@ -185,7 +182,7 @@ function partsOfElement(strand: Strand, { modes, clickModes = [], substrandIdx, 
 
 /** What is drawn for a strand on the shown helices, as drawMain.ts draws it. */
 function elementsOf(scene: MainScene, strand: Strand): Element[] {
-  const { design, places, settings } = scene, base = designBase(design), ss = strand.substrands, last = ss.length - 1;
+  const { places, settings } = scene, ss = strand.substrands, last = ss.length - 1;
   const elements: Element[] = [];
   if (ss.length === 0) return elements;
   const halfWidth = settings.strokeWidth / 2;
@@ -197,14 +194,14 @@ function elementsOf(scene: MainScene, strand: Strand): Element[] {
     if (substrand.type === 'domain') {
       const place = places.get(substrand.helix);
       if (!place) return;
-      elements.push({ layer: LAYERS.domain, modes: ['domain'], substrandIdx: i, ...stroke(domainLine(place, base, substrand, i === last && !strand.circular)), domain: { place, base, domain: substrand } });
-      const groupBase = place.sizes.base;
+      elements.push({ layer: LAYERS.domain, modes: ['domain'], substrandIdx: i, ...stroke(domainLine(place, substrand, i === last && !strand.circular)), domain: { place, domain: substrand } });
+      const { base } = place.sizes;
       for (const { offset } of substrand.insertions) {
         const loop = curvePoints(insertionLoop(place, substrand, offset, settings.displayReverseDnaRightSideUp));
-        const [cx, cy] = baseCenter(place.y, groupBase, offset, substrand.forward);
+        const [cx, cy] = baseCenter(place.y, base, offset, substrand.forward);
         // the Dart version also catches clicks on a square over the base, and on a box behind the number of bases
-        const square = rectangle(place, cx, cy, groupBase, groupBase);
-        const behind = rectangle(place, cx, cy + (substrand.forward ? -1.25 : 1.25) * groupBase, groupBase, 1.5 * groupBase);
+        const square = rectangle(place, cx, cy, base, base);
+        const behind = rectangle(place, cx, cy + (substrand.forward ? -1.25 : 1.25) * base, base, 1.5 * base);
         elements.push({
           layer: LAYERS.insertion, modes: ['insertion'], substrandIdx: i, match: (part) => part.offset === offset,
           distance: (p) => Math.min(Math.max(0, polylineDistance(p, loop) - halfWidth), polygonDistance(p, square), polygonDistance(p, behind)),
@@ -212,8 +209,8 @@ function elementsOf(scene: MainScene, strand: Strand): Element[] {
         });
       }
       for (const offset of substrand.deletions) {
-        const [cx, cy] = baseCenter(place.y, groupBase, offset, substrand.forward), square = rectangle(place, cx, cy, groupBase, groupBase);
-        const r = 0.4 * groupBase, cross = rectangle(place, cx, cy, 2 * r, 2 * r);
+        const [cx, cy] = baseCenter(place.y, base, offset, substrand.forward), square = rectangle(place, cx, cy, base, base);
+        const r = 0.4 * base, cross = rectangle(place, cx, cy, 2 * r, 2 * r);
         elements.push({
           layer: LAYERS.deletion, modes: ['deletion'], substrandIdx: i, match: (part) => part.offset === offset,
           distance: (p) => polygonDistance(p, square), outline: () => [closed(cross)],
@@ -245,7 +242,7 @@ function elementsOf(scene: MainScene, strand: Strand): Element[] {
         const corners = is5p ? turnedSquare(place, x, y, END_SIZE, rotation) : triangle;
         // The end of a domain covers the end of its line, which is shorter at the 3' end, so a click there in the domain
         // mode is on the domain.
-        const onDomain = substrand.type === 'domain' ? { clickModes: ['domain'] as const, domain: { place, base, domain: substrand } } : {};
+        const onDomain = substrand.type === 'domain' ? { clickModes: ['domain'] as const, domain: { place, domain: substrand } } : {};
         elements.push({
           layer: is5p ? LAYERS.end5p : LAYERS.end3p, modes: is5p ? ['strandEnd5p', 'domainEnd5p'] : ['strandEnd3p', 'domainEnd3p'],
           substrandIdx: i, distance: (p) => polygonDistance(p, corners), outline: () => [closed(corners)], ...onDomain,
@@ -259,7 +256,7 @@ function elementsOf(scene: MainScene, strand: Strand): Element[] {
     const corners = boxCorners(textBox(t.str, ...t.at, t.style, { angle: t.angle, dy: t.dy }));
     elements.push({
       layer: LAYERS.name, modes: [], distance: (p) => polygonDistance(p, corners), outline: () => [closed(corners)],
-      domain: { place: places.get(t.domain.helix)!, base, domain: t.domain },
+      domain: { place: places.get(t.domain.helix)!, domain: t.domain },
     });
   }
   if (settings.showModifications) {

@@ -13,7 +13,7 @@ import type { Part, SelectMode } from '../src/state/parts.ts';
 import type { Box } from '../src/view/canvas.svelte.ts';
 import { extensionEnds, type MainScene } from '../src/view/drawMain.ts';
 import { sideCircles } from '../src/view/drawSide.ts';
-import { pick } from '../src/view/pick.ts';
+import { pick, pickHelixCircle } from '../src/view/pick.ts';
 import { DEFAULT_VIEW_SETTINGS } from '../src/view/viewSettings.ts';
 import { drawStrand } from './drawStrand.ts';
 
@@ -164,6 +164,21 @@ describe('helix circles', () => {
     expect([...app.state.selectedHelices].sort()).toEqual([1, 2]);
     click(circleOf(1), { ctrl: true });
     expect([...app.state.selectedHelices]).toEqual([2]);
+  });
+
+  test('Shift+click or Ctrl+click on a strand over a circle selects the strand', () => {
+    start(createDesign({
+      helices: createHelices(2, 'square').map((helix) => ({ ...helix, minOffset: -20, maxOffset: 30 })), grid: 'square',
+      strands: [drawStrand(0, 0).to(10).build(), drawStrand(1, -10).to(-2).build()],
+    }));
+    const point = at(1, -5, true);
+    expect(pickHelixCircle(current(), point, 0)).toBe(1);
+    for (const keys of [{ shift: true }, { ctrl: true }]) {
+      click(at(0, 4, true));
+      click(point, keys);
+      expect(selected().map((p) => p.helix)).toEqual([0, 1]);
+      expect(app.state.selectedHelices.size).toBe(0);
+    }
   });
 
   test('they can be selected in other edit modes too', () => {
@@ -351,4 +366,8 @@ test('the base under the pointer is measured with the geometry of its own group,
     main.hover!(place.placement.apply(...baseCenter(place.y, place.sizes.base, offset, forward)), 0);
     expect(hovering.address).toEqual({ helix: 0, offset, forward });
   }
+  // so are strands, which are on the bases they are on in the design
+  app.dispatch({ type: 'addStrand', helix: 0, forward: true, start: 12, end: 25 });
+  const hitsAt = (offset: number) => pick(current(), app.state.design!.strands, at(0, offset, true), 0);
+  expect([11, 12, 24, 25].map((offset) => hitsAt(offset)[0]?.offset)).toEqual([undefined, 12, 24, undefined]);
 });

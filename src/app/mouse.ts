@@ -6,7 +6,7 @@ import { isSelecting } from '../state/editModes.ts';
 import { isStrandSelectable, modeOf, type Part, type SelectMode } from '../state/parts.ts';
 import type { Box, PointerHandler } from '../view/canvas.svelte.ts';
 import { domainsBetween } from '../state/queries.ts';
-import { designBase, type MainScene } from '../view/drawMain.ts';
+import type { MainScene } from '../view/drawMain.ts';
 import { newHelixSpot, sideCircles } from '../view/drawSide.ts';
 import { addressUnder, partsInBox, partsInRope, pick, pickHelixCircle, type Hit } from '../view/pick.ts';
 import { dragDomains, dragEnds, dragExtensionEnds, dragGroup, dragSliceBar, dragStrands, isExtensionEnd, onSliceBar } from './drags.svelte.ts';
@@ -48,9 +48,9 @@ function openMenu({ clientX: x, clientY: y }: MouseEvent, items: readonly MenuIt
   return items.length > 0;
 }
 
-/** The base of a helix under the pointer, if helices are shown. For `base` see addressUnder. */
-const onHelix = (s: MainScene, at: Point, base?: number) =>
-  s.settings.showHelices ? addressUnder(s.places.values(), base, at) : undefined;
+/** The base of a helix under the pointer, if helices are shown. */
+const onHelix = (s: MainScene, at: Point) =>
+  s.settings.showHelices ? addressUnder(s.places.values(), at) : undefined;
 
 /** The main view. `group` is the group shown in the side view, whose slice bar the main view shows. */
 export function mainPointer(scene: () => MainScene | undefined, group: () => string = () => ''): PointerHandler {
@@ -64,16 +64,19 @@ export function mainPointer(scene: () => MainScene | undefined, group: () => str
   const click = (keys: Keys, at: Point, slop: number) => {
     const s = scene();
     if (clickPaste(s, at)) return;
-    if (!s || onSliceBar(s, group(), at, slop) || clickHelix(pickHelixCircle(s, at, slop), keys)) return;
+    if (!s || onSliceBar(s, group(), at, slop)) return;
+    const hits = pick(s, s.design.strands, at, slop);
+    // a strand can be over a circle
+    if (hits.length === 0 && clickHelix(pickHelixCircle(s, at, slop), keys)) return;
     if (app.state.editModes.has('pencil')) {
       // the faint crossovers are over the strands, as in the Dart version
       const vertical = verticalCrossoverAt(s, at, slop);
       if (vertical) return joinByVerticalCrossover(vertical);
       // an insertion or deletion at an end covers it
-      const top = pick(s, s.design.strands, at, slop).map((hit) => hit.parts[0]!).find(({ kind }) => kind !== 'insertion' && kind !== 'deletion');
+      const top = hits.map((hit) => hit.parts[0]!).find(({ kind }) => kind !== 'insertion' && kind !== 'deletion');
       if (top && clickEnd(s, top)) return;
     }
-    clickMain(pick(s, s.design.strands, at, slop), keys);
+    clickMain(hits, keys);
   };
   return {
     boxes: (keys) => !clipboard.pasting && boxes(keys),
@@ -154,7 +157,7 @@ function pressPencil(s: MainScene, at: Point, slop: number) {
   // a part of a strand is over the rows of helices; its names and labels are not, as in the Dart version
   if (pick(s, s.design.strands, at, slop).some((hit) => hit.parts.length > 1)) return undefined;
   // where the strand would be drawn
-  const address = onHelix(s, at, designBase(s.design));
+  const address = onHelix(s, at);
   if (!address || domainsBetween(s.design, address.helix, address.forward, address.offset, address.offset + 1).length > 0) return undefined;
   return dragNewStrand(() => s, address);
 }

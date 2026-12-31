@@ -476,12 +476,13 @@ export class LayerCanvas<Layer extends string> {
     this.setView({ zoom, x: view.x + x / view.zoom - x / zoom, y: view.y + y / view.zoom - y / zoom });
   }
 
-  /** Shows everything drawn, as large as fits, in the middle. */
+  /** Shows everything drawn, as large as fits, in the middle. If there is nothing, leaves room around the first helix to come. */
   fit() {
     const b = this.bounds;
-    if (!b || this.destroyed) return;
+    if (this.destroyed) return;
     // what changed the drawing may have changed the size too, which the observer tells only later
     if (this.width !== Math.max(1, this.parent.clientWidth) || this.height !== Math.max(1, this.parent.clientHeight)) this.resize();
+    if (!b) return this.setView({ zoom: 1, x: -Math.min(100, this.width / 2), y: -this.height / 3 });
     const w = b.right - b.left, h = b.bottom - b.top;
     const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.min(this.width / w, this.height / h)));
     this.setView({ zoom, x: (b.left + b.right) / 2 - this.width / 2 / zoom, y: (b.top + b.bottom) / 2 - this.height / 2 / zoom });

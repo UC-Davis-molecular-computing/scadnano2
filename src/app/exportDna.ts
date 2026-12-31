@@ -1,4 +1,5 @@
-// The dialog to export DNA sequences.
+// The dialog to export DNA sequences. Selected strands are exported in the order of the design, as the Dart version says it
+// does, but not in the order in which they were selected, as it really does.
 
 import { idtPlates, sortStrands, writeCadnanoCsv, writeCsv, writeIdtBulk, type StrandPart } from '../state/exportDna.ts';
 import { strandsAt } from '../state/queries.ts';

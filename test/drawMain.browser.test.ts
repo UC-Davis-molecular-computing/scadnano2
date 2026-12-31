@@ -2,8 +2,8 @@
 
 import { describe, expect, test } from 'vitest';
 import { baseCenter, placeHelices, type Point } from '../src/geometry/layout.ts';
-import { createDesign, createHelices } from '../src/state/createDesign.ts';
-import { DEFAULT_GROUP_NAME, type Design, type Strand } from '../src/state/design.ts';
+import { createDesign, createGroup, createHelices } from '../src/state/createDesign.ts';
+import { DEFAULT_GEOMETRY, DEFAULT_GROUP_NAME, type Design, type Strand } from '../src/state/design.ts';
 import { partKey, type Part } from '../src/state/parts.ts';
 import { Drawing } from '../src/view/canvas.svelte.ts';
 import {
@@ -91,6 +91,28 @@ describe('strands', () => {
     expectNear(pointOf(items(d, 'domains')[1]!, 1), center(s, 1, 0, false));
   });
 
+  test("in a group with its own geometry, everything of a strand is over the bases of its helix", () => {
+    const strand = { ...drawStrand(0, 0).to(8).deletions(3).cross(1).to(0).extension(5).build(), dnaSequence: undefined };
+    const wide = { ...DEFAULT_GEOMETRY, risePerBasePair: 1.5 * DEFAULT_GEOMETRY.risePerBasePair };
+    const wideDesign = createDesign({
+      helices: createHelices(2, 'square').map((helix) => ({ ...helix, maxOffset: 20 })), strands: [strand],
+      groups: new Map([[DEFAULT_GROUP_NAME, createGroup({ grid: 'square', helicesViewOrder: [0, 1], geometry: wide })]]),
+    });
+    const s = sceneOf(wideDesign, { showHelices: true, showSliceBar: true, sliceBarOffset: 7 }), d = newDrawing();
+    expect(s.places.get(0)!.sizes.base).toBeCloseTo(1.5 * base);
+    drawStrands(d, s, wideDesign.strands);
+    drawSliceBar(d, s, DEFAULT_GROUP_NAME);
+    const line = items(d, 'domains')[0]!, crossover = items(d, 'crossovers')[0]!, bar = items(d, 'sliceBar')[0]!;
+    expectNear(pointOf(line, 0), center(s, 0, 0, true));
+    expectNear(pointOf(line, 1), center(s, 0, 7, true));
+    expectNear(pointOf(crossover, 0), center(s, 0, 7, true));
+    expectNear(pointOf(crossover, 3), center(s, 1, 7, false));
+    expect(bar[0]).toBeCloseTo(center(s, 0, 7, true)[0], 3);
+    expect(bar[2]).toBeCloseTo(1.5 * base, 3);
+    // the extension starts at the 3' base of the last domain
+    expectNear(pointOf(items(d, 'domains')[2]!, 0), center(s, 1, 0, false));
+  });
+
   test('a strand on a hidden helix draws nothing', () => {
     const onZero = designOf(2, drawStrand(0, 0).to(8).build()), d = newDrawing();
     drawStrands(d, sceneOf(onZero, {}, new Set([1])), onZero.strands);
@@ -174,6 +196,21 @@ describe('selection', () => {
       expect(y).toBeLessThan(top);
       expect(top - y).toBeLessThan(20);
     }
+  });
+
+  test('the widths between major ticks are between them, also when the helix does not start at 0', () => {
+    const design = createDesign({
+      helices: createHelices(1, 'square').map((helix) => ({ ...helix, minOffset: -16, maxOffset: 16 })), grid: 'square', strands: [],
+    });
+    const s = sceneOf(design, { displayMajorTickWidths: true }), d = newDrawing();
+    drawHelices(d, s, new Set());
+    const ticks = items(d, 'helixMajorTicks').map((line) => line[0]!), widths = items(d, 'tickWidths').map((letter) => letter[0]!);
+    expect(ticks).toHaveLength(5); // at -16, -8, 0, 8 and 16
+    expect(widths).toHaveLength(4);
+    widths.forEach((x, i) => {
+      expect(x).toBeGreaterThan(ticks[i]!);
+      expect(x).toBeLessThan(ticks[i + 1]!);
+    });
   });
 
   test('crossovers on one helix in one direction have layers of their own', () => {

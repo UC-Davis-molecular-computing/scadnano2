@@ -30,7 +30,7 @@ import { partKey } from '../state/parts.ts';
 import { domainsBetween, domainsOf, end5p, strandsAt, type Address, type DomainEnd } from '../state/queries.ts';
 import type { EditAction } from '../actions.ts';
 import type { Drag } from '../view/canvas.svelte.ts';
-import { designBase, extensionEnds, sliceBarRect, type MainScene, type Preview } from '../view/drawMain.ts';
+import { extensionEnds, sliceBarRect, type MainScene, type Preview } from '../view/drawMain.ts';
 import { closestAddress } from '../view/pick.ts';
 import { settings } from '../view/settings.svelte.ts';
 import { app } from './store.svelte.ts';
@@ -94,10 +94,10 @@ function reselect(parts: readonly Part[]) {
  * go past the helices, they stay where they were; where they would land on other strands, they are gray.
  */
 export function dragStrands(scene: Scene, part: Part, pressed: Strand, at: Point): Drag {
-  const start = scene()!, design = start.design, base = designBase(design);
+  const start = scene()!, design = start.design;
   const extendHelices = settings.dynamicallyUpdateHelices;
   // as `to` below, so that a press past the end of a helix doesn't jump
-  const from = closestAddress(placesOf(start, new Set(domainsOf(pressed).map((d) => d.helix))), base, at, extendHelices);
+  const from = closestAddress(placesOf(start, new Set(domainsOf(pressed).map((d) => d.helix))), at, extendHelices);
   let moving: { strands: Strand[]; addresses: Address[]; ignored: ReadonlySet<Strand>; order: readonly number[] } | undefined;
   let failed = !from, current: { to: Address; fits: boolean } | undefined, refusal: string | undefined;
   return {
@@ -112,7 +112,7 @@ export function dragStrands(scene: Scene, part: Part, pressed: Strand, at: Point
         const order = design.groups.get(design.helices.get(from.helix)!.group)!.helicesViewOrder;
         moving = { strands, addresses, ignored: new Set(strands), order };
       }
-      const to = closestAddress(s.places.values(), base, p, extendHelices);
+      const to = closestAddress(s.places.values(), p, extendHelices);
       if (!to || (current && isSameAddress(to, current.to))) return;
       const move: StrandsMove = { strands: moving.strands, helicesViewOrder: moving.order, from, to, extendHelices };
       // past the helices, or onto a helix that is not there: it stays where it was
@@ -138,8 +138,8 @@ export function dragStrands(scene: Scene, part: Part, pressed: Strand, at: Point
  * of helices.
  */
 export function dragDomains(scene: Scene, part: Part, pressed: Domain, at: Point): Drag {
-  const start = scene()!, design = start.design, base = designBase(design);
-  const from = closestAddress(placesOf(start, new Set([pressed.helix])), base, at);
+  const start = scene()!, design = start.design;
+  const from = closestAddress(placesOf(start, new Set([pressed.helix])), at);
   let moving: { domains: Set<Domain>; strandOf: Map<Domain, Strand>; addresses: Address[] } | undefined;
   let failed = !from, current: { to: Address; fits: boolean; newDomains: ReadonlyMap<Domain, Domain> } | undefined;
   let refusal: string | undefined;
@@ -154,7 +154,7 @@ export function dragDomains(scene: Scene, part: Part, pressed: Domain, at: Point
         if (refusal) { failed = true; return; }
         moving = { domains: new Set(found.map((f) => f.domain)), strandOf: new Map(found.map((f) => [f.domain, f.strand])), addresses };
       }
-      const to = closestAddress(s.places.values(), base, p);
+      const to = closestAddress(s.places.values(), p);
       if (!to || (current && isSameAddress(to, current.to))) return;
       const placed = placeDomains(design, moving.domains, from, to);
       if (!placed) return;
@@ -184,12 +184,12 @@ function withEndAt({ end, domain, offset }: MovedEnd): Domain {
  * Each stops before the nearest end that is not moving, as `moveEnds` does.
  */
 export function dragEnds(scene: Scene, part: Part, at: Point): Drag {
-  const start = scene()!, design = start.design, base = designBase(design), places = placesOf(start, new Set([part.helix]));
-  const from = closestAddress(places, base, at);
+  const start = scene()!, design = start.design, places = placesOf(start, new Set([part.helix]));
+  const from = closestAddress(places, at);
   let ends: { part: Part; end: DomainEnd }[] | undefined, delta = 0, moved: MovedEnd[] = [];
   return {
     move(p) {
-      const to = closestAddress(places, base, p);
+      const to = closestAddress(places, p);
       if (!from || !to || edited(design)) return;
       if (!ends) {
         ends = movingParts(part, (q) => END_KINDS.includes(q.kind) && !isExtensionEnd(design, q))

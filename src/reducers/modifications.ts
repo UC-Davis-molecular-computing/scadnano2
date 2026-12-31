@@ -49,19 +49,30 @@ function withSameCode(design: Design, modification: Modification): Design {
   });
 }
 
+/** The first modification of the design of each kind with each vendor code, by `codeOf`. */
+function modificationsByCode(design: Design): ReadonlyMap<string, Modification> {
+  const byCode = new Map<string, Modification>();
+  for (const strand of design.strands) {
+    for (const mod of [strand.modification5p, strand.modification3p, ...strand.modificationsInt.values()]) {
+      if (mod && !byCode.has(codeOf(mod))) byCode.set(codeOf(mod), mod);
+    }
+  }
+  return byCode;
+}
+const codeOf = (mod: Modification): string => `${mod.location} ${mod.vendorCode}`;
+
+/** The design's modification of the same kind with the same vendor code, or `modification` itself if there is none. */
+export const currentModification = (design: Design, modification: Modification): Modification =>
+  modificationsByCode(design).get(codeOf(modification)) ?? modification;
+
 /**
  * The strands with each modification replaced by the design's modification of the same kind with the same vendor code,
  * if it has one, as saving and loading would do. For strands added to the design, such as pasted ones.
  */
 export function withModificationsOf(design: Design, strands: readonly Strand[]): readonly Strand[] {
-  const byCode = new Map<string, Modification>();
-  for (const strand of design.strands) {
-    for (const mod of [strand.modification5p, strand.modification3p, ...strand.modificationsInt.values()]) {
-      if (mod && !byCode.has(`${mod.location} ${mod.vendorCode}`)) byCode.set(`${mod.location} ${mod.vendorCode}`, mod);
-    }
-  }
+  const byCode = modificationsByCode(design);
   const own = <M extends Modification>(mod: M | undefined): M | undefined =>
-    mod && (byCode.get(`${mod.location} ${mod.vendorCode}`) as M | undefined) || mod;
+    mod && (byCode.get(codeOf(mod)) as M | undefined) || mod;
   return strands.map((strand) => {
     const changed: Strand = {
       ...strand, modification5p: own(strand.modification5p), modification3p: own(strand.modification3p),

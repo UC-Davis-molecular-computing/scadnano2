@@ -14,6 +14,7 @@
 import { geometryOfGroup } from '../geometry/layout.ts';
 import { assignDnaOrProblem, complementsFromBoundStrandsOrProblem } from '../reducers/dna.ts';
 import { baseIdxAt } from '../reducers/insertionsDeletions.ts';
+import { currentModification } from '../reducers/modifications.ts';
 import { reflectStrandsOrProblem } from '../reducers/reflect.ts';
 import { appReducer } from '../reducers/appReducer.ts';
 import {
@@ -438,20 +439,25 @@ async function addModification(strand: Strand, domain: Domain, end: Location | u
   const baseIdx = Math.max(0, Math.min(baseIdxAt(strand, domain, offset), baseIdxAt(strand, domain, offset5p(domain)) + dnaLength(domain) - 1));
   const locations = LOCATIONS.filter((l) => l === 'internal' || !strand.circular);
   const location: Location = end && !strand.circular ? end : 'internal', length = strandDnaLength(strand);
-  let filled = valuesOf(last.modification.get(location));
+  // As it is in the design now: it may have been edited since, and adding the old one would undo that for all strands.
+  const lastAt = (l: Location) => {
+    const mod = last.modification.get(l);
+    return mod && currentModification(app.state.design!, mod);
+  };
+  let filled = valuesOf(lastAt(location));
   const answer = await ask({
     title: 'add modification',
     fields: {
       location: choice('where', locations, location, "At the 5' or 3' ends, also on the strands whose ends of that kind are selected."),
-      ...modificationFields(last.modification.get(location)),
+      ...modificationFields(lastAt(location)),
       baseIdx: integer('index of the base', baseIdx, { min: 0, title: "The index of the DNA base at which to attach an internal modification, counted from 0 at the 5' end of the strand." }),
-      ...internalFields(last.modification.get('internal')),
+      ...internalFields(lastAt('internal')),
     },
     disabled: (v) => v.location !== 'internal' ? ['baseIdx', 'onBase', 'allowedBases'] : v.onBase ? [] : ['allowedBases'],
     update: (v, key) => {
       // what was last added there, unless the user has typed something
       if (key !== 'location' || Object.entries(filled).some(([k, value]) => v[k as keyof typeof filled] !== value)) return {};
-      return filled = valuesOf(last.modification.get(v.location as Location));
+      return filled = valuesOf(lastAt(v.location as Location));
     },
     problem: (v) => modificationProblem(v.location as Location, v)
       ?? (v.location === 'internal' && v.baseIdx >= length ? `The index must be less than ${length}, the number of bases of the strand.` : undefined),

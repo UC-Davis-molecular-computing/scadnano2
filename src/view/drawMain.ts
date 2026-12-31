@@ -1,8 +1,10 @@
 // What the main view draws, following the Dart version's SVG. Positions are in its units (about 10 per base, y down).
+// Unlike there, everything on a helix is measured with the geometry of the helix's group, so that strands are over their
+// bases (scadnano#1276).
 // Each function appends items to a Drawing; see canvas.svelte.ts for when they run.
 
 import { fromQuadratic, Polyline, pushCubic, samplePath, type Cubic } from '../geometry/curves.ts';
-import { baseCenter, NM_TO_SVG, sizesOf, sliceBarOffset, type HelixPlace, type Point } from '../geometry/layout.ts';
+import { baseCenter, NM_TO_SVG, sliceBarOffset, type HelixPlace, type Point } from '../geometry/layout.ts';
 import type { Design, Domain, Extension, Loopout, Modification, Strand, Substrand } from '../state/design.ts';
 import { basePairs, dnaByOffset, dnaMismatches, domainNameMismatches } from '../state/pairing.ts';
 import { findParts, partKey, partsOf, type Part, type PartOfStrand } from '../state/parts.ts';
@@ -69,9 +71,9 @@ export function drawHelices(d: D, { design, places, settings }: MainScene, selec
       const widths = new Map<number, number>();
       for (let i = 0; i + 1 < ticks.length; i++) widths.set((ticks[i]! + ticks[i + 1]!) / 2, ticks[i + 1]! - ticks[i]!);
       const style = { font: 'sans', size: settings.majorTickWidthFontSize, baseline: 'hanging' } as const;
-      // the Dart version adds the helix's x here, which moves them when the smallest offset is not 0
+      // between their ticks; the Dart version moves them when the smallest offset or z is not 0 (scadnano#898)
       for (const [mid, width] of widths) {
-        text(d.items('tickWidths'), String(width), ...toPage(place, [place.x + mid * base, y + height + below]), style, { angle });
+        text(d.items('tickWidths'), String(width), ...toPage(place, [mid * base, y + height + below]), style, { angle });
       }
     }
     if (settings.showHelixCircles) {
@@ -86,9 +88,6 @@ export function drawHelices(d: D, { design, places, settings }: MainScene, selec
 }
 
 // ---- Strands
-
-/** The base width that the Dart version uses for most parts of strands: that of the design, not of the group. */
-export const designBase = (design: Design): number => sizesOf(design.geometry).base;
 
 const colorOf = (substrand: Substrand, strand: Strand) => rgb(substrand.color ?? strand.color);
 
@@ -168,7 +167,7 @@ export function drawStrands(d: D, scene: MainScene, strands: readonly Strand[]) 
 }
 
 function drawStrand(d: D, scene: MainScene, strand: Strand, look: LineLook, which: Which) {
-  const { design, places } = scene, base = designBase(design), ss = strand.substrands, last = ss.length - 1;
+  const { places } = scene, ss = strand.substrands, last = ss.length - 1;
   if (ss.length === 0) return;
   ss.forEach((substrand, i) => {
     const color = look.color ?? colorOf(substrand, strand);
@@ -176,7 +175,7 @@ function drawStrand(d: D, scene: MainScene, strand: Strand, look: LineLook, whic
       const place = places.get(substrand.helix);
       if (!place) return;
       if (which.substrand(i)) {
-        const [start, end] = domainLine(place, base, substrand, i === last && !strand.circular);
+        const [start, end] = domainLine(place, substrand, i === last && !strand.circular);
         d.add(look.lines, color, (out) => out.push(...start, ...end));
       }
       for (const { offset } of substrand.insertions) {
@@ -206,7 +205,8 @@ function drawStrand(d: D, scene: MainScene, strand: Strand, look: LineLook, whic
 }
 
 /** The line of a domain, on the page, from its 5' base to its 3' base. */
-export function domainLine(place: HelixPlace, base: number, domain: Domain, hasEnd3p: boolean): [Point, Point] {
+export function domainLine(place: HelixPlace, domain: Domain, hasEnd3p: boolean): [Point, Point] {
+  const { base } = place.sizes;
   const start = baseCenter(place.y, base, offset5p(domain), domain.forward);
   const end = baseCenter(place.y, base, offset3p(domain), domain.forward);
   // so that the round end of the line doesn't stick out of the 3' end's triangle
@@ -230,11 +230,11 @@ export function crossovers(strand: Strand): [Domain, Domain, number][] {
 }
 
 /** On the page. Undefined if a helix is not shown. */
-export function crossoverCurve({ design, places }: MainScene, prev: Domain, next: Domain): Cubic | undefined {
+export function crossoverCurve({ places }: MainScene, prev: Domain, next: Domain): Cubic | undefined {
   const a = places.get(prev.helix), b = places.get(next.helix);
   if (!a || !b) return undefined;
   if (a.group === b.group) {
-    const base = designBase(design), { helixDistance } = sizesOf(design.geometry);
+    const { base, helixDistance } = a.sizes;
     const start = baseCenter(a.y, base, offset3p(prev), prev.forward), end = baseCenter(b.y, base, offset5p(next), next.forward);
     const distance = Math.abs((a.y - b.y) / helixDistance), fromBelow = a.y > b.y;
     const vx = end[0] - start[0], vy = end[1] - start[1];
@@ -252,24 +252,24 @@ export function crossoverCurve({ design, places }: MainScene, prev: Domain, next
 }
 
 /** The curve of a loopout, on the page, from the 3' end of `prev` to the 5' end of `next`. Undefined if a helix is not shown. */
-export function loopoutCurve({ design, places, settings }: MainScene, prev: Domain, next: Domain, n: number): Cubic | undefined {
+export function loopoutCurve({ places, settings }: MainScene, prev: Domain, next: Domain, n: number): Cubic | undefined {
   const a = places.get(prev.helix), b = places.get(next.helix);
   if (!a || !b) return undefined;
   if (a.group !== b.group) {
-    const base = designBase(design);
-    const p = toPage(a, baseCenter(a.y, base, offset3p(prev), prev.forward)), q = toPage(b, baseCenter(b.y, base, offset5p(next), next.forward));
-    const w = 2 * sigmoid(n) * base, h = 10 * sigmoid(n - 3) * base;
+    const p = toPage(a, baseCenter(a.y, a.sizes.base, offset3p(prev), prev.forward));
+    const q = toPage(b, baseCenter(b.y, b.sizes.base, offset5p(next), next.forward));
+    const w = 2 * sigmoid(n), h = 10 * sigmoid(n - 3);
     const turn = ([x, y]: Point, [ox, oy]: Point, angle: number): Point =>
       [ox + (x - ox) * Math.cos(angle) - (y - oy) * Math.sin(angle), oy + (x - ox) * Math.sin(angle) + (y - oy) * Math.cos(angle)];
-    return [p, turn([p[0] + w, p[1] + h], p, a.placement.angle), turn([q[0] + w, q[1] - h], q, b.placement.angle), q];
+    return [p, turn([p[0] + w * a.sizes.base, p[1] + h * a.sizes.base], p, a.placement.angle), turn([q[0] + w * b.sizes.base, q[1] - h * b.sizes.base], q, b.placement.angle), q];
   }
-  const pBase = a.sizes.base, nBase = b.sizes.base;
-  const p = baseCenter(a.y, pBase, offset3p(prev), prev.forward), q = baseCenter(b.y, nBase, offset5p(next), next.forward);
+  const { base } = a.sizes;
+  const p = baseCenter(a.y, base, offset3p(prev), prev.forward), q = baseCenter(b.y, base, offset5p(next), next.forward);
   const sameHelix = prev.helix === next.helix;
   if (sameHelix && prev.forward === next.forward) {
     const leftIsPrev = offset3p(prev) < offset5p(next), [left, right] = leftIsPrev ? [p, q] : [q, p];
-    const h = 3 * sigmoid(n - 1) * pBase, length = settings.showDomainNames ? n : n - 5;
-    const w = 2 * Math.cbrt(right[0] - left[0]) * sigmoid(length) * pBase, y = left[1] + (prev.forward ? -h : h);
+    const h = 3 * sigmoid(n - 1) * base, length = settings.showDomainNames ? n : n - 5;
+    const w = 2 * Math.cbrt(right[0] - left[0]) * sigmoid(length) * base, y = left[1] + (prev.forward ? -h : h);
     let c1: Point = [left[0] - w, y], c2: Point = [right[0] + w, y];
     if (!leftIsPrev) [c1, c2] = [c2, c1];
     return [toPage(a, p), toPage(a, c1), toPage(a, c2), toPage(a, q)];
@@ -277,22 +277,19 @@ export function loopoutCurve({ design, places, settings }: MainScene, prev: Doma
   const topIsPrev = !(a.y > b.y || (sameHelix && !prev.forward)), top = topIsPrev ? prev : next;
   const topOffset = topIsPrev ? offset3p(prev) : offset5p(next);
   const [w, h] = sameHelix
-    ? [1.5 * sigmoid(n - 1) * pBase, (settings.showDomainNames ? 10 * sigmoid(n) : 10 * sigmoid(n - 5)) * pBase]
-    : [2 * sigmoid(n) * pBase, 10 * sigmoid(n - 3) * pBase];
+    ? [1.5 * sigmoid(n - 1) * base, (settings.showDomainNames ? 10 * sigmoid(n) : 10 * sigmoid(n - 5)) * base]
+    : [2 * sigmoid(n) * base, 10 * sigmoid(n - 3) * base];
   const dx = topOffset === top.end - 1 ? w : -w;
   const c1: Point = [p[0] + dx, p[1] + (topIsPrev ? -h : h)], c2: Point = [q[0] + dx, q[1] + (topIsPrev ? h : -h)];
   return [toPage(a, p), toPage(a, c1), toPage(a, c2), toPage(a, q)];
 }
 
-/**
- * Where an extension joins its domain, and its free end, on the page and in its group's coordinates. `base` is the base
- * width used for the joint. Undefined if its helix is not shown.
- */
-export function extensionEnds({ design, places }: MainScene, strand: Strand, i: number, base = designBase(design)) {
+/** Where an extension joins its domain, and its free end, on the page and in its group's coordinates. Undefined if its helix is not shown. */
+export function extensionEnds({ places }: MainScene, strand: Strand, i: number) {
   const extension = strand.substrands[i] as Extension, is5p = i === 0;
   const adjacent = strand.substrands[is5p ? 1 : i - 1] as Domain, place = places.get(adjacent.helix);
   if (!place) return undefined;
-  const attached = baseCenter(place.y, base, is5p ? offset5p(adjacent) : offset3p(adjacent), adjacent.forward);
+  const attached = baseCenter(place.y, place.sizes.base, is5p ? offset5p(adjacent) : offset3p(adjacent), adjacent.forward);
   const angle = extension.displayAngle * DEGREES, length = extension.displayLength * NM_TO_SVG;
   let dx = length * Math.cos(angle), dy = length * Math.sin(angle);
   if (adjacent.forward) dy = -dy;
@@ -318,11 +315,11 @@ const visibleEnds = (strand: Strand): EndAt[] => [{ i: 0, is5p: true }, { i: str
  * extension), and for a 3' end the corners of its triangle on the page. Undefined if its helix is not shown.
  */
 export function endShape(scene: MainScene, strand: Strand, { i, is5p }: EndAt) {
-  const { design, places } = scene, base = designBase(design), substrand = strand.substrands[i];
+  const substrand = strand.substrands[i];
   let end: { place: HelixPlace; at: Point; forward: boolean; rotation: number } | undefined;
   if (substrand?.type === 'domain') {
-    const place = places.get(substrand.helix);
-    if (place) end = { place, at: baseCenter(place.y, base, is5p ? offset5p(substrand) : offset3p(substrand), substrand.forward), forward: substrand.forward, rotation: 0 };
+    const place = scene.places.get(substrand.helix);
+    if (place) end = { place, at: baseCenter(place.y, place.sizes.base, is5p ? offset5p(substrand) : offset3p(substrand), substrand.forward), forward: substrand.forward, rotation: 0 };
   } else if (substrand?.type === 'extension') {
     const e = extensionEnds(scene, strand, i);
     if (e) {
@@ -420,11 +417,11 @@ export function drawDna(d: D, scene: MainScene, strands: readonly Strand[]) {
 const DNA = { font: 'mono', size: 12, baseline: 'ideographic' } as const;
 
 function drawStrandDna(d: D, scene: MainScene, strand: Strand) {
-  const { design, places, settings } = scene, out = d.items('dna'), rightSideUp = settings.displayReverseDnaRightSideUp;
+  const { places, settings } = scene, out = d.items('dna'), rightSideUp = settings.displayReverseDnaRightSideUp;
   strand.substrands.forEach((substrand, i) => {
     if (substrand.type === 'domain') {
       const place = places.get(substrand.helix);
-      if (place) drawDomainDna(out, design, place, substrand, rightSideUp);
+      if (place) drawDomainDna(out, place, substrand, rightSideUp);
     } else if (substrand.type === 'loopout') {
       const prev = strand.substrands[i - 1] as Domain, next = strand.substrands[i + 1] as Domain, place = places.get(prev.helix);
       const curve = loopoutCurve(scene, prev, next, substrand.numBases);
@@ -444,18 +441,18 @@ function drawStrandDna(d: D, scene: MainScene, strand: Strand) {
 }
 
 /** One letter per base, spread over the domain as SVG's textLength does, and the letters of insertions on their loops. */
-function drawDomainDna(out: number[], design: Design, place: HelixPlace, domain: Domain, rightSideUp: boolean) {
-  const groupBase = place.sizes.base, bases = dnaByOffset(domain);
+function drawDomainDna(out: number[], place: HelixPlace, domain: Domain, rightSideUp: boolean) {
+  const base = place.sizes.base, bases = dnaByOffset(domain);
   let letters = bases.map(({ letters }) => letters.length === 1 ? letters : ' ').join('');
   const reverse = !domain.forward && rightSideUp;
   if (reverse) letters = [...letters].reverse().join('');
-  const pos = baseCenter(place.y, designBase(design), offset5p(domain), domain.forward);
-  const n = domain.end - domain.start, length = groupBase * (n - 0.342), xAdjust = -groupBase * 0.32;
+  const pos = baseCenter(place.y, base, offset5p(domain), domain.forward);
+  const n = domain.end - domain.start, length = base * (n - 0.342), xAdjust = -base * 0.32;
   // all letters of the monospaced font are equally wide
   const charWidth = 0.55 * DNA.size, step = n > 1 ? (length - charWidth) / (n - 1) : 0;
   const upsideDown = !domain.forward && !rightSideUp;
   const x = reverse ? pos[0] - xAdjust - length : pos[0] + xAdjust;
-  const y = reverse ? pos[1] + groupBase + 0.75 * groupBase : pos[1] - 0.25 * groupBase;
+  const y = reverse ? pos[1] + base + 0.75 * base : pos[1] - 0.25 * base;
   let first: Point = [x + charWidth / 2, y];
   // the Dart version turns the text of a reverse domain by 180 degrees about its 5' base
   if (upsideDown) first = [2 * pos[0] - first[0], 2 * pos[1] - first[1]];
@@ -465,7 +462,7 @@ function drawDomainDna(out: number[], design: Design, place: HelixPlace, domain:
     const n = inserted.length - 1, s = reverse ? [...inserted].reverse().join('') : inserted;
     const path = new Polyline(samplePath(insertionLoop(place, domain, offset, rightSideUp)));
     const style = { ...DNA, size: Math.max(6, 12 - (n - 1)), letterSpacing: tightSpacing(n), baseline: reverse ? 'hanging' : 'ideographic' } as const;
-    textOnPath(out, s, path, style, 0.1 * groupBase);
+    textOnPath(out, s, path, style, 0.1 * base);
   }
 }
 
@@ -499,8 +496,7 @@ export function modificationsOf(scene: MainScene, strand: Strand): ModificationA
     const base = place.sizes.base;
     let pos = baseCenter(place.y, base, offset, domain.forward);
     if (extensionIndex !== undefined) {
-      // where the extension ends, but measured with the group's geometry, as the Dart version does for modifications
-      const e = extensionEnds(scene, strand, extensionIndex, base);
+      const e = extensionEnds(scene, strand, extensionIndex);
       if (e) pos = e.freeLocal;
     }
     result.push({ kind, ...(baseIdx !== undefined && { baseIdx }), modification, place, at: [pos[0] + shift * base, pos[1]], forward: domain.forward });
@@ -701,13 +697,14 @@ export interface PlacedText {
 
 /** The names and labels of a strand and its domains, which are drawn by their domains. */
 export function domainTexts(scene: MainScene, strand: Strand): PlacedText[] {
-  const { design, places, settings: s } = scene, base = designBase(design), result: PlacedText[] = [];
+  const { places, settings: s } = scene, result: PlacedText[] = [];
   // rows of other text between the domain and this text, as the Dart version counts them, whether or not there is any
   const rows = (...shown: boolean[]) => shown.filter(Boolean).length;
   /** Above the middle of a forward domain, or below a reverse one. */
   const onDomain = (domain: Domain, str: string, size: number, row: number) => {
     const place = places.get(domain.helix);
     if (!place) return;
+    const { base } = place.sizes;
     const start = baseCenter(place.y, base, domain.start, domain.forward), end = baseCenter(place.y, base, domain.end - 1, domain.forward);
     const dy = (0.7 + row) * base;
     result.push({
@@ -732,7 +729,7 @@ export function domainTexts(scene: MainScene, strand: Strand): PlacedText[] {
 }
 
 function drawStrandNames(d: D, scene: MainScene, strand: Strand) {
-  const { design, settings: s } = scene, base = designBase(design);
+  const { settings: s } = scene;
   for (const { str, at, style, angle, dy } of domainTexts(scene, strand)) text(d.items('names'), str, ...at, style, { angle, dy });
   strand.substrands.forEach((substrand, i) => {
     if (substrand.type === 'domain') return;
@@ -742,35 +739,38 @@ function drawStrandNames(d: D, scene: MainScene, strand: Strand) {
     ];
     for (const [show, str, row] of named) {
       if (!show || str === undefined) continue;
-      const path = pathOf(scene, strand, i);
+      const found = pathOf(scene, strand, i);
       // to the left of the path's direction, so above a path going right
-      if (path) textOnPath(d.items('pathNames'), str, path, { font: 'sans', size: s.domainNameFontSize, baseline: 'ideographic' }, -0.1 * base - base * row);
+      if (found) textOnPath(d.items('pathNames'), str, found.path, { font: 'sans', size: s.domainNameFontSize, baseline: 'ideographic' }, -(0.1 + row) * found.base);
     }
   });
 }
 
-/** The path of a loopout or extension, from its 5' to its 3' end, as text follows it. Undefined if a helix is not shown. */
-function pathOf(scene: MainScene, strand: Strand, i: number): Polyline | undefined {
+/**
+ * The path of a loopout or extension, from its 5' to its 3' end, as text follows it, and the base width where it starts.
+ * Undefined if a helix is not shown.
+ */
+function pathOf(scene: MainScene, strand: Strand, i: number): { readonly path: Polyline; readonly base: number } | undefined {
   const substrand = strand.substrands[i]!;
   if (substrand.type === 'loopout') {
-    const curve = loopoutCurve(scene, strand.substrands[i - 1] as Domain, strand.substrands[i + 1] as Domain, substrand.numBases);
-    return curve && new Polyline(samplePath([curve], 65));
+    const prev = strand.substrands[i - 1] as Domain;
+    const curve = loopoutCurve(scene, prev, strand.substrands[i + 1] as Domain, substrand.numBases);
+    return curve && { path: new Polyline(samplePath([curve], 65)), base: scene.places.get(prev.helix)!.sizes.base };
   }
   const e = extensionEnds(scene, strand, i);
   if (!e) return undefined;
   const [from, to] = e.is5p ? [e.free, e.attached] : [e.attached, e.free];
-  return new Polyline([...from, ...to]);
+  return { path: new Polyline([...from, ...to]), base: e.place.sizes.base };
 }
 
 /** The number of bases of each loopout and extension, just to the right of its path. */
 export function drawLengths(d: D, scene: MainScene, strands: readonly Strand[]) {
   if (!scene.settings.showLoopoutExtensionLengths) return;
-  const base = designBase(scene.design);
   for (const strand of strands) {
     strand.substrands.forEach((substrand, i) => {
       if (substrand.type === 'domain') return;
-      const path = pathOf(scene, strand, i);
-      if (path) textOnPath(d.items('lengths'), String((substrand as Loopout | Extension).numBases), path, { font: 'mono', size: 9, baseline: 'hanging' }, 0.1 * base);
+      const found = pathOf(scene, strand, i);
+      if (found) textOnPath(d.items('lengths'), String((substrand as Loopout | Extension).numBases), found.path, { font: 'mono', size: 9, baseline: 'hanging' }, 0.1 * found.base);
     });
   }
 }
@@ -786,8 +786,7 @@ export function sliceBarRect({ design, places, settings }: MainScene, groupName:
   const offset = sliceBarOffset(design, groupName, settings.sliceBarOffset);
   const shown = [...places.values()].filter((p) => p.helix.group === groupName);
   if (offset === undefined || shown.length === 0) return undefined;
-  // the Dart version measures it with the design's geometry
-  const { base, helixRadius } = sizesOf(design.geometry);
+  const { base, helixRadius } = shown[0]!.sizes;
   const minY = Math.min(...shown.map((p) => p.y)), maxY = Math.max(...shown.map((p) => p.y));
   return { place: shown[0]!, offset, base, left: offset * base, top: minY - helixRadius + base, width: base, height: maxY - minY + 2 * helixRadius };
 }
@@ -918,7 +917,7 @@ const NOTHING_BUT_LINES: Which = { substrand: () => true, crossover: () => true,
 export function drawPreview(
   d: D, scene: MainScene, { strands = [], domains = [], ends = [], extensions = [], lines = [], curves = [], helices, allowed }: Preview,
 ) {
-  const base = designBase(scene.design), gray = allowed ? undefined : LIGHT_GRAY;
+  const gray = allowed ? undefined : LIGHT_GRAY;
   for (const strand of strands) {
     // one color for the whole strand, as the Dart version draws it as one path
     const look = movingLook(gray ?? rgb(strand.color));
@@ -927,7 +926,7 @@ export function drawPreview(
   }
   for (const { domain, strand } of domains) {
     const place = scene.places.get(domain.helix);
-    if (place) d.add('movingLines', gray ?? colorOf(domain, strand), (out) => out.push(...domainLine(place, base, domain, false).flat()));
+    if (place) d.add('movingLines', gray ?? colorOf(domain, strand), (out) => out.push(...domainLine(place, domain, false).flat()));
   }
   for (const { strand, end } of ends) drawEnds(d, scene, strand, [end], movingLook(gray));
   for (const { strand, i } of extensions) {

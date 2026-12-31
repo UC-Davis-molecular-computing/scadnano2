@@ -63,8 +63,6 @@ export interface HelixPlace {
   readonly sizes: Sizes;
   /** Top edge of the helix, in its group's coordinates. Its left edge is at offset 0, not at its smallest offset. */
   readonly y: number;
-  /** As in the Dart version, used only for the widths between major ticks: z of its position, in SVG units. */
-  readonly x: number;
 }
 
 /**
@@ -88,16 +86,13 @@ export function placeHelices(design: Design, shown?: ReadonlySet<number>, invert
         y = previous.y + Math.hypot(position.x - before.x, position.y - before.y) * NM_TO_SVG;
       }
       previous = { helix, y };
-      places.set(idx, { helix, group, placement, sizes, y: invertY ? -y : y, x: position.z * NM_TO_SVG });
+      places.set(idx, { helix, group, placement, sizes, y: invertY ? -y : y });
     }
   }
   return places;
 }
 
-/**
- * Center of a base in its group's coordinates, as `svg_base_pos` in the Dart version. `base` is the base width of the
- * geometry that the Dart version uses for this part, which is not always that of the group.
- */
+/** Center of a base in its group's coordinates, as `svg_base_pos` in the Dart version. `base` is the base width of the group. */
 export const baseCenter = (y: number, base: number, offset: number, forward: boolean, rowHeight = base): Point =>
   [base / 2 + offset * base, y + rowHeight / 2 + (forward ? 0 : rowHeight)];
 

@@ -8,7 +8,7 @@ import type { Action } from '../src/actions.ts';
 import { dragging } from '../src/app/drags.svelte.ts';
 import { handleKey } from '../src/app/keys.ts';
 import { mainPointer, sidePointer } from '../src/app/mouse.ts';
-import { cancelPencil, pencil, pencilPreview, verticalCrossovers } from '../src/app/pencil.svelte.ts';
+import { cancelPencil, pencil, pencilPreview, verticalCrossoverAt, verticalCrossovers } from '../src/app/pencil.svelte.ts';
 import { app } from '../src/app/store.svelte.ts';
 import type { Cubic } from '../src/geometry/curves.ts';
 import { baseCenter, geometryOfGroup, NM_TO_SVG, placeHelices, type Point } from '../src/geometry/layout.ts';
@@ -18,7 +18,7 @@ import { STAPLE_COLORS, type Design, type Domain, type Grid, type HelixGroup, ty
 import type { EditMode } from '../src/state/editModes.ts';
 import { helixPosition, type DomainEnd } from '../src/state/queries.ts';
 import type { Drag } from '../src/view/canvas.svelte.ts';
-import { crossoverCurve, designBase, extensionEnds, type MainScene } from '../src/view/drawMain.ts';
+import { crossoverCurve, extensionEnds, type MainScene } from '../src/view/drawMain.ts';
 import { newHelixSpot, sideCircles } from '../src/view/drawSide.ts';
 import { addressUnder, curveDistance } from '../src/view/pick.ts';
 import { settings } from '../src/view/settings.svelte.ts';
@@ -138,7 +138,7 @@ const along = ([p0, p1, p2, p3]: Cubic, t: number): Point => {
 const middle = (curve: Cubic): Point => along(curve, 0.5);
 /** The points of a curve, a tenth apart, that are over a row of a helix with no domain at that base. */
 const overEmptyRows = (curve: Cubic): Point[] => Array.from({ length: 9 }, (_, k) => along(curve, (k + 1) / 10)).filter((p) => {
-  const address = addressUnder(current().places.values(), designBase(app.state.design!), p);
+  const address = addressUnder(current().places.values(), p);
   return address && !strands().some((strand) => domainsOf(strand).some((d) =>
     d.helix === address.helix && d.forward === address.forward && d.start <= address.offset && address.offset < d.end));
 });
@@ -797,11 +797,48 @@ describe('faint crossovers between helices next to each other', () => {
     expect(actions).toEqual([{ type: 'joinStrandsByCrossover', firstEnd: end(0, 5, true, true), secondEnd: end(1, 5, false, false) }]);
   });
 
-  test('a click where one covers an end goes to it, not to the end', () => {
+  test('one can be clicked right up to the ends that it joins, but a click on an end starts a crossover', () => {
+    const { curve } = verticalCrossovers(current()).find(({ top }) => top.helix === 0)!; // from V to W
+    for (const point of [curve[0], curve[3]]) {
+      const [x, y] = point, toOther = point === curve[0] ? Math.sign(curve[3][1] - y) : Math.sign(curve[0][1] - y);
+      for (const dy of [-2, 0, 2]) expect(verticalCrossoverAt(current(), [x, y + dy], 0), `${dy}`).toBeUndefined();
+      expect(verticalCrossoverAt(current(), [x, y + 6 * toOther], 0)).toBeDefined();
+      hover(point);
+      expect(pencilPreview(current())).toBeUndefined();
+    }
     const actions = watchDispatch();
-    click(at(0, 5, true)); // V's 5' end, where the faint crossover to W ends
+    click(at(0, 5, true));
+    expect(actions).toEqual([]);
+    expect(pencil.pending).toMatchObject({ from: end(0, 5, true, true) });
+    click(at(1, 5, false));
     expect(actions).toEqual([{ type: 'joinStrandsByCrossover', firstEnd: end(0, 5, true, true), secondEnd: end(1, 5, false, false) }]);
-    expect(pencil.pending).toBeUndefined();
+  });
+
+  test('a click on an end that a faint crossover of other strands passes over starts a crossover there', () => {
+    // at a blunt edge of two helices, that of the outer rows passes over the ends of the inner ones
+    const strandsAtEdge = [drawStrand(0, 8).to(24).build(), drawStrand(1, 24).to(8).build(), drawStrand(0, 24).to(8).build(), drawStrand(1, 8).to(24).build()];
+    for (const strands of [strandsAtEdge, [...strandsAtEdge].reverse()]) {
+      for (const [helix, forward] of [[0, true], [0, false], [1, true], [1, false]] as const) for (const offset of [8, 23]) {
+        start(createDesign({ helices: createHelices(2, 'square').map((helix) => ({ ...helix, maxOffset: 30 })), grid: 'square', strands }));
+        const before = app.state.design;
+        click(at(helix, offset, forward));
+        expect(app.state.design).toBe(before);
+        expect(pencil.pending?.from).toMatchObject({ helix, forward, offset });
+        cancelPencil();
+      }
+    }
+  });
+
+  test('a raster scaffold is linked by clicks on the middle of one end and then the other', () => {
+    start(createDesign({
+      helices: createHelices(4, 'square').map((helix) => ({ ...helix, maxOffset: 64 })), grid: 'square',
+      strands: [0, 1, 2, 3].map((helix) => helix % 2 === 0 ? drawStrand(helix, 4).to(60).build() : drawStrand(helix, 60).to(4).build()),
+    }));
+    for (const [helix, offset] of [[0, 59], [1, 4], [2, 59]] as const) {
+      click(at(helix, offset, helix % 2 === 0));
+      click(at(helix + 1, offset, helix % 2 !== 0));
+    }
+    expect(strands().map(shape)).toEqual([[[0, true, 4, 60], [1, false, 4, 60], [2, true, 4, 60], [3, false, 4, 60]]]);
   });
 
   test('a press on one starts no strand, also where it passes over an empty row', () => {

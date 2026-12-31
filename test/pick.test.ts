@@ -70,7 +70,7 @@ test('a turned and moved group is picked where it is drawn', () => {
   const hits = pick(s, moved.strands, p, 0);
   expect(hits.map((hit) => hit.parts[0]!.kind)).toEqual(['domain']);
   expect(hits[0]!.offset).toBe(6);
-  expect(offsetAt(place, place.sizes.base, p)).toBe(6);
+  expect(offsetAt(place, p)).toBe(6);
 });
 
 test('a box selects what is entirely inside it, or with intersect, what it touches', () => {

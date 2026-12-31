@@ -14,6 +14,7 @@
 // - The line of a crossover being drawn starts at the end on its own helix, also in another helix group.
 // - No faint crossover is offered next to an extension or on a circular strand, where the Dart version offers one that
 //   then does nothing or opens the circle.
+// - A click on an end always starts a crossover there, or ends one, also where a faint crossover starts.
 // - Loading a design, undo, or any other change of the design stops drawing a crossover, which the Dart version keeps
 //   and then finishes from whatever end is at the same place.
 // - In the side view, a new helix goes to the grid position nearest to the pointer. The Dart version rounds to a
@@ -24,12 +25,12 @@ import { baseCenter, type Point } from '../geometry/layout.ts';
 import type { EditAction } from '../actions.ts';
 import { createStrand } from '../state/createDesign.ts';
 import { STAPLE_COLORS, type Design, type Domain, type Strand } from '../state/design.ts';
-import type { Part } from '../state/parts.ts';
+import type { Part, PartKind } from '../state/parts.ts';
 import { domainsBetween, domainsOf, end3p, end5p, type Address, type DomainEnd } from '../state/queries.ts';
 import type { Drag } from '../view/canvas.svelte.ts';
-import { crossoverCurve, designBase, toPage, type MainScene, type Preview } from '../view/drawMain.ts';
+import { crossoverCurve, toPage, type MainScene, type Preview } from '../view/drawMain.ts';
 import { newHelixSpot, sideCircleAt } from '../view/drawSide.ts';
-import { curveDistance } from '../view/pick.ts';
+import { curveDistance, pick } from '../view/pick.ts';
 import { settings } from '../view/settings.svelte.ts';
 import type { RGB } from '../view/gpu.ts';
 import { rgb } from '../view/style.ts';
@@ -69,6 +70,8 @@ import.meta.hot?.dispose(unsubscribe);
 
 /** Stops drawing a crossover. */
 export function cancelPencil() { pencil.pending = undefined; }
+
+const END_KINDS: ReadonlySet<PartKind> = new Set(['strandEnd5p', 'strandEnd3p', 'domainEnd5p', 'domainEnd3p']);
 
 const isOn = (): boolean => app.state.editModes.has('pencil');
 
@@ -121,11 +124,17 @@ export function verticalCrossovers(scene: MainScene): readonly VerticalCrossover
 
 const key = ({ helix, offset, forward }: Address): string => `${helix} ${offset} ${forward}`;
 
-/** The faint crossover under a point on the page, if the pencil offers them now. */
+/**
+ * The faint crossover under a point on the page, if the pencil offers them now. Not on an end, whether the crossover joins
+ * it or only passes over it: a click there starts a crossover, and a click on another end then ends it. In the Dart version
+ * the faint crossover covers half of the ends it joins, so that the second click can be on a crossover that the first made.
+ */
 export function verticalCrossoverAt(scene: MainScene, p: Point, slop: number): VerticalCrossover | undefined {
   if (!isOn() || pencil.pending) return undefined;
   // as wide as the strands, as in the Dart version, where it is drawn on top of them
-  return verticalCrossovers(scene).findLast(({ curve }) => curveDistance(curve, p) <= scene.settings.strokeWidth / 2 + slop);
+  const found = verticalCrossovers(scene).findLast(({ curve }) => curveDistance(curve, p) <= scene.settings.strokeWidth / 2 + slop);
+  const isOnEnd = found && pick(scene, scene.design.strands, p, slop).some(({ parts }) => END_KINDS.has(parts[0]!.kind));
+  return isOnEnd ? undefined : found;
 }
 
 export function joinByVerticalCrossover({ top, bottom }: VerticalCrossover) {
@@ -137,7 +146,7 @@ export function joinByVerticalCrossover({ top, bottom }: VerticalCrossover) {
 /** The middle of the base of an end, on the page; undefined if its helix is not shown. */
 function centerOf(scene: MainScene, { helix, offset, forward }: DomainEnd): Point | undefined {
   const place = scene.places.get(helix);
-  return place && toPage(place, baseCenter(place.y, designBase(scene.design), offset, forward));
+  return place && toPage(place, baseCenter(place.y, place.sizes.base, offset, forward));
 }
 
 const MOVE_TO_SAME_STRAND = 'Creating a circular strand by moving an existing crossover or loopout is not supported yet. '
@@ -150,8 +159,7 @@ const MOVE_TO_SAME_STRAND = 'Creating a circular strand by moving an existing cr
  */
 export function clickEnd(scene: MainScene, part: Part): boolean {
   const { design } = scene;
-  const isEnd = part.kind === 'strandEnd5p' || part.kind === 'strandEnd3p' || part.kind === 'domainEnd5p' || part.kind === 'domainEnd3p';
-  if (!isEnd) return false;
+  if (!END_KINDS.has(part.kind)) return false;
   // the free end of an extension does nothing, as in the Dart version
   if (isExtensionEnd(design, part)) return true;
   const at = domainsBetween(design, part.helix, part.forward, part.offset, part.offset + 1)[0];
@@ -209,7 +217,7 @@ function linkerAt(strand: Strand, i: number, is5p: boolean): { fixedEnd: DomainE
  * the ends of the helix, unless "dynamically update helices" is on.
  */
 export function dragNewStrand(scene: () => MainScene | undefined, start: Address): Drag {
-  const s0 = scene()!, design = s0.design, base = designBase(design), place = s0.places.get(start.helix)!, helix = place.helix;
+  const s0 = scene()!, design = s0.design, place = s0.places.get(start.helix)!, { helix, sizes: { base } } = place;
   const extend = settings.dynamicallyUpdateHelices;
   const row = design.strands.flatMap(domainsOf).filter((d) => d.helix === helix.idx && d.forward === start.forward);
   const low = Math.max(extend ? -Infinity : helix.minOffset, ...row.filter((d) => d.end <= start.offset).map((d) => d.end));
