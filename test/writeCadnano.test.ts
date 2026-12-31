@@ -55,7 +55,7 @@ test('a domain of one base is written only where cadnano can read it', () => {
 const positions = (design: Design) => written(design).vstrands.map(({ num, row, col }) => [num, row, col]);
 
 test('helices stay where they are, or move so that cadnano has them in the right direction', () => {
-  expect(positions(designOf([], [3, 0], { rows: [2, 1], cols: [5, 7] }))).toEqual([[3, 2, 5], [0, 1, 7]]);
+  expect(positions(designOf([], [3, 0], { rows: [2, 1], cols: [5, 7] }))).toEqual([[0, 1, 7], [3, 2, 5]]);
   // all in places for the other parity
   expect(positions(designOf([], [0, 1], { rows: [1, 2] }))).toEqual([[0, 1, 1], [1, 2, 1]]);
   expect(positions(designOf([], [0, 1], { rows: [-3, -2], cols: [-1, -1] }))).toEqual([[0, 1, 1], [1, 2, 1]]);
@@ -63,6 +63,13 @@ test('helices stay where they are, or move so that cadnano has them in the right
   expect(() => positions(designOf([], [0, 1], { rows: [0, 2] }))).toThrow('Helix 1 is at grid position (0, 2)');
   // moving by one column would change the shape
   expect(() => positions(designOf([], [0, 1], { grid: 'honeycomb', rows: [1, 2] }))).toThrow('Helix 0 is at grid position (0, 1)');
+});
+
+test('helices are in the order in which they are shown, which reading the file keeps', () => {
+  const helices = [0, 1, 2, 3].map((idx) => ({ idx, maxOffset: 32, gridPosition: { h: 0, v: idx } }));
+  const design = createDesign({ helices, groups: new Map([['default_group', createGroup({ grid: 'square', helicesViewOrder: [3, 1, 0, 2] })]]), strands: [strand([domain(1, false, 0, 8)])] });
+  expect(positions(design).map(([num]) => num)).toEqual([3, 1, 0, 2]);
+  expect(readCadnano(written(design)).groups.get('default_group')!.helicesViewOrder).toEqual([3, 1, 0, 2]);
 });
 
 test('a helix group moves only if it is where another one is', () => {
@@ -76,8 +83,8 @@ test('a helix group moves only if it is where another one is', () => {
 
 test('a circular strand is closed, whatever the numbers of its helices', () => {
   const design = designOf([strand([domain(4, true, 2, 4), domain(7, false, 2, 4)], { circular: true })], [7, 4], { rows: [3, 4] });
-  expect(links(design, 1)).toEqual(['2: 7,2,4,3', '3: 4,2,7,3']);
-  expect(links(design, 0)).toEqual(['2: 7,3,4,2', '3: 4,3,7,2']);
+  expect(links(design, 0)).toEqual(['2: 7,2,4,3', '3: 4,2,7,3']);
+  expect(links(design, 1)).toEqual(['2: 7,3,4,2', '3: 4,3,7,2']);
 });
 
 test('the length tells the grid', () => {

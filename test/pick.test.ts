@@ -59,6 +59,21 @@ test('slop makes lines wider', () => {
   expect(pick(scene, design.strands, [x, y + 4], 2)).toHaveLength(1);
 });
 
+test('what is exactly under the point comes before what is only near it, as when zoomed out', () => {
+  // both rows of a helix, in both orders of the strands
+  const both = [drawStrand(0, 0).to(20).build(), drawStrand(0, 20).to(0).build()];
+  for (const strands of [both, [...both].reverse()]) {
+    const s = sceneOf(createDesign({ helices: createHelices(1, 'square').map((helix) => ({ ...helix, maxOffset: 20 })), grid: 'square', strands }));
+    for (const forward of [true, false]) {
+      const hits = pick(s, strands, at(0, 10, forward), 10); // 2 pixels at a zoom of 0.2
+      expect(hits.map((hit) => (hit.parts[0] as { forward: boolean }).forward)).toEqual([forward, !forward]);
+      // an end near the point is still found, but not first
+      const nearEnd = pick(s, strands, at(0, 1, forward), 10).filter((hit) => hit.parts[0]!.forward === forward);
+      expect(nearEnd.map((hit) => hit.parts[0]!.kind)).toEqual(['domain', forward ? 'strandEnd5p' : 'strandEnd3p']);
+    }
+  }
+});
+
 test('a turned and moved group is picked where it is drawn', () => {
   const turned = createDesign({
     helices: createHelices(1, 'square').map((helix) => ({ ...helix, maxOffset: 20 })), grid: 'square',

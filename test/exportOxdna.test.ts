@@ -160,6 +160,17 @@ test('an extension next to an insertion starts at its outermost base', () => {
   expect(heights(monomers.slice(0, 4))).toEqual([0, 0, 1, 2]);
 });
 
+test('a3 points from the 3\' to the 5\' end, also in loopouts and extensions', () => {
+  const strand = drawStrand(0, 0).extension(3).to(8).loopout(1, 4).to(0).extension(3), monomers = monomersOf(designOf(strand));
+  // along the extensions, each domain, and the loopout: not where the strand turns
+  for (const [from, to] of [[0, 2], [3, 10], [11, 14], [15, 22], [23, 25]] as const) {
+    for (let i = from; i < to; i++) {
+      const [a, b] = [center(monomers[i]!), center(monomers[i + 1]!)], step = b.map((x, axis) => (x - a[axis]!) / distance(a, b));
+      expectNear(monomers[i]!.a3, step.map((x) => -x));
+    }
+  }
+});
+
 test('helix groups: position, pitch, geometry, and the roll at the smallest offset', () => {
   const geometry = { ...DEFAULT_GEOMETRY, risePerBasePair: 0.5 };
   const design = createDesign({

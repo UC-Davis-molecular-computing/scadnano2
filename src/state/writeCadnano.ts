@@ -5,6 +5,7 @@
 // - The length of the helices always tells which of the two grids it is.
 // - Paranemic crossovers are possible between all rows. Cadnano has no rule about them, and its own files have such ones.
 // - Helices are moved if cadnano could not have them where they are. See positionsFor.
+// - Helices are in the order in which they are shown, not in that of the design.
 // - Designs that cadnano would not read, or would read as something else, are refused.
 // The format: https://github.com/UC-Davis-molecular-computing/scadnano-python-package/blob/main/misc/cadnano-format-specs/v2.txt
 
@@ -88,8 +89,8 @@ function positionsFor({ groups, helices }: Design): Map<number, GridPosition> {
       right = Math.max(right, to.h);
     }
   }
-  // in the order of the design
-  return new Map([...helices.keys()].map((idx) => [idx, positions.get(idx)!]));
+  // In the order in which they are shown, which importing keeps.
+  return positions;
 }
 
 function blank(num: number, { h: col, v: row }: GridPosition, length: number): VirtualHelix {

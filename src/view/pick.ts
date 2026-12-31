@@ -57,11 +57,12 @@ function knownElements({ places, settings }: MainScene): Known {
 }
 
 /**
- * Everything drawn under `p` (on the page), the top first. A line counts as wider by `slop` on each side, and a shape as
- * larger by it, to make small things easier to hit when zoomed out.
+ * Everything drawn under `p` (on the page), the top first, and then what is within `slop` of it, the nearest first. The
+ * slop makes small things easier to hit when zoomed out. It can then reach both rows of a helix, so what is exactly under
+ * the point comes before anything near it.
  */
 export function pick(scene: MainScene, strands: readonly Strand[], p: Point, slop: number): Hit[] {
-  const found: { hit: Hit; layer: number; order: number }[] = [];
+  const found: { hit: Hit; distance: number; layer: number; order: number }[] = [];
   const known = knownElements(scene);
   strands.forEach((strand, order) => {
     let entry = known.get(strand);
@@ -72,13 +73,14 @@ export function pick(scene: MainScene, strands: readonly Strand[], p: Point, slo
     const { elements, bounds: b } = entry, reach = slop + CLICKABLE;
     if (p[0] < b.left - reach || p[0] > b.right + reach || p[1] < b.top - reach || p[1] > b.bottom + reach) return;
     for (const element of elements) {
-      if (element.distance(p) > slop) continue;
+      const distance = element.distance(p);
+      if (distance > slop) continue;
       const hit: Hit = { strand, parts: partsOfElement(strand, element, true) };
       const d = element.domain;
-      found.push({ hit: d ? { ...hit, domain: d.domain, offset: offsetAt(d.place, p) } : hit, layer: element.layer, order });
+      found.push({ hit: d ? { ...hit, domain: d.domain, offset: offsetAt(d.place, p) } : hit, distance, layer: element.layer, order });
     }
   });
-  found.sort((a, b) => b.layer - a.layer || b.order - a.order);
+  found.sort((a, b) => a.distance - b.distance || b.layer - a.layer || b.order - a.order);
   return found.map(({ hit }) => hit);
 }
 

@@ -71,7 +71,7 @@ import.meta.hot?.dispose(unsubscribe);
 /** Stops drawing a crossover. */
 export function cancelPencil() { pencil.pending = undefined; }
 
-const END_KINDS: ReadonlySet<PartKind> = new Set(['strandEnd5p', 'strandEnd3p', 'domainEnd5p', 'domainEnd3p']);
+export const END_KINDS: ReadonlySet<PartKind> = new Set(['strandEnd5p', 'strandEnd3p', 'domainEnd5p', 'domainEnd3p']);
 
 const isOn = (): boolean => app.state.editModes.has('pencil');
 
@@ -131,8 +131,12 @@ const key = ({ helix, offset, forward }: Address): string => `${helix} ${offset}
  */
 export function verticalCrossoverAt(scene: MainScene, p: Point, slop: number): VerticalCrossover | undefined {
   if (!isOn() || pencil.pending) return undefined;
-  // as wide as the strands, as in the Dart version, where it is drawn on top of them
-  const found = verticalCrossovers(scene).findLast(({ curve }) => curveDistance(curve, p) <= scene.settings.strokeWidth / 2 + slop);
+  // the nearest one, as wide as the strands, as in the Dart version, where it is drawn on top of them
+  let found: VerticalCrossover | undefined, reach = scene.settings.strokeWidth / 2 + slop;
+  for (const crossover of verticalCrossovers(scene)) {
+    const distance = curveDistance(crossover.curve, p);
+    if (distance <= reach) [found, reach] = [crossover, distance];
+  }
   const isOnEnd = found && pick(scene, scene.design.strands, p, slop).some(({ parts }) => END_KINDS.has(parts[0]!.kind));
   return isOnEnd ? undefined : found;
 }

@@ -158,6 +158,9 @@
       if (!isBusy && !event.repeat) void (event.shiftKey && savesToFile() ? saveFileAs() : saveFile());
     } else if (!isBusy && design && handleKey(event, shownGroup)) {
       event.preventDefault();
+    } else if (design && !loaded.error && !dialogs.open && (event.ctrlKey || event.metaKey) && letterOf(event) === 'a' && !isInField(event)) {
+      // where it selects nothing in the design, the browser would select all text of the page
+      event.preventDefault();
     }
   }
 

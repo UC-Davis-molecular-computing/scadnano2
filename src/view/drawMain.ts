@@ -590,17 +590,21 @@ export function drawUnpairedInsertionsDeletions(d: D, { design, places, settings
 
 /** How far a star reaches from its middle, in bases. */
 const STAR_RADIUS = 0.65;
+/** The 12 points of a star, around its middle. */
+const STAR_POINTS = Array.from({ length: 12 }, (_, i): Point => {
+  const angle = (i + 0.5) * Math.PI / 6;
+  return [STAR_RADIUS * Math.cos(angle), STAR_RADIUS * Math.sin(angle)];
+});
 
+/** Four large triangles over each other, because there can be tens of thousands of stars. */
 function star(d: D, place: HelixPlace, [x, y]: Point, forward: boolean, base: number, color: RGB) {
-  const inner = 0.4 * base, outer = STAR_RADIUS * base, sign = forward ? 1 : -1, cx = x, cy = y - sign * base;
-  const ring: Point[] = [];
-  for (let i = 0; i < 12; i++) {
-    const a = i * Math.PI / 6, b = a + Math.PI / 12;
-    // turned by 180 degrees about the base for a reverse domain
-    ring.push([cx + sign * inner * Math.cos(a), cy + sign * inner * Math.sin(a)], [cx + sign * outer * Math.cos(b), cy + sign * outer * Math.sin(b)]);
-  }
+  // turned by 180 degrees about the base for a reverse domain, which looks the same
+  const cy = forward ? y - base : y + base;
   d.add('stars', color, (out) => {
-    for (let i = 0; i < ring.length; i++) out.push(...toPage(place, [cx, cy]), ...toPage(place, ring[i]!), ...toPage(place, ring[(i + 1) % ring.length]!));
+    for (let i = 0; i < 4; i++) for (let corner = i; corner < 12; corner += 4) {
+      const [dx, dy] = STAR_POINTS[corner]!, [px, py] = toPage(place, [x + dx * base, cy + dy * base]);
+      out.push(px, py);
+    }
   });
 }
 

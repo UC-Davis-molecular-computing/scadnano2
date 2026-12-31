@@ -162,3 +162,18 @@ test('typing a letter while a menu is open does not change the edit mode', async
   await userEvent.keyboard('n');
   expect([...app.state.editModes]).toEqual(['nick']);
 });
+
+test('Ctrl+A in an edit mode does not select the text of the page, and the browser does not drag such text', () => {
+  const isKept = (on: Element, event: Event) => !on.dispatchEvent(event);
+  const ctrlA = () => new KeyboardEvent('keydown', { key: 'a', code: 'KeyA', ctrlKey: true, bubbles: true, cancelable: true });
+  app.dispatch({ type: 'toggleEditMode', mode: 'nick' });
+  expect(isKept(document.body, ctrlA())).toBe(true);
+  // but the text of a field
+  const field = target.appendChild(document.createElement('input'));
+  expect(isKept(field, ctrlA())).toBe(false);
+  // and an error message shown in place of the design
+  loaded.error = 'an error';
+  expect(isKept(document.body, ctrlA())).toBe(false);
+  loaded.error = null;
+  expect(isKept(canvas, new DragEvent('dragstart', { bubbles: true, cancelable: true }))).toBe(true);
+});

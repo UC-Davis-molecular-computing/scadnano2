@@ -11,7 +11,7 @@ import { newHelixSpot, sideCircles } from '../view/drawSide.ts';
 import { addressUnder, partsInBox, partsInRope, pick, pickHelixCircle, type Hit } from '../view/pick.ts';
 import { dragDomains, dragEnds, dragExtensionEnds, dragGroup, dragSliceBar, dragStrands, isExtensionEnd, onSliceBar } from './drags.svelte.ts';
 import { clickPaste, clipboard, hoverPaste } from './clipboard.svelte.ts';
-import { clickEnd, clickSide, dragNewStrand, hoverPencil, hoverSide, isInCircle, joinByVerticalCrossover, pencil, verticalCrossoverAt } from './pencil.svelte.ts';
+import { clickEnd, clickSide, dragNewStrand, END_KINDS, hoverPencil, hoverSide, isInCircle, joinByVerticalCrossover, pencil, verticalCrossoverAt } from './pencil.svelte.ts';
 import { contextMenu, type MenuItem } from './contextMenu.svelte.ts';
 import { helixMenu, menuForHit } from './menus.ts';
 import { finishRope, hoverRope, pressRope } from './rope.svelte.ts';
@@ -72,9 +72,9 @@ export function mainPointer(scene: () => MainScene | undefined, group: () => str
       // the faint crossovers are over the strands, as in the Dart version
       const vertical = verticalCrossoverAt(s, at, slop);
       if (vertical) return joinByVerticalCrossover(vertical);
-      // an insertion or deletion at an end covers it
-      const top = hits.map((hit) => hit.parts[0]!).find(({ kind }) => kind !== 'insertion' && kind !== 'deletion');
-      if (top && clickEnd(s, top)) return;
+      // also one near the pointer, or under an insertion or deletion
+      const nearest = hits.map((hit) => hit.parts[0]!).find(({ kind }) => END_KINDS.has(kind));
+      if (nearest && clickEnd(s, nearest)) return;
     }
     clickMain(hits, keys);
   };
@@ -154,8 +154,9 @@ export function mainPointer(scene: () => MainScene | undefined, group: () => str
  */
 function pressPencil(s: MainScene, at: Point, slop: number) {
   if (pencil.pending || verticalCrossoverAt(s, at, slop)) return undefined;
-  // a part of a strand is over the rows of helices; its names and labels are not, as in the Dart version
-  if (pick(s, s.design.strands, at, slop).some((hit) => hit.parts.length > 1)) return undefined;
+  // A part of a strand is over the rows of helices; its names and labels are not, as in the Dart version. Without the slop,
+  // which reaches the strand on the other row when zoomed out.
+  if (pick(s, s.design.strands, at, 0).some((hit) => hit.parts.length > 1)) return undefined;
   // where the strand would be drawn
   const address = onHelix(s, at);
   if (!address || domainsBetween(s.design, address.helix, address.forward, address.offset, address.offset + 1).length > 0) return undefined;

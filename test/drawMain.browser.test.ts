@@ -310,9 +310,16 @@ describe('stars and the slice bar', () => {
     const colors = colorsOf(d, 'stars');
     expect(colors.length).toBeGreaterThan(0);
     expect(new Set(colors.map(String))).toEqual(new Set([String(RED)]));
-    // the stars are about offset 3
-    const xs = items(d, 'stars').map((t) => pointOf(t, 0)[0]);
-    for (const x of xs) expect(x).toBeCloseTo(center(s, 0, 3, true)[0], 6);
+    // the stars are at offset 3, a base above the forward one and a base below the reverse one
+    const triangles = items(d, 'stars'), { base } = s.places.get(0)!.sizes;
+    expect(triangles).toHaveLength(8);
+    triangles.forEach((t, i) => {
+      const corners = [0, 1, 2].map((k) => pointOf(t, k)), forward = i < 4 === triangles[0]![1]! < triangles[4]![1]!;
+      const [x, y] = [0, 1].map((axis) => corners.reduce((sum, p) => sum + p[axis]!, 0) / 3) as [number, number], [cx, cy] = center(s, 0, 3, forward);
+      expect(x).toBeCloseTo(cx, 3);
+      expect(y).toBeCloseTo(cy + (forward ? -base : base), 3);
+      for (const [px, py] of corners) expect(Math.hypot(px - x, py - y)).toBeCloseTo(0.65 * base, 3);
+    });
     const off = newDrawing();
     drawMismatches(off, sceneOf(design, { showMismatches: false }));
     expect(items(off, 'stars')).toEqual([]);

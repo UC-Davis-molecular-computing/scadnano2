@@ -393,7 +393,7 @@ Work through the feature list below. Each item is marked keep, drop or later bef
 **TODO**
 
 - **Autobreak that also looks at the DNA.** Autobreak now chooses nicks by the lengths of the staples only. The method of https://www.biorxiv.org/content/10.1101/2024.03.18.585609 (code at https://github.com/douglaslab/pyOrigamiBreak) prefers staples that bind more strongly, by their estimated free energy. Before starting: check the license of the code, and decide what to do for a scaffold without a DNA sequence.
-- **Compare more whole tasks with the Dart version.** This was done in December 2026 for designing an origami, DNA and exports, moving and copying with helix groups, and view options and files. Not compared yet: designs of the size of a real origami, drawing across helix groups, dragging the free ends of extensions, copying strands with modifications or vendor fields, and opening the exported files in oxDNA, oxView and cadnano.
+- **Compare more whole tasks with the Dart version.** This was done in December 2026 for designing an origami, DNA and exports, moving and copying with helix groups, view options and files, designs of the size of a real origami, and more on helix groups and exports. Not compared yet: helix groups, modifications and rope select in large designs, dragging the free ends of extensions, copying strands with modifications or vendor fields, and opening the exported files in oxDNA, oxView and cadnano.
 
 ---
 

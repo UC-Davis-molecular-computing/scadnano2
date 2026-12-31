@@ -143,7 +143,7 @@ const overEmptyRows = (curve: Cubic): Point[] => Array.from({ length: 9 }, (_, k
     d.helix === address.helix && d.forward === address.forward && d.start <= address.offset && address.offset < d.end));
 });
 
-const press = (point: Point, keys: Keys = {}): Drag | undefined => main.press!(event(keys), point, 0);
+const press = (point: Point, slop = 0): Drag | undefined => main.press!(event({}), point, slop);
 const click = (point: Point, keys: Keys = {}): void => main.click!(event(keys), point, 0);
 const hover = (point: Point | undefined): unknown => main.hover!(point, 0);
 const sideClick = (point: Point, keys: Keys = {}): void => side.click!(event(keys), point, 0);
@@ -332,6 +332,11 @@ describe('drawing a strand', () => {
     expect(press(at(0, 9, true))).toBeUndefined(); // A's 3' end
     expect(press(at(1, 10, false))).toBeUndefined(); // C
     expect(press(extensionEnds(current(), strands()[3]!, 1)!.free)).toBeUndefined();
+  });
+
+  test('zoomed out, a press on an empty row starts a strand, also with a strand on the other row (found in review)', () => {
+    expect(press(at(0, 5, false), 10)).toBeDefined(); // 2 pixels at a zoom of 0.2
+    expect(press(at(0, 5, true), 10)).toBeUndefined();
   });
 
   test('a press on the domain of a strand with a crossover starts no strand', () => {
@@ -826,6 +831,16 @@ describe('faint crossovers between helices next to each other', () => {
         expect(pencil.pending?.from).toMatchObject({ helix, forward, offset });
         cancelPencil();
       }
+    }
+  });
+
+  test('zoomed out, the nearest of two next to each other is clicked, whatever the order of the strands (found in review)', () => {
+    const nicked = [drawStrand(0, 0).to(16).build(), drawStrand(0, 16).to(32).build(), drawStrand(1, 16).to(0).build(), drawStrand(1, 32).to(16).build()];
+    for (const strands of [nicked, [...nicked].reverse()]) {
+      start(createDesign({ helices: createHelices(2, 'square').map((helix) => ({ ...helix, maxOffset: 32 })), grid: 'square', strands }));
+      const found = verticalCrossovers(current());
+      expect(found.map(({ top }) => top.offset).sort((a, b) => a - b)).toEqual([0, 15, 16, 31]);
+      for (const crossover of found) expect(verticalCrossoverAt(current(), middle(crossover.curve), 10)).toEqual(crossover);
     }
   });
 

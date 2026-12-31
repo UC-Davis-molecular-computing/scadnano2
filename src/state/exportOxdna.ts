@@ -3,6 +3,7 @@
 // - for oxView, both bases of a pair say so, each base of an insertion pairs with the one across from it, and strands can
 //   be exported without those they are bound to;
 // - a loopout between two bases at the same place, as in a hairpin, is a circle past the end of the helix;
+// - a3 points from the 3' to the 5' end also in loopouts and 3' extensions, where the Dart version has the opposite;
 // - where the strands of a helix have different insertions or deletions, there is room for the one with most bases;
 // - a domain without bases is refused only next to a loopout or extension, which need its place.
 
@@ -97,7 +98,7 @@ function addedBases(design: Design, strands: readonly Strand[]): ReadonlyMap<num
 function placeLoopout(letters: readonly string[], before: Nucleotide, after: Nucleotide): Nucleotide[] {
   const line = add(after.center, minus(before.center)), parts = letters.length + 1;
   if (Math.hypot(...line) > 1e-6) {
-    const forward = unit(line), normal = unit(cross(Math.abs(forward[0]) > 0.999 ? [0, 1, 0] : [1, 0, 0], line));
+    const forward = minus(unit(line)), normal = unit(cross(Math.abs(forward[0]) > 0.999 ? [0, 1, 0] : [1, 0, 0], line));
     return letters.map((base, k) => ({ base, forward, normal, center: add(before.center, times(line, (k + 1) / parts)) }));
   }
   // starting and ending at that place, with the backbone outside
@@ -171,7 +172,7 @@ function placeStrands(design: Design, strands: readonly Strand[]): System {
         // straight away from the helix
         const { center, normal, forward } = (after ?? before)!;
         result = letters.map((base, k) => ({
-          base, normal: forward, forward: normal, center: add(center, times(normal, after ? letters.length - k : k + 1)),
+          base, normal: forward, forward: after ? normal : minus(normal), center: add(center, times(normal, after ? letters.length - k : k + 1)),
         }));
       }
       nextId += result.length;

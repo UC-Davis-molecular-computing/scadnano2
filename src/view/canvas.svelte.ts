@@ -431,6 +431,8 @@ export class LayerCanvas<Layer extends string> {
       if (!drag) hover(undefined);
     };
     canvas.addEventListener('pointerleave', leave);
+    // if all of the page is selected, the browser would drag that instead
+    canvas.addEventListener('dragstart', (e) => e.preventDefault());
     canvas.addEventListener('wheel', wheel, { passive: false });
     // Moving the window to a screen with another pixel ratio changes no CSS size, so the observer doesn't see it.
     let ratio: MediaQueryList | undefined;
