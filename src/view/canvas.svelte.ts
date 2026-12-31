@@ -144,8 +144,11 @@ const LONG_PRESS_DISTANCE = 10;
 /** How near a line counts as on it, in CSS pixels. */
 const SLOP = 2;
 
-/** Zoom limits, in CSS pixels per world unit, as the Dart version's on its first load. */
-const MIN_ZOOM = 0.01, MAX_ZOOM = 20;
+/**
+ * Keeps a zoom, in CSS pixels per world unit, within the limits of the settings, whose defaults are the Dart version's
+ * own limits. Only the settings can put the view outside them, and `clampZoom` brings it back.
+ */
+const clamped = (zoom: number) => Math.min(Math.max(settings.maxZoom, settings.minZoom), Math.max(settings.minZoom, zoom));
 
 /**
  * A canvas filling `parent`, drawn again whenever a drawing or the view changes, at most once per frame.
@@ -265,7 +268,7 @@ export class LayerCanvas<Layer extends string> {
     /** Keeps what was between the fingers between them, unlike the Dart version. */
     const movePinch = () => {
       const { view, middle: [x0, y0], distance: before } = pinch!, { middle: [x, y], distance } = twoFingers();
-      const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, view.zoom * distance / before));
+      const zoom = clamped(view.zoom * distance / before);
       this.setView({ zoom, x: view.x + x0 / view.zoom - x / zoom, y: view.y + y0 / view.zoom - y / zoom });
     };
     /** Where and when the last tap of a finger was, for double taps. */
@@ -507,8 +510,14 @@ export class LayerCanvas<Layer extends string> {
 
   /** Zooms by `factor` keeping the world point under the canvas point (x, y) in place. */
   zoomAt(x: number, y: number, factor: number) {
-    const { view } = this, zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, view.zoom * factor));
+    const { view } = this, zoom = clamped(view.zoom * factor);
     this.setView({ zoom, x: view.x + x / view.zoom - x / zoom, y: view.y + y / view.zoom - y / zoom });
+  }
+
+  /** Brings the view within the zoom limits, which the settings can change while it is shown, keeping its middle in place. */
+  clampZoom() {
+    const zoom = clamped(this.view.zoom);
+    if (zoom !== this.view.zoom) this.zoomAt(this.width / 2, this.height / 2, zoom / this.view.zoom);
   }
 
   /** Shows everything drawn, as large as fits, in the middle. If there is nothing, leaves room around the first helix to come. */
@@ -519,7 +528,7 @@ export class LayerCanvas<Layer extends string> {
     if (this.width !== Math.max(1, this.parent.clientWidth) || this.height !== Math.max(1, this.parent.clientHeight)) this.resize();
     if (!b) return this.setView({ zoom: 1, x: -Math.min(100, this.width / 2), y: -this.height / 3 });
     const w = b.right - b.left, h = b.bottom - b.top;
-    const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.min(this.width / w, this.height / h)));
+    const zoom = clamped(Math.min(this.width / w, this.height / h));
     this.setView({ zoom, x: (b.left + b.right) / 2 - this.width / 2 / zoom, y: (b.top + b.bottom) / 2 - this.height / 2 / zoom });
   }
 

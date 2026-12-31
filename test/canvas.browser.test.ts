@@ -4,7 +4,9 @@ import { afterEach, expect, test } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import type { Point } from '../src/geometry/layout.ts';
 import { LayerCanvas, type Box, type PointerHandler } from '../src/view/canvas.svelte.ts';
+import { settings } from '../src/view/settings.svelte.ts';
 import { SIDE_LAYERS } from '../src/view/style.ts';
+import { DEFAULT_VIEW_SETTINGS } from '../src/view/viewSettings.ts';
 import { showOnCanvas } from './canvasEffect.svelte.ts';
 
 type Keys = Parameters<NonNullable<PointerHandler['boxes']>>[0];
@@ -38,6 +40,8 @@ function setup(boxes: (keys: Keys) => boolean = () => false) {
 afterEach(async () => {
   await userEvent.cleanup();
   for (const { canvas, div } of made.splice(0)) { canvas.destroy(); div.remove(); }
+  settings.minZoom = DEFAULT_VIEW_SETTINGS.minZoom;
+  settings.maxZoom = DEFAULT_VIEW_SETTINGS.maxZoom;
 });
 
 /** Pointer actions at offsets from the canvas's top left. */
@@ -147,6 +151,31 @@ test('the wheel zooms about the pointer', async () => {
   // and the page point under the pointer stayed where it was
   expect(at[0]).toBeCloseTo(10 + wx, 0);
   expect(at[1]).toBeCloseTo(20 + wy, 0);
+});
+
+test('the zoom limits of the settings bound the wheel, and new limits move the view', async () => {
+  const { canvas, element, recorded } = setup();
+  settings.minZoom = 0.5;
+  settings.maxZoom = 4;
+  canvas.setView({ x: 0, y: 0, zoom: 1 });
+  // a click's slop is 2 pixels divided by the zoom, which is how the test sees the zoom
+  const zoom = async () => { await clickAt(element, 100, 100); return 2 / recorded.clicks.at(-1)!.slop; };
+  for (let i = 0; i < 12; i++) await userEvent.wheel(element, { delta: { y: -100 } });
+  expect(await zoom()).toBeCloseTo(4, 5);
+  for (let i = 0; i < 24; i++) await userEvent.wheel(element, { delta: { y: 100 } });
+  expect(await zoom()).toBeCloseTo(0.5, 5);
+  // a view outside new limits goes back to the nearer one, keeping the middle of the canvas in place
+  canvas.setView({ x: 0, y: 0, zoom: 1 });
+  settings.minZoom = 2;
+  canvas.clampZoom();
+  expect(await zoom()).toBeCloseTo(2, 5);
+  // the middle of the canvas, (200, 150), showed the page point (200, 150) and still does
+  expect(recorded.clicks.at(-1)!.at[0]).toBeCloseTo(150, 5);
+  expect(recorded.clicks.at(-1)!.at[1]).toBeCloseTo(125, 5);
+  // and a view within them is left alone
+  canvas.setView({ x: 0, y: 0, zoom: 3 });
+  canvas.clampZoom();
+  expect(await zoom()).toBeCloseTo(3, 5);
 });
 
 test('the wheel does nothing while a drag is in progress', async () => {

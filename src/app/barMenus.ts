@@ -7,7 +7,7 @@ import { DEFAULT_GEOMETRY, DEFAULT_STRAND_COLOR } from '../state/design.ts';
 import { domainsOf, type DomainEnd } from '../state/queries.ts';
 import type { UndoItem } from '../state/appState.ts';
 import { settings } from '../view/settings.svelte.ts';
-import type { BasePairDisplay, ViewSettings } from '../view/viewSettings.ts';
+import { DEFAULT_VIEW_SETTINGS, type BasePairDisplay, type ViewSettings } from '../view/viewSettings.ts';
 import type { MenuItem } from './contextMenu.svelte.ts';
 import { askExportDna, exportCadnanoCsv } from './exportDna.ts';
 import { exportOxdna, toggleOxview } from './exportOxdna.ts';
@@ -426,8 +426,33 @@ export function viewMenu(): MenuItem[] {
         + 'anywhere in scadnano to use its shortcuts again.',
     },
     {
-      label: 'Zoom speed', separated: true, title: 'The speed at which the mouse wheel or two-finger scroll zooms the view in and out.',
-      number: { value: s.zoomSpeed, min: 0, step: 0.05, set: (value) => { settings.zoomSpeed = value; } },
+      label: 'Zoom', separated: true, title: 'How fast the side and main views zoom, and how far they can zoom out and in.',
+      items: [
+        {
+          label: 'Zoom speed', title: 'The speed at which the mouse wheel or two-finger scroll zooms the view in and out.',
+          number: { value: s.zoomSpeed, min: 0, step: 0.05, set: (value) => { settings.zoomSpeed = value; } },
+        },
+        {
+          label: 'Minimum zoom', separated: true,
+          title: 'How far the views can zoom out, in pixels per unit of the design\u2019s coordinates, of which one base is about 10 wide. At the default of '
+            + '0.01, which is the limit of version 1, a base is a hundredth of that, so that a design of a few hundred thousand bases fits in the window. '
+            + 'Make it smaller to zoom out further.\n\nIf a view is already zoomed out past a new limit, it zooms back to it.',
+          number: { value: s.minZoom, min: 0.0001, max: s.maxZoom, set: (value) => { settings.minZoom = value; } },
+        },
+        {
+          label: 'Maximum zoom',
+          title: 'How far the views can zoom in, in pixels per unit of the design\u2019s coordinates, of which one base is about 10 wide. At the default of '
+            + '20, which is the limit of version 1, a base is about 200 pixels wide. Make it larger to zoom in further.\n\n'
+            + 'If a view is already zoomed in past a new limit, it zooms back to it.',
+          number: { value: s.maxZoom, min: s.minZoom, set: (value) => { settings.maxZoom = value; } },
+        },
+        {
+          label: 'Restore the zoom limits', separated: true,
+          title: `Puts the limits back to ${DEFAULT_VIEW_SETTINGS.minZoom} and ${DEFAULT_VIEW_SETTINGS.maxZoom}, those of version 1.`,
+          disabled: s.minZoom === DEFAULT_VIEW_SETTINGS.minZoom && s.maxZoom === DEFAULT_VIEW_SETTINGS.maxZoom,
+          run: () => { settings.minZoom = DEFAULT_VIEW_SETTINGS.minZoom; settings.maxZoom = DEFAULT_VIEW_SETTINGS.maxZoom; },
+        },
+      ],
     },
     {
       ...check('invertY', 'Invert y-axis', 'Invert the y-axis by rotating 180 degrees about the z-axis (within the x/y plane).\n\n'

@@ -3,6 +3,7 @@
   import { onDestroy, onMount, untrack } from 'svelte';
   import { LayerCanvas, type PointerHandler } from '../view/canvas.svelte.ts';
   import type { Style } from '../view/gpu.ts';
+  import { settings } from '../view/settings.svelte.ts';
 
   let { styles, draw, fitWhen, hoverWhen, pointer }: {
     /** Their widths and opacities may change. */
@@ -37,6 +38,11 @@
   $effect(() => {
     void hoverWhen;
     if (canvas) untrack(canvas.rehover);
+  });
+  $effect(() => {
+    // changing the limits in the menu zooms the view to the nearer one if it is outside them
+    void settings.minZoom; void settings.maxZoom;
+    if (canvas) untrack(() => canvas!.clampZoom());
   });
   $effect(() => {
     void fitWhen;

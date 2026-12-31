@@ -48,6 +48,9 @@ export interface ViewSettings {
   autofit: boolean;
   /** How much one notch of a mouse wheel zooms. */
   zoomSpeed: number;
+  /** How far the views can zoom out and in, in pixels per unit of the design's coordinates, where a base is about 10 of them. */
+  minZoom: number;
+  maxZoom: number;
   /** Turns the views by 180 degrees about the z-axis, so that y points up. */
   invertY: boolean;
   showAxisArrows: boolean;
@@ -134,6 +137,9 @@ export const DEFAULT_VIEW_SETTINGS: ViewSettings = {
   showHelixCircles: true,
   autofit: true,
   zoomSpeed: 0.3,
+  // the limits that the Dart version gives svg-pan-zoom, which the user can't change there
+  minZoom: 0.01,
+  maxZoom: 20,
   invertY: false,
   showAxisArrows: true,
   showGridCoordinatesSideView: false,

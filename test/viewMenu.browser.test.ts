@@ -150,6 +150,7 @@ test('what is open when a file fails to load is closed, and the Edit menu does n
 
 test('typing a zoom speed keeps what is typed', async () => {
   await userEvent.click(page.getByRole('menuitem', { name: 'View' }));
+  await userEvent.hover(page.getByRole('menuitem', { name: 'Zoom ▸', exact: true }));
   const box = page.getByRole('spinbutton', { name: 'Zoom speed' });
   await userEvent.click(box);
   await userEvent.keyboard('{End}{Backspace}');
@@ -158,6 +159,31 @@ test('typing a zoom speed keeps what is typed', async () => {
   expect(settings.zoomSpeed).toBe(0.5);
   await expect.element(box).toHaveValue(0.5);
   await userEvent.keyboard('{Escape}');
+});
+
+test('the zoom limits bound the views, and the menu puts them back', async () => {
+  const set = (label: string, value: number) => { item(label)!.number!.set(value); };
+  const restore = () => item('Restore the zoom limits')!;
+  expect(restore().disabled).toBe(true);
+  set('Maximum zoom', 0.5);
+  await frames();
+  const outer = size();
+  // the view is at the limit, so the wheel can't zoom in further
+  await wheel(-300);
+  expect(size()).toBe(outer);
+  set('Maximum zoom', 0.25);
+  await frames();
+  expect(size() / outer).toBeCloseTo(0.5, 1);
+  expect(restore().disabled).toBe(false);
+  restore().run!();
+  await frames();
+  expect([settings.minZoom, settings.maxZoom]).toEqual([DEFAULT_VIEW_SETTINGS.minZoom, DEFAULT_VIEW_SETTINGS.maxZoom]);
+  expect(restore().disabled).toBe(true);
+  // the view stays where the limit left it, and a minimum above it zooms it back in
+  expect(size() / outer).toBeCloseTo(0.5, 1);
+  set('Minimum zoom', 0.5);
+  await frames();
+  expect(size()).toBe(outer);
 });
 
 test('hidden helices take no hover, right click or pencil', async () => {
