@@ -28,6 +28,8 @@ export interface ViewSettings {
   showUnpairedInsertionDeletions: boolean;
   /** Exporting to oxDNA or oxView warns if there are bases without DNA. */
   warnAboutUnknownDnaOnExport: boolean;
+  /** Opening the embedded oxView warns about them too. */
+  warnAboutUnknownDnaInOxview: boolean;
   basePairDisplay: BasePairDisplay;
   /** Base pairs are shown also where the DNA doesn't pair. */
   showBasePairsWithMismatches: boolean;
@@ -81,8 +83,11 @@ export interface ViewSettings {
   clearHelixSelectionWhenLoading: boolean;
   /** The group in the side view. */
   shownGroup: string;
-  /** The width of the side view, as a part of the window. */
+  /** The width of the side view, as a part of the window without oxView. */
   sideWidthPercent: number;
+  /** The embedded oxView, right of the other views, and its width as a part of the window. */
+  showOxview: boolean;
+  oxviewWidthPercent: number;
 }
 
 /** As in the Dart version. */
@@ -105,6 +110,7 @@ export const DEFAULT_VIEW_SETTINGS: ViewSettings = {
   showDomainNameMismatches: false,
   showUnpairedInsertionDeletions: true,
   warnAboutUnknownDnaOnExport: true,
+  warnAboutUnknownDnaInOxview: true,
   basePairDisplay: 'none',
   showBasePairsWithMismatches: false,
   showLoopoutExtensionLengths: false,
@@ -143,4 +149,6 @@ export const DEFAULT_VIEW_SETTINGS: ViewSettings = {
   clearHelixSelectionWhenLoading: false,
   shownGroup: '',
   sideWidthPercent: 10,
+  showOxview: false,
+  oxviewWidthPercent: 40,
 };

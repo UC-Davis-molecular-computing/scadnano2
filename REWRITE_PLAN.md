@@ -307,7 +307,7 @@ Picking tests every shape of every strand, which takes well under a millisecond 
 - moving helix groups: Shift or Ctrl and a drag in the main view moves the group shown in the side view.
 
 - the right-click menus of strands, their parts and helices, with their dialogs. `ask` in `src/app/dialog.svelte.ts` shows any form, so a new dialog is only its list of fields and what to do with the answers.
-- what is under the pointer: what a click would select glows, as selected parts do, there is an arrow over anything that can be clicked, and tooltips in the views, menus, dialogs and mode buttons say what the Dart version's do. The differences are listed at the top of src/app/hover.svelte.ts. The View menu has the Dart version's submenus; still missing is oxView. Inverting the y-axis also inverts the positions and pitches of helix groups, which the Dart version leaves as they are. Menus are lists of items (`src/app/barMenus.ts`, `src/app/menus.ts`), drawn by one component.
+- what is under the pointer: what a click would select glows, as selected parts do, there is an arrow over anything that can be clicked, and tooltips in the views, menus, dialogs and mode buttons say what the Dart version's do. The differences are listed at the top of src/app/hover.svelte.ts. The View menu has the Dart version's submenus. Inverting the y-axis also inverts the positions and pitches of helix groups, which the Dart version leaves as they are. Menus are lists of items (`src/app/barMenus.ts`, `src/app/menus.ts`), drawn by one component.
 
 - saving the design, the modes, the settings and the selected helices in the browser (`src/app/storage.svelte.ts`), so that they come back on reload, with the Dart version's options for when. The differences are listed at the top of that file.
 - copying and pasting strands, with the mouse and automatically (`src/app/clipboard.svelte.ts`), and the Edit menu, except autobreak and setting helix coordinates based on crossovers (see "Decide").
@@ -322,7 +322,7 @@ Relaxing rolls counts an insertion or deletion at the last offset of a domain, n
 
 The views and the selected strands can be exported as SVG files (`src/app/exportSvg.ts`), and the selected strands copied as an image. `src/view/svg.ts` turns the same lists of shapes that the views draw into SVG, one group per layer, so what is hidden is not in the file (https://github.com/UC-Davis-molecular-computing/scadnano/issues/178).
 
-Next: the embedded oxView view.
+The embedded oxView (`src/app/oxview.svelte.ts`) shows the design again after every edit. It replaces the design by running a script in oxView, which the Dart version no longer can (https://github.com/UC-Davis-molecular-computing/scadnano/issues/1265). Asking the oxView developers for messages that replace the design and select a base would make this less fragile.
 
 ### Saving to the opened file
 
@@ -407,12 +407,12 @@ Taken from the current menus, actions and middleware. It needs your review.
 - Names, labels, colors, mismatches and base pair display
 - cadnano v2 import and export; oxDNA, oxView, DNA sequence and SVG export
   - When porting the oxDNA and oxView export, avoid the bugs of both versions: insertions and deletions summed by `offset` instead of `offset - min_offset`, and the roll applied at offset 0 instead of at `min_offset`, also for inserted bases and extensions (scadnano#1175, scadnano-python-package#360); and circular strands exported as linear (scadnano-python-package#351). Use the helix group's geometry where it has one, as relaxing rolls does (scadnano-python-package#361).
+- Embedded oxView window
 - Copy image, context menus, slice bar, warnings and browser storage
 
 **Decide**
 
 - Autobreak: the Dart app still sends the design to a server running cadnano2. Write our own instead (scadnano#1063), perhaps from a newer algorithm such as https://www.biorxiv.org/content/10.1101/2024.03.18.585609
-- Embedded oxView window
 - CanDo export
 - Separate font size settings for each kind of label
 - Exporting SVG text as separate letters for PowerPoint

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<!-- Stands in for oxView in tests. It has what the scripts of src/app/oxview.svelte.ts use, and treats messages as oxView does. -->
+<title>fake oxView</title>
+<button>something to click</button>
+<script>
+  const systems = [], elements = new Map(), log = [], shown = [];
+  const vector = () => ({ x: 0, y: 0, z: 0, set(x, y, z) { Object.assign(this, { x, y, z }); }, copy(v) { this.set(v.x, v.y, v.z); } });
+  const camera = { isPerspectiveCamera: true, fov: 90, aspect: 2, position: vector(), up: vector() };
+  const controls = { target: vector(), position0: vector(), up0: vector() };
+  const view = { inboxingMode: { set() {} }, centeringMode: { set() {} } };
+  const api = { findElement: (base) => log.push(`find ${base.id}`), selectElements: ([base]) => log.push(`select ${base.id}`) };
+  const render = () => log.push('render');
+  function resetScene() { systems.length = 0; elements.clear(); }
+  function parseOxViewString(text) {
+    const design = JSON.parse(text), monomers = design.systems[0].strands.flatMap((strand) => strand.monomers);
+    for (const monomer of monomers) elements.set(monomer.id, monomer);
+    systems.push({ cmOffsets: monomers.flatMap(({ p }) => p) });
+    shown.push(design.systems[0].strands.map((strand) => strand.monomers.length));
+  }
+  addEventListener('message', async ({ data }) => {
+    if (data.message !== 'iframe_drop') return;
+    const [file] = data.files;
+    file.name = `0.${data.ext[0]}`;
+    if (file instanceof File && file.name.endsWith('.js')) (0, eval)(await file.text());
+  });
+</script>

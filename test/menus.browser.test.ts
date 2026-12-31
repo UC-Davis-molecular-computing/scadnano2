@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { contextMenu, type MenuItem } from '../src/app/contextMenu.svelte.ts';
 import { dialogs, problemOf, type FieldValue } from '../src/app/dialog.svelte.ts';
 import { mainPointer, sidePointer } from '../src/app/mouse.ts';
+import { oxview } from '../src/app/oxview.svelte.ts';
 import { app } from '../src/app/store.svelte.ts';
 import type { Cubic } from '../src/geometry/curves.ts';
 import { baseCenter, placeHelices, type Point } from '../src/geometry/layout.ts';
@@ -313,6 +314,23 @@ describe('strands', () => {
     app.dispatch({ type: 'undo', times: 1 });
     await run(find(onA(), 'reflect', label));
     expect(now().strands).toEqual(wanted);
+  });
+
+  test('focus in oxView, if it is shown, on the clicked base', async () => {
+    expect(labels(onC())).not.toContain('focus in oxView');
+    settings.showOxview = true;
+    const postMessage = vi.fn();
+    oxview.frame = { contentWindow: { postMessage } } as unknown as HTMLIFrameElement;
+    // A has 20 bases, B 19, and C 15, of which 5 in its extension
+    const { free } = extensionEnds(scene(), strand(C), 1)!;
+    const cases: [Point, number][] = [[at(0, 9, true), 9], [at(1, 9, false), 10], [at(1, 0, false), 19], [at(2, 1, true), 40], [at(2, 6, true), 46], [free, 53]];
+    for (const [point, id] of cases) {
+      find(open(point), 'focus in oxView').run!();
+      const [{ files }, origin] = postMessage.mock.lastCall!;
+      expect(await files[0].text()).toContain(`elements.get(${id})`);
+      expect(origin).toBe('https://sulcgroup.github.io');
+    }
+    oxview.frame = undefined;
   });
 
   test('add an extension at the end that is free, the clicked one if both are', async () => {

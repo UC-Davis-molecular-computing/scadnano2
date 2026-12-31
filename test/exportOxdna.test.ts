@@ -47,7 +47,7 @@ test('without strands', () => {
 });
 
 describe('oxView', () => {
-  test('bases, ends, colors and base pairs', () => {
+  test('bases, ends and base pairs', () => {
     const design = designOf(drawStrand(0, 0).to(4).sequence('ACGT'), drawStrand(0, 6).to(1).sequence('GGACA'));
     const [a, b] = view(design).systems[0].strands;
     expect([a!.id, a!.end5, a!.end3, b!.id, b!.end5, b!.end3]).toEqual([1, 0, 3, 2, 4, 8]);
@@ -57,7 +57,6 @@ describe('oxView', () => {
     expect(monomers.map((m) => m.n3)).toEqual([1, 2, 3, undefined, 5, 6, 7, 8, undefined]);
     // C at offset 1 is across from A, a mismatch
     expect(monomers.map((m) => m.bp)).toEqual([undefined, undefined, 7, 6, undefined, undefined, 3, 2, undefined]);
-    expect(a!.monomers[0]!.color).toBe(parseInt(design.strands[0]!.color.slice(1), 16));
   });
 
   test('a circular strand', () => {
@@ -179,3 +178,8 @@ test('helix groups: position, pitch, geometry, and the roll at the smallest offs
 });
 
 function withStrands(design: Design): [Design, Design['strands']] { return [design, design.strands]; }
+
+test('colors, with black strands nearly black because oxView takes 0 for no color', () => {
+  const [black, red] = [drawStrand(0, 0).to(1).color('#000000'), drawStrand(0, 1).to(2).color('#ff0000')];
+  expect(monomersOf(designOf(black, red)).map(({ color }) => color)).toEqual([1, 0xff0000]);
+});

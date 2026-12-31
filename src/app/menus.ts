@@ -10,7 +10,6 @@
 // - The length of an insertion always changes on both strands, also when several are selected.
 // - Each item is one edit to undo. In the Dart version vendor fields take one for each strand.
 // - Deletions have the menu of their strand, and helices have theirs also when the helix circles are not shown.
-// - Not here yet: showing a base in oxView.
 
 import { geometryOfGroup } from '../geometry/layout.ts';
 import { assignDnaOrProblem, complementsFromBoundStrandsOrProblem } from '../reducers/dna.ts';
@@ -28,8 +27,10 @@ import {
 import type { EditAction } from '../actions.ts';
 import type { Helices, MajorTicksChange } from '../reducers/helices.ts';
 import type { Hit } from '../view/pick.ts';
+import { settings } from '../view/settings.svelte.ts';
 import type { MenuItem } from './contextMenu.svelte.ts';
 import { ask, checkbox, choice, color, decimal, integer, text } from './dialog.svelte.ts';
+import { focusInOxview } from './oxview.svelte.ts';
 import { app } from './store.svelte.ts';
 
 /** What the dialogs were last answered with, where the Dart version offers it again. */
@@ -77,7 +78,10 @@ export function menuForHit({ strand, parts, domain, offset }: Hit): MenuItem[] {
       const end = top.kind.endsWith('5p') ? "5'" : top.kind.endsWith('3p') ? "3'" : undefined;
       // the end's own base, or the one under the pointer, which for a name can be past the domain
       const base = Math.min(at.end - 1, Math.max(at.start, end || offset === undefined ? top.offset : offset));
-      return strandMenu(strand, at, end, base);
+      // the free end of an extension is an end of the strand too
+      const last = strandDnaLength(strand) - 1;
+      const baseIdx = top.kind === 'strandEnd5p' ? 0 : top.kind === 'strandEnd3p' ? last : Math.min(baseIdxAt(strand, at, base), last);
+      return strandMenu(strand, at, end, base, baseIdx);
     }
   }
 }
@@ -91,7 +95,7 @@ const reflection = (how: 'horizontal' | 'vertical', reversed: boolean, before: s
   'For example,', 'before:', ...before.map((line) => `  ${line}`), 'after:', ...after.map((line) => `  ${line}`),
 ].join('\n');
 
-function strandMenu(strand: Strand, domain: Domain, end: "5'" | "3'" | undefined, offset: number): MenuItem[] {
+function strandMenu(strand: Strand, domain: Domain, end: "5'" | "3'" | undefined, offset: number, baseIdx: number): MenuItem[] {
   const clicked = strandPart(strand), domainPart: Part = { kind: 'domain', ...addressOf(end5p(domain)) };
   const targets = withSelected(clicked), strands = strandsOf(targets), n = targets.length;
   const reflect = (horizontal: boolean, reversePolarity: boolean) => () => {
@@ -118,6 +122,10 @@ function strandMenu(strand: Strand, domain: Domain, end: "5'" | "3'" | undefined
       ],
     },
     { label: 'add modification…', run: () => addModification(strand, domain, end, offset) },
+    ...when(settings.showOxview, {
+      label: 'focus in oxView', title: 'Select this base in the oxView window, and move its camera there.',
+      run: () => focusInOxview(app.state.design!, strand, baseIdx),
+    }),
     {
       label: 'edit vendor fields', items: [
         { label: 'assign scale/purification…', run: () => assignScale(targets, strands) },

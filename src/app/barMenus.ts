@@ -9,7 +9,7 @@ import { settings } from '../view/settings.svelte.ts';
 import type { BasePairDisplay, ViewSettings } from '../view/viewSettings.ts';
 import type { MenuItem } from './contextMenu.svelte.ts';
 import { askExportDna, exportCadnanoCsv } from './exportDna.ts';
-import { exportOxdna } from './exportOxdna.ts';
+import { exportOxdna, toggleOxview } from './exportOxdna.ts';
 import { copyImage, exportSvg } from './exportSvg.ts';
 import { chooseFile, EXAMPLES, exportCadnano, fitViews, loadExample, mayReplace, savesToFile } from './files.svelte.ts';
 import { copyStrands, pasteFromClipboard, selectedStrands } from './clipboard.svelte.ts';
@@ -235,10 +235,10 @@ export function viewMenu(): MenuItem[] {
       label: 'Autofit', items: [
         {
           label: 'Auto-fit current design', disabled: !app.state.design, run: fitViews,
-          title: 'The side and main views will be moved and zoomed to fit the current design in the window.',
+          title: 'The side and main views, and oxView if it is shown, will be moved and zoomed to fit the current design in the window.',
         },
         check('autofit', 'Auto-fit on loading new design',
-          'The side and main views will be moved and zoomed to fit the design in the window whenever loading a new design. Otherwise, after loading the '
+          'The side and main views, and oxView if it is shown, will be moved and zoomed to fit the design in the window whenever loading a new design. Otherwise, after loading the '
           + 'design, you may not be able to see it because it is off the screen.\n\n'
           + 'You may want to uncheck this when working on a design with the scripting library. In that case, when repeatedly re-running the script to modify '
           + 'the design and then re-loading it, it is preferable to keep the view where it was, in order to see the same part of the design you were '
@@ -255,6 +255,9 @@ export function viewMenu(): MenuItem[] {
         check('showUnpairedInsertionDeletions', 'Show unpaired insertions/deletions',
           'Show unpaired deletions and insertions: those on a strand where another strand is at the same helix and offset in the opposite direction, '
           + 'which lacks the insertion or deletion. There is no warning if there is no other strand there.'),
+        check('warnAboutUnknownDnaInOxview', 'Unassigned DNA if oxView open',
+          'If checked, when opening the oxView view and unassigned DNA sequences are detected, a warning popup will appear. If unchecked, the warning '
+          + 'will not appear.'),
         check('warnAboutUnknownDnaOnExport', 'Unassigned DNA on oxView/oxDNA export',
           'If checked, when exporting to oxView or oxDNA and unassigned DNA sequences are detected, a warning popup will appear. If unchecked, the '
           + 'warning will not appear.'),
@@ -344,6 +347,15 @@ export function viewMenu(): MenuItem[] {
         check('showDna', 'DNA sequences', 'Show DNA sequences that have been assigned to strands.'),
         ...only(s.showDna, check('displayReverseDnaRightSideUp', 'Display reverse DNA right-side up', 'Displays DNA right-side up on reverse strands.')),
       ],
+    },
+    {
+      label: 'Show oxView', separated: true, checked: s.showOxview, run: toggleOxview,
+      title: 'Displays an embedded oxView window to visualize the 3D structure of the design.\n\n'
+        + 'Currently the view is “read-only”: it will show the scadnano design in the oxView window, but changes made in the oxView window are not '
+        + 'propagated back to the scadnano design. Any changes will be lost the next time the scadnano design is edited.\n\n'
+        + 'The oxView window will just show the structure at first, but if you click in it and press the M key, it will show the oxView controls.\n\n'
+        + 'After clicking in the oxView window, keyboard shortcuts (e.g., Ctrl+Z to undo, or Delete to delete selected strands) go to oxView. Click '
+        + 'anywhere in scadnano to use its shortcuts again.',
     },
     {
       label: 'Zoom speed', separated: true, title: 'The speed at which the mouse wheel or two-finger scroll zooms the view in and out.',

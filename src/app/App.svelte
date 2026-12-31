@@ -20,6 +20,8 @@
   import { handleKey, letterOf } from './keys.ts';
   import MenuItems from './MenuItems.svelte';
   import ModeButtons from './ModeButtons.svelte';
+  import Oxview from './Oxview.svelte';
+  import { takeKeyboardBack } from './oxview.svelte.ts';
   import { mainPointer, sidePointer } from './mouse.ts';
   import { dragging } from './drags.svelte.ts';
   import { pencil, pencilPreview } from './pencil.svelte.ts';
@@ -154,20 +156,21 @@
     if (settings.warnOnExitIfUnsaved && hasEdits() && !isKept && !storage.isReset) event.preventDefault();
   }
 
-  function dragSeparator(event: PointerEvent) {
+  /** Tells `resize` where the pointer is while dragging a separator, in percent of the width of what it separates. */
+  const dragSeparator = (resize: (percent: number) => void) => (event: PointerEvent) => {
     const separator = event.currentTarget as HTMLElement, parent = separator.parentElement!;
     separator.setPointerCapture(event.pointerId);
     const move = (e: PointerEvent) => {
       const rect = parent.getBoundingClientRect();
-      settings.sideWidthPercent = Math.min(90, Math.max(2, (e.clientX - rect.left) / rect.width * 100));
+      resize(Math.min(90, Math.max(2, (e.clientX - rect.left) / rect.width * 100)));
     };
     separator.addEventListener('pointermove', move);
     // also when the drag is cancelled, e.g. by switching to another window
     separator.addEventListener('lostpointercapture', () => separator.removeEventListener('pointermove', move), { once: true });
-  }
+  };
 </script>
 
-<svelte:window {onbeforeunload} {onkeydown} {onpaste} {onpointerup} {ondragover} {ondrop} />
+<svelte:window onpointerdowncapture={takeKeyboardBack} {onbeforeunload} {onkeydown} {onpaste} {onpointerup} {ondragover} {ondrop} />
 
 <Menubar.Root class="menu-bar">
   <b>scadnano</b>
@@ -200,6 +203,7 @@
   <div class="area">
   {#if loaded.error}{@render message()}{/if}
   <div class="panes" inert={loaded.error !== null}>
+  <div class="design">
     <div class="side" style:width="{settings.sideWidthPercent}%">
       {#if design.groups.size > 1}
         <select class="group" bind:value={settings.shownGroup} title="Group shown in the side view">
@@ -209,12 +213,17 @@
       <View styles={SIDE_LAYERS} draw={drawSideView} fitWhen={[loaded.fits, shownGroup, settings.invertY]} hoverWhen={underPointer} pointer={sideClicks} />
       {#if settings.showAxisArrows}<AxisArrows view="side" invertY={settings.invertY} />{/if}
     </div>
-    <div class="separator" role="separator" onpointerdown={dragSeparator}></div>
+    <div class="separator" role="separator" onpointerdown={dragSeparator((percent) => { settings.sideWidthPercent = percent; })}></div>
     <div class="main">
       <View {styles} draw={drawMain} fitWhen={[loaded.fits, settings.invertY]} hoverWhen={underPointer} pointer={mainClicks} />
       {#if settings.showAxisArrows}<AxisArrows view="main" invertY={settings.invertY} />{/if}
     </div>
     <ModeButtons />
+  </div>
+  {#if settings.showOxview}
+    <div class="separator" role="separator" onpointerdown={dragSeparator((percent) => { settings.oxviewWidthPercent = 100 - percent; })}></div>
+    <div class="oxview" style:width="{settings.oxviewWidthPercent}%"><Oxview {design} /></div>
+  {/if}
   </div>
   </div>
   <footer>{details ?? loaded.filename}{@render fileProblem()}{#if storage.problem}<span class="problem">{storage.problem}</span>{/if}</footer>
@@ -227,7 +236,9 @@
   .area { position: relative; display: flex; flex: 1; min-height: 0; }
   .area > .message { position: absolute; inset: 0; z-index: 2; }
   .panes { display: flex; flex: 1; min-width: 0; }
+  .design { display: flex; flex: 1; min-width: 0; }
   .side { position: relative; min-width: 0; }
+  .oxview { position: relative; }
   .main { position: relative; flex: 1; min-width: 0; }
   /* Not mid gray: Windows draws this cursor by inverting the colors under it, so that it would vanish. */
   .separator { width: 15px; background: #bbb; cursor: col-resize; flex: none; }

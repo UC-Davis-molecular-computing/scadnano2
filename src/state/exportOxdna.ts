@@ -30,6 +30,8 @@ const PER_NM = 1 / 0.8518;
 const BASE_DISTANCE = 0.6;
 /** Between the bases of a loopout that is a circle, in oxDNA's unit. */
 const LOOPOUT_STEP = 0.8;
+/** oxView takes 0, which is black, for no color. */
+const NEARLY_BLACK = 0x000001;
 /** Degrees by which oxDNA turns the backbone away from the base. */
 const GROOVE_GAMMA = 20;
 
@@ -242,7 +244,7 @@ export function writeOxview(design: Design, strands: readonly Strand[]): string 
           const id = one.firstId + k, bp = pairOf.get(id);
           return {
             id, p: centerOfMass(nucleotide), a1: minus(nucleotide.normal), a3: nucleotide.forward, class: 'DNA', type: nucleotide.base, cluster: 1,
-            ...neighbors(one, k), color: parseInt(one.strand.color.slice(1), 16), ...bp === undefined ? {} : { bp },
+            ...neighbors(one, k), color: parseInt(one.strand.color.slice(1), 16) || NEARLY_BLACK, ...bp === undefined ? {} : { bp },
           };
         }),
       })),
