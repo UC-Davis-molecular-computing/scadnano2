@@ -10,7 +10,7 @@
   import { drawSide, drawSidePencil } from '../view/drawSide.ts';
   import { settings } from '../view/settings.svelte.ts';
   import AxisArrows from './AxisArrows.svelte';
-  import { editMenu, fileMenu, viewMenu } from './barMenus.ts';
+  import { editMenu, exportMenu, fileMenu, viewMenu } from './barMenus.ts';
   import { clipboard, hoverPaste, pasteText } from './clipboard.svelte.ts';
   import ContextMenu from './ContextMenu.svelte';
   import { contextMenu } from './contextMenu.svelte.ts';
@@ -163,7 +163,7 @@
 
 <Menubar.Root class="menu-bar">
   <b>scadnano</b>
-  {#each [['File', fileMenu], ['Edit', editMenu], ['View', viewMenu]] as const as [name, items]}
+  {#each [['File', fileMenu], ['Edit', editMenu], ['View', viewMenu], ['Export', exportMenu]] as const as [name, items]}
     <Menubar.Menu>
       <Menubar.Trigger class="menu-title">{name}</Menubar.Trigger>
       <Menubar.Content class="menu" align="start"><MenuItems items={items()} /></Menubar.Content>

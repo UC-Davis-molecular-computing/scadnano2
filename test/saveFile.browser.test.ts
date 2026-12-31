@@ -6,7 +6,7 @@ import type {} from '@vitest/browser-playwright';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import App from '../src/app/App.svelte';
-import { isUnsaved, loadText } from '../src/app/files.svelte.ts';
+import { exportCadnano, isUnsaved, loadText } from '../src/app/files.svelte.ts';
 import { restore, startSaving, storage } from '../src/app/storage.svelte.ts';
 import { app } from '../src/app/store.svelte.ts';
 import '../src/app/style.css';
@@ -166,4 +166,17 @@ test('a cadnano file is recognized, and saved as a .sc file', async () => {
   await frame();
   expect(document.querySelector('.message')!.textContent).toContain('Could not load bad.json');
   expect([...app.state.design!.helices.keys()]).toEqual([3]);
+});
+
+test('exporting to cadnano downloads a .json file, and does not count as saving', async () => {
+  addHelix(1);
+  exportCadnano(true);
+  expect(downloads.map(({ name }) => name)).toEqual(['one.json']);
+  expect(JSON.parse(await downloads[0]!.text)).toMatchObject({ name: 'one.json', vstrands: [{ num: 0 }, { num: 1 }] });
+  expect(isUnsaved()).toBe(true);
+  const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
+  loadText(FILE.replace('square', 'hex'), 'hex.sc');
+  exportCadnano(false);
+  expect(alert.mock.lastCall![0]).toContain('square or honeycomb grid');
+  expect(downloads).toHaveLength(1);
 });

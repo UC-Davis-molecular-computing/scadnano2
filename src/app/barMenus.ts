@@ -7,7 +7,7 @@ import type { UndoItem } from '../state/appState.ts';
 import { settings } from '../view/settings.svelte.ts';
 import type { BasePairDisplay, ViewSettings } from '../view/viewSettings.ts';
 import type { MenuItem } from './contextMenu.svelte.ts';
-import { chooseFile, EXAMPLES, fitViews, loadExample, saveFile } from './files.svelte.ts';
+import { chooseFile, EXAMPLES, exportCadnano, fitViews, loadExample, saveFile } from './files.svelte.ts';
 import { copyStrands, pasteFromClipboard, selectedStrands } from './clipboard.svelte.ts';
 import { askGeometry, askSelectSimilar } from './editDialogs.ts';
 import { NAME_MISMATCHES } from './hover.svelte.ts';
@@ -326,3 +326,21 @@ export function viewMenu(): MenuItem[] {
       + 'This keeps the original color of a selected strand, which still glows and gets a little wider.'),
   ];
 }
+
+export const exportMenu = (): MenuItem[] => [
+  {
+    label: 'cadnano v2', title: 'Export design to cadnano (version 2) .json file.', disabled: !app.state.design, run: () => exportCadnano(true),
+  },
+  {
+    label: 'cadnano v2 export instructions',
+    title: 'Read constraints that the scadnano design must obey to be exportable to cadnano v2. The constraints are the same for the scadnano Python '
+      + 'package (described at the linked page) as for the web interface.',
+    run: () => { window.open('https://scadnano-python-package.readthedocs.io/en/latest/#interoperability-cadnano-v2', '_blank', 'noopener'); },
+  },
+  {
+    label: 'cadnano v2 no whitespace', disabled: !app.state.design, run: () => exportCadnano(false),
+    title: 'Export design to cadnano (version 2) .json file with no whitespace or newlines. This is necessary to use the cadnano file with CanDo, which '
+      + 'causes a confusing error on cadnano files that have whitespace. ("Bad .json file format is detected in \'structure.json\'. Or no dsDNA or strand '
+      + 'crossovers exist.")',
+  },
+];

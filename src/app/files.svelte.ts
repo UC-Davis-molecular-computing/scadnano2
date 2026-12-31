@@ -2,6 +2,7 @@
 
 import { settings } from '../view/settings.svelte.ts';
 import { IllegalDesignError, type Design } from '../state/design.ts';
+import { writeCadnano } from '../state/writeCadnano.ts';
 import { writeDesign } from '../state/writeDesign.ts';
 import { isCadnano, isNewerCadnano, readCadnano } from '../state/readCadnano.ts';
 import { readDesign } from '../state/readDesign.ts';
@@ -40,11 +41,27 @@ export function markUnsaved() { inFile.design = null; }
 export function saveFile() {
   const { design } = app.state;
   if (!design) return;
-  const url = URL.createObjectURL(new Blob([writeDesign(design)], { type: 'text/plain' }));
-  Object.assign(document.createElement('a'), { href: url, download: loaded.filename ?? 'design.sc' }).click();
+  download(writeDesign(design), loaded.filename ?? 'design.sc');
+  inFile.design = design;
+}
+
+function download(text: string, filename: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+  Object.assign(document.createElement('a'), { href: url, download: filename }).click();
   // the browser may read it a little later
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  inFile.design = design;
+}
+
+/** The design stays unsaved, because cadnano can't store all of it. */
+export function exportCadnano(whitespace: boolean) {
+  const { design } = app.state;
+  if (!design) return;
+  const filename = (loaded.filename ?? 'design').replace(/\.[^.]*$/, '') + '.json';
+  try {
+    download(writeCadnano(design, filename, whitespace), filename);
+  } catch (error) {
+    alert(`Could not export the design to cadnano v2: ${(error as Error).message}`);
+  }
 }
 
 /** The design of a file, and the name to save it under. Files of cadnano version 2 are recognized by what is in them. */

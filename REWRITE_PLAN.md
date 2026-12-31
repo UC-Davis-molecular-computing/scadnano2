@@ -315,7 +315,9 @@ Picking tests every shape of every strand, which takes well under a millisecond 
 
 Files of cadnano version 2 can be opened too (`src/state/readCadnano.ts`), and keep the insertions and deletions that the Dart version loses (https://github.com/UC-Davis-molecular-computing/scadnano/issues/1246).
 
-Next: exports. Saving could write to the opened file itself with the browser's File System Access API where there is one, which also says when the user cancels (https://github.com/UC-Davis-molecular-computing/scadnano/issues/619 and https://github.com/UC-Davis-molecular-computing/scadnano/issues/292).
+The Export menu has cadnano version 2 (`src/state/writeCadnano.ts`), without the wrong links that the Dart version writes (https://github.com/UC-Davis-molecular-computing/scadnano/issues/1248).
+
+Next: the other exports. Saving could write to the opened file itself with the browser's File System Access API where there is one, which also says when the user cancels (https://github.com/UC-Davis-molecular-computing/scadnano/issues/619 and https://github.com/UC-Davis-molecular-computing/scadnano/issues/292).
 
 ## Phase 3: remaining features
 
