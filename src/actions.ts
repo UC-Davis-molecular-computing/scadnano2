@@ -4,6 +4,7 @@ import type { DnaAssignment } from './reducers/dna.ts';
 import type { ModificationTarget } from './reducers/modifications.ts';
 import type { StrandFields, SubstrandFields, VendorFieldsChange } from './reducers/strandFields.ts';
 import type { Design, Geometry, Grid, GridPosition, HelixGroup, Modification, Position3D } from './state/design.ts';
+import type { HelixCoordinatesOptions } from './reducers/helixCoordinates.ts';
 import type { GroupFields, Helices, MajorTicksChange } from './reducers/helices.ts';
 import type { EditMode } from './state/editModes.ts';
 import type { Part, SelectMode } from './state/parts.ts';
@@ -31,6 +32,8 @@ export type EditAction =
   | { readonly type: 'setMajorTicks'; readonly helices: Helices; readonly change: MajorTicksChange }
   | { readonly type: 'setHelixRoll'; readonly helix: number; readonly roll: number }
   | { readonly type: 'relaxRolls'; readonly helices: Helices }
+  /** See `setHelixCoordinatesOrProblem`. */
+  | ({ readonly type: 'setHelixCoordinates' } & HelixCoordinatesOptions)
   /**
    * At a crossover, turns each of its two helices so that the backbone points at the other one. `anchor` is the offset of
    * the end of the domain on `helix` at the crossover.
@@ -193,6 +196,7 @@ export function describeAction(action: EditAction): string {
       : action.change.distance !== undefined || action.change.periodicDistances ? 'change helix major tick distance' : 'change helix major tick start';
     case 'setHelixRoll': return 'set helix roll';
     case 'relaxRolls': return 'set helix rolls to unstrain crossovers';
+    case 'setHelixCoordinates': return 'set helix coordinates based on crossovers';
     case 'unstrainCrossover': return 'unstrain backbone at crossover';
     case 'changeHelixIdxs': return 'set helix idx';
     case 'setHelixPosition': return 'gridPosition' in action ? 'set helix grid position' : 'set helix position';

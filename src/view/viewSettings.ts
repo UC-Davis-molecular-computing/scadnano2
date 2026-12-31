@@ -65,6 +65,9 @@ export interface ViewSettings {
   /** Selection boxes and ropes select also what is only partly inside them. */
   selectionBoxIntersection: boolean;
   pastedStrandsKeepColor: boolean;
+  /** Which crossovers set the coordinates of helices where none is selected. At least one of these is on. */
+  scaffoldCrossoversSetCoordinates: boolean;
+  stapleCrossoversSetCoordinates: boolean;
   /** Exporting to oxDNA or oxView leaves out the other strands. */
   exportOnlySelectedStrands: boolean;
   /** In SVG files, every letter is a text of its own. */
@@ -136,6 +139,8 @@ export const DEFAULT_VIEW_SETTINGS: ViewSettings = {
   dynamicallyUpdateHelices: false,
   selectionBoxIntersection: false,
   pastedStrandsKeepColor: true,
+  scaffoldCrossoversSetCoordinates: true,
+  stapleCrossoversSetCoordinates: true,
   exportOnlySelectedStrands: false,
   exportSvgTextSeparately: false,
   exportSvgEnds5p: true,

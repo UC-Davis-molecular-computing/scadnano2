@@ -203,6 +203,43 @@ test('connects the selected ends, and turns helices to fit', () => {
   expect(now().helices.get(0)!.roll).not.toBe(0);
 });
 
+test('sets helix coordinates, in a group without a grid', async () => {
+  const label = 'Set helix coordinates based on crossovers';
+  expect(find(label).disabled).toBe(true);
+  app.dispatch({ type: 'setGrid', group: settings.shownGroup, grid: 'none' });
+  expect(find(label).disabled).toBe(false);
+  const before = now();
+  void find(label).run!();
+  expect(window.alert).toHaveBeenCalledExactlyOnceWith('There must be at least one crossover between helices 0 and 1.');
+  expect(now()).toBe(before);
+  app.dispatch({ type: 'joinEndsByCrossovers', ends: [{ helix: 0, forward: true, offset: 9, is5p: false }, { helix: 1, forward: false, offset: 9, is5p: true }] });
+  void find(label).run!();
+  expect(now().helices.get(1)!.position!.x).not.toBeCloseTo(before.helices.get(1)!.position!.x);
+  expect(window.alert).toHaveBeenCalledOnce();
+
+  // the selected crossover, not the first one
+  app.dispatch({ type: 'undo', times: 1 });
+  const first = vi.fn(), dispatch = vi.spyOn(app, 'dispatch').mockImplementation(first);
+  const part: Part = { kind: 'crossover', helix: 0, forward: true, offset: 9 };
+  app.state = { ...app.state, selection: new Map([['one', part]]), selectedHelices: new Set([0, 1]) };
+  void find(label).run!();
+  expect(first).toHaveBeenLastCalledWith(expect.objectContaining({ selected: [part], helices: [0, 1] }));
+  dispatch.mockRestore();
+
+  // helices selected only in another group: nothing moves
+  const { design } = app.state;
+  app.state = { ...app.state, selectedHelices: new Set([99]) };
+  void find(label).run!();
+  expect(window.alert).toHaveBeenLastCalledWith(expect.stringContaining('at least two selected ones'));
+  expect(app.state.design).toBe(design);
+
+  // one of the two kinds is always on
+  const [scaffold, staple] = ['scaffold', 'staple'].map((kind) => () => find(`Default to leftmost ${kind} crossover`));
+  void scaffold!().run!();
+  void staple!().run!();
+  expect([scaffold!().checked, staple!().checked]).toEqual([false, true]);
+});
+
 test('selects all with the same traits', async () => {
   select(['strand'], STRAND);
   expect(await answer('Select all with same…', {})).toContain('at least one');

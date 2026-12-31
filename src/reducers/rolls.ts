@@ -10,12 +10,12 @@ import { baseCounter } from './insertionsDeletions.ts';
  * `x mod 360`, in [0, 360]. As in Dart, 360 is added only to a negative remainder: adding it to every remainder would lose
  * its last bits, and the best angle in `averageAngle` can tie with another to the last bit.
  */
-const mod360 = (x: number): number => {
+export const mod360 = (x: number): number => {
   const r = x % 360;
   return r < 0 ? r + 360 : r + 0;
 };
 
-const geometryOf = (design: Design, helix: Helix): Geometry => design.groups.get(helix.group)!.geometry ?? design.geometry;
+export const geometryOf = (design: Design, helix: Helix): Geometry => design.groups.get(helix.group)!.geometry ?? design.geometry;
 
 /** The direction from one helix to another in the side view. Helices in different groups are compared as if in one. */
 function angleBetween(design: Design, from: Helix, to: Helix): number {
@@ -51,6 +51,10 @@ export function rotationForward(design: Design, helix: Helix, offset: number): n
  */
 const rotationToLastBase = (design: Design, helix: Helix, domain: Domain): number =>
   360 * (baseCounter(domain)(domain.end - 1) - 1) / geometryOf(design, helix).basesPerTurn;
+
+/** The angle of the backbone of the forward strand at the base at an end of a domain. */
+export const angleAtEnd = (design: Design, helix: Helix, domain: Domain, is5p: boolean): number =>
+  rotationForward(design, helix, is5p ? offset5p(domain) : offset3p(domain)) + (domain.forward === is5p ? 0 : rotationToLastBase(design, helix, domain));
 
 /**
  * Turns a helix so that the backbone of its strand in the given direction points at the other helix at offset `anchor`.

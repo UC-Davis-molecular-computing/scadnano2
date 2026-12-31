@@ -1,6 +1,7 @@
 // The menus of the menu bar, arranged as in the Dart version, with its explanations as tooltips.
 
 import { autostapleOrProblem } from '../reducers/autostaple.ts';
+import { setHelixCoordinatesOrProblem } from '../reducers/helixCoordinates.ts';
 import { isSelecting } from '../state/editModes.ts';
 import { DEFAULT_GEOMETRY, DEFAULT_STRAND_COLOR } from '../state/design.ts';
 import { domainsOf, type DomainEnd } from '../state/queries.ts';
@@ -92,6 +93,32 @@ export const fileMenu = (): MenuItem[] => [
     separated: true,
   },
 ];
+
+function setCoordinates(): void {
+  const { selectedHelices, selection } = app.state, design = app.state.design!, name = settings.shownGroup;
+  const options = {
+    group: name, helices: selectedHelices.size > 0 ? [...selectedHelices] : 'all' as const, selected: [...selection.values()],
+    scaffold: settings.scaffoldCrossoversSetCoordinates, staple: settings.stapleCrossoversSetCoordinates,
+  };
+  const result = setHelixCoordinatesOrProblem(design, options);
+  if (typeof result === 'string') return alert(result);
+  app.dispatch({ type: 'setHelixCoordinates', ...options });
+  if (design.groups.size > 1) alert(`Only helices in the group "${name}" were moved, because it is the one shown in the side view.`);
+}
+
+/** Whether crossovers of this kind are used where none is selected. The last one that is on can't be turned off. */
+function defaultCrossover(kind: 'scaffold' | 'staple'): MenuItem {
+  const keys = { scaffold: 'scaffoldCrossoversSetCoordinates', staple: 'stapleCrossoversSetCoordinates' } as const;
+  const other = kind === 'scaffold' ? 'staple' : 'scaffold';
+  return {
+    label: `Default to leftmost ${kind} crossover`, checked: settings[keys[kind]],
+    run: () => { if (settings[keys[other]]) settings[keys[kind]] = !settings[keys[kind]]; },
+    title: 'When selecting “Set helix coordinates based on crossovers”, if two adjacent helices do not have a crossover selected, determines which types to '
+      + `select automatically.\n\nIf this is checked and “Default to leftmost ${other} crossover” is unchecked, then the leftmost ${kind} crossover will be `
+      + 'used.\n\nIf both are checked, the leftmost crossover of any type will be used. They can’t both be unchecked.\n\n'
+      + 'Ignored if the design is not an origami (i.e., does not have at least one scaffold).',
+  };
+}
 
 export function editMenu(): MenuItem[] {
   const { design, undoRedo: { undo, redo }, editModes, selection, selectedHelices } = app.state;
@@ -199,6 +226,17 @@ export function editMenu(): MenuItem[] {
           run: () => app.dispatch({ type: 'relaxRolls', helices: [...selectedHelices] }),
           title: 'Same as the option above, but changes the rolls only of selected helices.',
         },
+        {
+          label: 'Set helix coordinates based on crossovers', separated: true, disabled: design?.groups.get(settings.shownGroup)?.grid !== 'none', run: setCoordinates,
+          title: 'Only in a helix group whose grid is none, and only for the helix group shown in the side view.\n\n'
+            + 'Select some crossovers and some helices. If no helices are selected, then all helices of the group are processed. At most one crossover '
+            + 'between pairs of adjacent (in view order) helices can be selected. If a pair of adjacent helices has no crossover selected, it is assumed '
+            + 'to be the first crossover.\n\n'
+            + 'New helix positions are calculated based on the crossovers to ensure that each pair of adjacent helices has crossover angles that point '
+            + 'the backbone angles directly at the adjoining helix. The first helix stays where it is.',
+        },
+        defaultCrossover('scaffold'),
+        defaultCrossover('staple'),
       ],
     },
     {

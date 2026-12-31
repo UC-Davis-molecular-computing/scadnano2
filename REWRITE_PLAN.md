@@ -310,7 +310,7 @@ Picking tests every shape of every strand, which takes well under a millisecond 
 - what is under the pointer: what a click would select glows, as selected parts do, there is an arrow over anything that can be clicked, and tooltips in the views, menus, dialogs and mode buttons say what the Dart version's do. The differences are listed at the top of src/app/hover.svelte.ts. The View menu has the Dart version's submenus. Inverting the y-axis also inverts the positions and pitches of helix groups, which the Dart version leaves as they are. Menus are lists of items (`src/app/barMenus.ts`, `src/app/menus.ts`), drawn by one component.
 
 - saving the design, the modes, the settings and the selected helices in the browser (`src/app/storage.svelte.ts`), so that they come back on reload, with the Dart version's options for when. The differences are listed at the top of that file.
-- copying and pasting strands, with the mouse and automatically (`src/app/clipboard.svelte.ts`), and the Edit menu, except autobreak and setting helix coordinates based on crossovers (see "Decide").
+- copying and pasting strands, with the mouse and automatically (`src/app/clipboard.svelte.ts`), and the Edit menu, except autobreak (see "Decide").
 
 - saving files with Ctrl+S, as downloads, with a `*` in the title and a warning on exit while there are unsaved changes.
 
@@ -408,6 +408,7 @@ Taken from the current menus, actions and middleware. It needs your review.
 - cadnano v2 import and export; oxDNA, oxView, DNA sequence and SVG export
   - When porting the oxDNA and oxView export, avoid the bugs of both versions: insertions and deletions summed by `offset` instead of `offset - min_offset`, and the roll applied at offset 0 instead of at `min_offset`, also for inserted bases and extensions (scadnano#1175, scadnano-python-package#360); and circular strands exported as linear (scadnano-python-package#351). Use the helix group's geometry where it has one, as relaxing rolls does (scadnano-python-package#361).
 - Embedded oxView window
+- Setting helix rolls and helix coordinates based on crossovers
 - Copy image, context menus, slice bar, warnings and browser storage
 
 **Decide**
@@ -416,7 +417,6 @@ Taken from the current menus, actions and middleware. It needs your review.
 - CanDo export
 - Separate font size settings for each kind of label
 - Exporting SVG text as separate letters for PowerPoint
-- The two "set helix rolls/coordinates based on crossovers" tools
 
 **Drop, because the new design makes them unnecessary**
 

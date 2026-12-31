@@ -9,6 +9,7 @@ import {
   setHelixOffsets, setHelixPosition, setHelixRoll, setMajorTicks,
 } from './helices.ts';
 import { reflectStrands } from './reflect.ts';
+import { setHelixCoordinates } from './helixCoordinates.ts';
 import { relaxRolls, rollTowards } from './rolls.ts';
 import { inlineInsertionsDeletions } from './inlineInsertionsDeletions.ts';
 import { addInsertionOrDeletion, removeInsertionOrDeletion, setInsertionLengths } from './insertionsDeletions.ts';
@@ -103,6 +104,7 @@ function editDesign(
     case 'setMajorTicks': return setMajorTicks(design, action.helices, action.change);
     case 'setHelixRoll': return setHelixRoll(design, action.helix, action.roll);
     case 'relaxRolls': return relaxRolls(design, action.helices);
+    case 'setHelixCoordinates': return setHelixCoordinates(design, action);
     case 'unstrainCrossover':
       return action.rolls.reduce((d, { helix, other, forward, anchor }) => rollTowards(d, helix, other, forward, anchor), design);
     case 'changeHelixIdxs': return changeHelixIdxs(design, new Map(action.replacements));
