@@ -53,9 +53,9 @@ export function assignDnaOrProblem(design: Design, assignment: DnaAssignment): D
 }
 
 /**
- * Gives each strand the complement of the DNA of the strands bound to it, where they are bound. The strands are done in
- * the order of the design, each from the DNA the others have by then. A strand bound to itself keeps its bases, and gets
- * complements only where it has wildcards. Does nothing if `complementsFromBoundStrandsOrProblem` gives a problem.
+ * Gives each strand the complement of the DNA of the strands bound to it, where they are bound. If two of the strands are
+ * bound to each other, the one that comes first in the design keeps its bases, and gets complements only where it has
+ * wildcards. So does a strand bound to itself. Does nothing if `complementsFromBoundStrandsOrProblem` gives a problem.
  */
 export function assignDnaComplementsFromBoundStrands(design: Design, strands: readonly Address[]): Design {
   const result = complementsFromBoundStrandsOrProblem(design, strands);
@@ -65,16 +65,19 @@ export function assignDnaComplementsFromBoundStrands(design: Design, strands: re
 /** The design with the complements assigned, or why it cannot be done, to show to the user. */
 export function complementsFromBoundStrandsOrProblem(design: Design, strands: readonly Address[]): Design | string {
   const changed = new Map<Strand, Strand>();
-  for (const strand of strandsAt(design, strands)) {
+  // those that did not get their complements yet, in the order of the design
+  const waiting = new Set(strandsAt(design, strands));
+  for (const strand of waiting) {
     let to = strand;
     for (const bound of boundStrands(design, strand)) {
       const from = bound === strand ? to : changed.get(bound) ?? bound;
       if (from.substrands[0]!.dnaSequence === undefined) continue;
-      const result = withComplement(to, from, bound === strand ? 'wildcards' : 'replace');
+      const result = withComplement(to, from, waiting.has(bound) ? 'wildcards' : 'replace');
       if (typeof result === 'string') return result;
       to = result;
     }
     if (to !== strand) changed.set(strand, to);
+    waiting.delete(strand);
   }
   return replaceStrands(design, changed);
 }

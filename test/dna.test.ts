@@ -407,9 +407,37 @@ describe('found in review', () => {
     expect(sequences(complements(hairpin('AAAAGGG????'), 0))).toEqual(['AAAAGGGTTTT']);
   });
 
-  test('two selected strands bound to each other end up complementary', () => {
+  test('of two selected strands bound to each other, the first in the design keeps its bases', () => {
     const state = stateWith(1, right(0, 0, 4).sequence('AAAA'), left(0, 0, 4).sequence('CCCC'));
-    expect(sequences(complements(state, 0, 1))).toEqual(['GGGG', 'CCCC']);
+    expect(sequences(complements(state, 0, 1))).toEqual(['AAAA', 'TTTT']);
+    expect(sequences(complements(state, 1, 0))).toEqual(['AAAA', 'TTTT']);
+  });
+
+  test('of two selected strands bound to each other, each fills the wildcards of the other', () => {
+    const wild = stateWith(1, right(0, 0, 4).sequence('A??C'), left(0, 0, 4).sequence('TG?A'));
+    expect(sequences(complements(wild, 0, 1))).toEqual(['A?CC', 'GG?T']);
+    const none = stateWith(1, right(0, 0, 4), left(0, 0, 4).sequence('CCAA'));
+    expect(sequences(complements(none, 0, 1))).toEqual(['TTGG', 'CCAA']);
+  });
+
+  // from version 1's test/assign_dna_unit_test.dart; the second and third strand are given and expected from 5' to 3' too
+  test.each([
+    [['ACGTTGCA', 'TGCACCGT'], [0, 1], ['ACGTTGCA', 'TGCAACGT']],
+    [['ACGT????', 'TGCA???C'], [1, 0], ['ACGTTGCA', 'TGCAACGT']],
+    [['AAAAAAAACCCC', 'CCCCCCCC', 'ACGT'], [0, 1], ['AAAAAAAAACGT', 'TTTTTTTT', 'ACGT']],
+    [['AAAAAAAACCCC', 'CCCCCCCC', 'ACGT'], [0], ['GGGGGGGGACGT', 'CCCCCCCC', 'ACGT']],
+    [['AAAAAAAACCCC', 'CCCCCCCC', 'ACGT'], [1], ['AAAAAAAACCCC', 'TTTTTTTT', 'ACGT']],
+    [['AAAAAAAACCCC', 'CCCCCCCC', 'ACGT'], [1, 2, 0], ['AAAAAAAACCCC', 'TTTTTTTT', 'GGGG']],
+  ])('complements of %j with strands %j selected are as in version 1', (dna, selected, expected) => {
+    const [first, second, third] = dna;
+    const state = stateWith(1, right(0, 0, first!.length).sequence(first!), left(0, 0, 8).sequence(second!),
+      ...(third ? [left(0, 8, 12).sequence(third)] : []));
+    expect(sequences(complements(state, ...selected))).toEqual(expected);
+  });
+
+  test('a selected scaffold keeps its bases, and its selected staples become its complement', () => {
+    const state = stateWith(1, right(0, 0, 8).sequence('AAAACCCC'), left(0, 0, 4).sequence('GGGG'), left(0, 4, 8));
+    expect(sequences(complements(state, 0, 1, 2))).toEqual(['AAAACCCC', 'TTTT', 'GGGG']);
   });
 
   test('an insertion and a deletion at the same offset', () => {

@@ -112,7 +112,8 @@ function strandMenu(strand: Strand, domain: Domain, end: "5'" | "3'" | undefined
         { label: 'assign DNA…', title: 'Assign a specific DNA sequence to this strand (and optionally assign complementary sequence to strands bound to it).', run: () => assignDna(strand) },
         {
           label: 'assign DNA complement from bound strands',
-          title: 'If other strands bound to this strand (or the selected strands) have DNA already assigned, assign the complementary DNA sequence to this strand.',
+          title: 'If other strands bound to this strand (or the selected strands) have DNA already assigned, assign the complementary DNA sequence to this strand.'
+            + '\n\nIf two selected strands are bound to each other and have mismatches, the bases of one of them are kept, and the other is changed.',
           run: () => {
             const result = complementsFromBoundStrandsOrProblem(app.state.design!, targets);
             if (typeof result === 'string') alert(result);
