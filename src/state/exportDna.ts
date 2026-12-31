@@ -1,6 +1,8 @@
 // The DNA sequences of strands in the formats of companies that make them, and of cadnano, as the Dart version writes them,
 // with these differences:
 // - If there are several plates, none gets fewer strands than IDT's minimum, also with three or more. There can be more than 10.
+// - The plates and wells assigned to the strands can be used, as in the Python package with use_default_plates=False. The
+//   Dart version always fills the wells in order.
 // - The names given to scaffolds without one do not end with a stray }.
 // - For IDT's bulk input, a delimiter that is also in a field is refused.
 // - IDT's bulk input has the scale and purification of the strands' vendor fields.
@@ -106,6 +108,40 @@ export function idtPlates(strands: readonly Strand[], wells: 96 | 384, columnMaj
     });
   }
   return sheets;
+}
+
+/** The longest name a sheet of an Excel file can have. */
+const SHEET_NAME_LENGTH = 31;
+
+/**
+ * For the same page of IDT, but with the plates and wells that the strands have: a sheet for each plate, named after it,
+ * and in it the strands by their well, down the columns. This is what the Python package writes with
+ * `use_default_plates=False`, except that it also refuses two strands in one well and a well that is not a letter and a
+ * number.
+ */
+export function idtAssignedPlates(strands: readonly Strand[], domainDelimiter: string): Sheet[] {
+  interface Place { readonly strand: Strand; readonly well: string; readonly row: string; readonly column: number }
+  const plates = new Map<string, Place[]>();
+  for (const strand of strands) {
+    const { plate, well } = strand.vendorFields ?? {};
+    if (plate === undefined || well === undefined) throw new Error(`The strand ${exportName(strand)} has no plate and well assigned.`);
+    if (plate.length > SHEET_NAME_LENGTH) {
+      throw new Error(`The plate name “${plate}” is longer than ${SHEET_NAME_LENGTH} letters, which Excel does not allow for a sheet.`);
+    }
+    const found = /^([A-Z]+)([0-9]+)$/i.exec(well);
+    if (!found) throw new Error(`“${well}”, the well of the strand ${exportName(strand)}, is not a letter and a number, such as A1.`);
+    const places = plates.get(plate) ?? [];
+    const taken = places.find((place) => place.well.toUpperCase() === well.toUpperCase());
+    if (taken) throw new Error(`The strands ${exportName(taken.strand)} and ${exportName(strand)} are both in the well ${well} of the plate ${plate}.`);
+    places.push({ strand, well, row: found[1]!.toUpperCase(), column: Number(found[2]) });
+    plates.set(plate, places);
+  }
+  return [...plates.keys()].sort().map((name) => ({
+    name,
+    rows: [['Well position', 'Name', 'Sequence'], ...plates.get(name)!
+      .toSorted((a, b) => a.column - b.column || (a.row < b.row ? -1 : a.row > b.row ? 1 : 0))
+      .map(({ strand, well }) => [well, exportName(strand), sequenceOf(strand, domainDelimiter)])],
+  }));
 }
 
 /** The format in which cadnano version 2 exports the sequences of staples, which CanDo reads. */

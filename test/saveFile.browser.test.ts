@@ -234,6 +234,36 @@ test('exporting plates says that the plates and wells assigned to strands are no
   expect(alert.mock.lastCall![0]).toContain('assigned to 1 strand are not used');
 });
 
+test('exporting plates can use the plates and wells assigned to the strands', async () => {
+  const ASSIGNED = 'use the plates and wells assigned to the strands';
+  const strand = (offset: number, more: object) => ({ sequence: 'ACGT', domains: [{ helix: 0, forward: true, start: offset, end: offset + 4 }], ...more });
+  const vendor_fields = { scale: '25nm', purification: 'STD', plate: 'mine', well: 'C7' };
+  loadText(JSON.stringify({ grid: 'square', helices: [{ max_offset: 40, grid_position: [0, 0] }],
+    strands: [strand(0, { name: 'a', vendor_fields }), strand(10, { is_scaffold: true })] }), 'dna.sc');
+  const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
+  const box = (label: string) => page.getByLabelText(label, { exact: true });
+  const list = () => page.getByText('export format', { exact: true }).element().closest('label')!.querySelector('select')!;
+  const ok = () => page.getByRole('button', { name: 'OK' }).click();
+  void askExportDna();
+  await expect.element(page.getByRole('button', { name: 'OK' })).toBeVisible();
+  await userEvent.selectOptions(list(), 'CSV (.csv)');
+  await expect.element(box(ASSIGNED)).toBeDisabled();
+  await userEvent.selectOptions(list(), 'IDT 96-well plate(s) (.xlsx)');
+  if (!(box(ASSIGNED).element() as HTMLInputElement).checked) await box(ASSIGNED).click();
+  await expect.element(box('column-major well order (uncheck for row-major order)')).toBeDisabled();
+  const before = downloads.length;
+  await ok();
+  await expect.poll(() => downloads.length).toBe(before + 1);
+  expect(downloads.at(-1)!.name).toBe('sequences.xlsx');
+  expect(alert).not.toHaveBeenCalled();
+  // the scaffold has none
+  void askExportDna();
+  await expect.element(page.getByRole('button', { name: 'OK' })).toBeVisible();
+  await box('include scaffold').click();
+  await ok();
+  await expect.poll(() => page.getByRole('alert').element().textContent).toContain('1 strand has no plate and well assigned: SCAF0[10]0[13].');
+});
+
 test('exporting to oxDNA and oxView, of all or only the selected strands', async () => {
   const strand = (offset: number, sequence?: string) => ({ sequence, domains: [{ helix: 0, forward: true, start: offset, end: offset + 4 }] });
   loadText(JSON.stringify({ grid: 'square', helices: [{ max_offset: 40, grid_position: [0, 0] }],

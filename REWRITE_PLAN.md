@@ -272,9 +272,9 @@ Autostaple (`src/reducers/autostaple.ts`) follows cadnano2, and `test/compare/au
 - File → Open, examples, dropping a file, panning and zooming, and a View menu with the display settings, at the Dart version's defaults, except that DNA sequences, DNA mismatches and domain name mismatches are shown from the start.
 
 It was compared by eye with the Dart app on the examples. Known differences:
-- **Drawing order.** Parts of strands are drawn in layers for the whole design (lines, then crossovers, then ends, ...), while the Dart version draws strand by strand. Where two strands overlap, a part of the earlier one can therefore be on top, for example its crossover over a later strand's line.
-- **Large text.** Letters come from a texture of 60-pixel letters, so text that is much larger on screen is soft. Distance-field letters would fix that if it matters.
-- **Zoom limits.** They are 0.01 to 20 pixels per unit. svg-pan-zoom's limits are relative to the zoom before the last fit.
+- **Drawing order.** Parts of strands are drawn in layers for the whole design (lines, then crossovers, then ends, ...), while the Dart version draws strand by strand. Where two strands overlap, a part of the earlier one can therefore be on top, for example its crossover over a later strand's line. December 2026, David: mention it in the documentation, and make it an option. The default should draw the domain lines after the crossovers and extensions, because a design can have very long ones, and there is usually enough background left to select them by.
+- **Large text.** Letters come from a texture of 60-pixel letters, so text that is much larger on screen is soft. Distance-field letters would fix that if it matters. December 2026, David: worth doing only if a library for three.js gives it with no noticeable cost, even in huge designs, and with little code of our own.
+- **Zoom limits.** They are 0.01 to 20 pixels per unit, which the user cannot change. The Dart version's limits, 0.001 and 2000, are not pixels per unit: `svg-pan-zoom` counts from the zoom the drawing had when it was last fitted into the window, so the same number means a different size for each design. December 2026, David: the limits are good; make them settings, in a new View → Zoom submenu with the zoom speed.
 - **Selection.** Selected parts are drawn again on top of the others, so that selecting redraws only them. A selected crossover therefore shows a little of its strand's color under the pink. A selected modification's text turns pink; the Dart version's wide pink outline covers the letters.
 
 **Editing with the mouse:**
@@ -387,14 +387,23 @@ Work through the feature list below. Each item is marked keep, drop or later bef
 
 **To decide**
 
-- **Safari.** The Dart version warns users of Safari that it does not support their browser. This version gives no such warning, only a message if WebGL 2 is missing. Decide whether that is enough. All browser tests pass in its engine (WebKit), where `very_large_origami` also draws and pans smoothly, and David confirmed on his iPad, in Safari and in Chrome, that a long press opens the context menus. The rest has not been tried in Safari itself. What is different there: Safari has no File System Access API, so the app downloads files instead of saving to them, and says so; it sends no event for a long press, so `canvas.svelte.ts` opens the context menus itself; and it sends no paste for Cmd+Shift+V, so autopaste reads the clipboard instead, which asks the user the first time. The tests of the opened file are left out there (`vitest.config.ts`).
-- **Documentation and release notes** still describe version 1.
+- **Documentation and release notes** still describe version 1. December 2026, David's plan: put the documentation of the web interface into the readthedocs site of the Python API, beside the parts generated from the docstrings (open question: whether two repositories can write to two parts of one readthedocs site). In the Dart version it is spread over README.md, the release notes on GitHub, and the tooltips. Keep the tooltips, because people who know cadnano or scadnano can use the web interface by right-clicking and hovering, but nothing should be documented in a tooltip alone.
+
+**Decided, December 2026**
+
+- **No warning in Safari.** The Dart version warns users of Safari that it does not support their browser. This version gives no such warning, only a message if WebGL 2 is missing. David: leave it so, and wait to see whether serious use by someone reveals a problem. All browser tests pass in Safari's engine (WebKit), where `very_large_origami` also draws and pans smoothly, and David confirmed on his iPad, in Safari and in Chrome, that a long press opens the context menus and that pinch zoom works. The rest has not been tried in Safari itself. What is different there: Safari has no File System Access API, so the app downloads files instead of saving to them, and says so; it sends no event for a long press, so `canvas.svelte.ts` opens the context menus itself; and it sends no paste for Cmd+Shift+V, so autopaste reads the clipboard instead, which asks the user the first time. The tests of the opened file are left out there (`vitest.config.ts`).
 
 **TODO**
 
 - **Autobreak that also looks at the DNA.** Autobreak now chooses nicks by the lengths of the staples only. The method of https://www.biorxiv.org/content/10.1101/2024.03.18.585609 (code at https://github.com/douglaslab/pyOrigamiBreak) prefers staples that bind more strongly, by their estimated free energy. Before starting: check the license of the code, and decide what to do for a scaffold without a DNA sequence.
 - **Compare more whole tasks with the Dart version.** This was done in December 2026 for designing an origami, DNA and exports, moving and copying, view options and files, designs of the size of a real origami, also with several helix groups, parts of strands and modifications, many changes at once in large designs, assigning DNA, inverted and hidden helices, and most edits by emulated touch. On a real touchscreen only the long press was tried (see Safari below); the other edits by touch were tried with an emulated one. Not compared yet: opening the exported files in oxDNA, oxView and cadnano.
-- **Plates and wells assigned to strands.** The export to IDT plates does not use them, as in the Dart version, and says so. The Python package can use them (`use_default_plates=False`). An option for this would be a new feature.
+- **A warning before a click clears a large selection.** A click on another object selects only it, so a large selection can be lost by one click. David: in Edit → Copy/Paste/Select, a checkbox and a number, 5 by default, and when at least that many objects are selected, a dialog warns that they will be deselected, says that Ctrl or Shift adds to the selection, and points at the menu where the number can be changed or the warning turned off. Unchecking the box hides the number.
+- **Domains of length 1.** David wants them allowed, drawn with both the 5' square and the 3' triangle, ugly as that is. Dragging such a domain moves it; to make it longer, the user selects ends instead. The Dart version accepts them in files but the editor does not make them.
+- **Distance-field letters**, if a three.js library gives them cheaply (see "Large text" above).
+
+**Done, December 2026**
+
+- **Plates and wells assigned to strands.** The export to IDT plates can use them, as the Python package does with `use_default_plates=False`: a sheet for each plate, named after it, with its strands down the columns by their wells. The Dart version always fills the wells in order, which is [issue 1293](https://github.com/UC-Davis-molecular-computing/scadnano/issues/1293).
 
 ---
 

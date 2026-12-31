@@ -1,7 +1,8 @@
 // The dialog to export DNA sequences. Selected strands are exported in the order of the design, as the Dart version says it
 // does, but not in the order in which they were selected, as it really does.
 
-import { idtPlates, sortStrands, writeCadnanoCsv, writeCsv, writeIdtBulk, type StrandPart } from '../state/exportDna.ts';
+import { exportName, idtAssignedPlates, idtPlates, sortStrands, writeCadnanoCsv, writeCsv, writeIdtBulk, type StrandPart } from '../state/exportDna.ts';
+import type { Strand } from '../state/design.ts';
 import { strandsAt } from '../state/queries.ts';
 import { writeXlsx } from '../state/writeXlsx.ts';
 import { ask, checkbox, choice, text } from './dialog.svelte.ts';
@@ -10,12 +11,17 @@ import { download } from './files.svelte.ts';
 import { app } from './store.svelte.ts';
 
 const BULK = 'IDT Bulk (.txt)', PLATES96 = 'IDT 96-well plate(s) (.xlsx)', PLATES384 = 'IDT 384-well plate(s) (.xlsx)', CSV = 'CSV (.csv)';
+const ASSIGNED = 'use the plates and wells assigned to the strands';
+const isPlates = (format: string) => format === PLATES96 || format === PLATES384;
+/** The names of a few strands, to say which ones. */
+const names = (strands: readonly Strand[]) => strands.slice(0, 3).map(exportName).join(', ') + (strands.length > 3 ? ', ...' : '');
+
 const PARTS: Readonly<Record<string, StrandPart>> = { "5'": 'end5p', "3'": 'end3p', "5' or 3'": 'firstEnd', 'top left domain': 'topLeftDomain' };
 
 /** What was chosen last time, until the page is left. */
 let last = {
   includeScaffold: false, onlySelected: false, excludeSelected: false, format: BULK, delimiter: ',', domainDelimiter: '', columnMajorWells: true,
-  sort: false, columnMajorStrands: true, part: "5'",
+  assignedPlates: false, sort: false, columnMajorStrands: true, part: "5'",
 };
 
 export async function askExportDna() {
@@ -47,6 +53,10 @@ export async function askExportDna() {
         'For exporting to plates, this customizes the order in which wells are enumerated. Column-major order is A1, B1, C1, ... Row-major order is A1, A2, '
         + 'A3, ... Note that this is distinct from the notion of "sort strands", which helps specify the order in which strands are processed (as opposed to '
         + 'order of wells in a plate).'),
+      assignedPlates: checkbox(ASSIGNED, last.assignedPlates,
+        'When checked, each strand goes to the plate and well assigned to it in its vendor fields, and there is a sheet for each plate, named after it. '
+        + 'Assign them in the context menu of a strand, under "edit vendor fields", or with the scadnano Python package. When this is unchecked, the wells '
+        + 'are filled in order and the plates are called plate1, plate2, ..., as in the scadnano Python package with use_default_plates=True.'),
       sort: checkbox('sort strands', last.sort,
         'By default strands are exported in the order they are stored in the .sc file. Checking this box allows some customization of the order in which '
         + 'strands are processed. (See "column-major strand order" below for description.) Note that for exporting plates, this is distinct from the order in '
@@ -65,23 +75,29 @@ export async function askExportDna() {
     disabled: (v) => [
       ...v.onlySelected ? ['excludeSelected'] as const : v.excludeSelected ? ['onlySelected'] as const : [],
       ...v.format === BULK ? [] : ['delimiter'] as const,
-      ...v.format === BULK || v.format === CSV ? ['columnMajorWells'] as const : [],
+      ...v.format === BULK || v.format === CSV ? ['columnMajorWells', 'assignedPlates'] as const : v.assignedPlates ? ['columnMajorWells'] as const : [],
       ...v.sort ? [] : ['columnMajorStrands', 'part'] as const,
     ],
-    problem: (v) => chosenBy(v).length === 0 ? 'There are no such strands to export.' : undefined,
+    problem: (v) => {
+      if (chosenBy(v).length === 0) return 'There are no such strands to export.';
+      const without = isPlates(v.format) && v.assignedPlates ? chosenBy(v).filter(({ vendorFields }) => !vendorFields?.plate || !vendorFields.well) : [];
+      return without.length === 0 ? undefined
+        : `${without.length === 1 ? '1 strand has' : `${without.length} strands have`} no plate and well assigned: ${names(without)}. Assign them, or uncheck “${ASSIGNED}”.`;
+    },
   });
   if (!answer) return;
   last = answer;
   const { format, domainDelimiter } = answer, chosen = chosenBy(answer);
-  const ignored = chosen.filter(({ vendorFields }) => vendorFields?.plate || vendorFields?.well).length;
-  if ((format === PLATES96 || format === PLATES384) && ignored > 0) {
+  const ignored = answer.assignedPlates ? 0 : chosen.filter(({ vendorFields }) => vendorFields?.plate || vendorFields?.well).length;
+  if (isPlates(format) && ignored > 0) {
     alert(`The plates and wells assigned to ${ignored === 1 ? '1 strand' : `${ignored} strands`} are not used in this file, which fills the wells in order. `
-      + 'To use them, export the design with the scadnano Python package, with use_default_plates=False.');
+      + `To use them, check “${ASSIGNED}”.`);
   }
   const strands = answer.sort ? sortStrands(chosen, PARTS[answer.part]!, answer.columnMajorStrands) : chosen;
   attempt(() => {
     if (format === CSV) download(writeCsv(strands, domainDelimiter), 'sequences.csv');
     else if (format === BULK) download(writeIdtBulk(strands, answer.delimiter, domainDelimiter), 'sequences.txt');
+    else if (answer.assignedPlates) download(writeXlsx(idtAssignedPlates(strands, domainDelimiter)), 'sequences.xlsx');
     else download(writeXlsx(idtPlates(strands, format === PLATES96 ? 96 : 384, answer.columnMajorWells, domainDelimiter)), 'sequences.xlsx');
   });
 }

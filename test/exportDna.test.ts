@@ -3,7 +3,7 @@
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, test } from 'vitest';
 import type { Modification5Prime, Modification3Prime, ModificationInternal, Strand } from '../src/state/design.ts';
-import { exportName, idtPlates, sortStrands, vendorSequence, writeCadnanoCsv, writeCsv, writeIdtBulk } from '../src/state/exportDna.ts';
+import { exportName, idtAssignedPlates, idtPlates, sortStrands, vendorSequence, writeCadnanoCsv, writeCsv, writeIdtBulk } from '../src/state/exportDna.ts';
 import { writeXlsx } from '../src/state/writeXlsx.ts';
 import { drawStrand } from './drawStrand.ts';
 
@@ -57,6 +57,27 @@ test("cadnano's format has the ends of staples, also of those with a name", () =
   // only bases count, as in cadnano
   const modified = { ...drawStrand(0, 2).to(6).sequence('ACGT').build(), modification5p: mod5p, modificationsInt: new Map([[3, onT]]), color: '#ffffff' as const };
   expect(writeCadnanoCsv([modified])).toContain('\n0[2],0[5],ACGT,4,#FFFFFF\n');
+});
+
+describe('plates assigned to the strands', () => {
+  const at = (name: string, plate: string, well: string): Strand =>
+    ({ ...plain, name, vendorFields: { scale: '25nm', purification: 'STD', plate, well, unknownFields: {} } });
+
+  test('each plate is a sheet, named after it, with its strands down the columns', () => {
+    const sheets = idtAssignedPlates([at('a', 'two', 'B1'), at('b', 'one', 'A10'), at('c', 'one', 'B2'), at('d', 'one', 'A2')], '');
+    expect(sheets.map(({ name }) => name)).toEqual(['one', 'two']);
+    expect(sheets[0]!.rows.map(([well, name]) => `${well} ${name}`)).toEqual(['Well position Name', 'A2 d', 'B2 c', 'A10 b']);
+    expect(sheets[1]!.rows[1]).toEqual(['B1', 'a', '*****NONE*****']);
+  });
+
+  test.each([
+    ['a strand without them', [plain], /ST0\[10\]0\[12\] has no plate and well/],
+    ['two strands in one well', [at('a', 'p', 'A1'), at('b', 'p', 'a1')], /a and b are both in the well a1 of the plate p/],
+    ['a well that is no place', [at('a', 'p', '1A')], /“1A”, the well of the strand a, is not a letter and a number/],
+    ['a plate name too long for Excel', [at('a', 'a plate with far too long a name', 'A1')], /longer than 31 letters/],
+  ])('refuses %s', (_, strands, message) => {
+    expect(() => idtAssignedPlates(strands, '')).toThrow(message);
+  });
 });
 
 test('strands are sorted by the chosen part, by offset first or by helix first', () => {
