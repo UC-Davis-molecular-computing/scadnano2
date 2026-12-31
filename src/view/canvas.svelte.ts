@@ -119,7 +119,7 @@ export interface PointerHandler {
   boxes?(keys: Keys): boolean;
   /** Whether the cursor is a crosshair with these keys held, as it also is where `boxes` says so. */
   crosshair?(keys: Keys): boolean;
-  /** A right click at `at` on the page. Returns whether it opened a menu; if not, the browser opens its own. */
+  /** A right click or long press at `at` on the page. Returns whether it opened a menu; if not, the browser opens its own. */
   menu?(event: MouseEvent, at: Point, slop: number): boolean;
   /** No Shift, Ctrl or Cmd is held any more, or the window lost the focus. */
   keysReleased?(): void;
@@ -137,6 +137,10 @@ export interface Hovered { readonly cursor: string; readonly title?: string | un
 
 /** How far the pointer can move, in CSS pixels, and still click, as the Dart version's drags start. */
 const CLICK_DISTANCE = 4;
+/** How long a finger rests to open a menu, in milliseconds. Longer than the browsers that open menus so themselves take. */
+const LONG_PRESS = 600;
+/** How far it can move meanwhile, in CSS pixels. Fingers do not keep as still as a mouse. */
+const LONG_PRESS_DISTANCE = 10;
 /** How near a line counts as on it, in CSS pixels. */
 const SLOP = 2;
 
@@ -181,7 +185,7 @@ export class LayerCanvas<Layer extends string> {
     this.renderer = createRenderer();
     this.gpu = createMaterials(styles, atlas());
     const canvas = this.renderer.domElement;
-    Object.assign(canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', cursor: 'grab', touchAction: 'none' });
+    Object.assign(canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', cursor: 'grab', touchAction: 'none', userSelect: 'none', webkitUserSelect: 'none' });
     parent.append(canvas);
     let losing: ReturnType<typeof setTimeout> | undefined;
     canvas.addEventListener('webglcontextlost', () => {
@@ -266,8 +270,31 @@ export class LayerCanvas<Layer extends string> {
     };
     /** Where and when the last tap of a finger was, for double taps. */
     let lastTap: { clientX: number; clientY: number; timeStamp: number } | undefined;
+    /**
+     * Safari on iPads and iPhones sends no contextmenu event for a long press (https://bugs.webkit.org/show_bug.cgi?id=213953),
+     * so this opens the menu there.
+     */
+    let resting: ReturnType<typeof setTimeout> | undefined;
+    /** Whether the finger that is down has opened a menu. */
+    let hasOpenedMenu = false;
+    const longPress = () => {
+      // rope corners and boxes have no menus
+      if (!drag || drag.boxes || drag.cancelled || this.pointer.crosshair?.(drag.keys)) return;
+      // while panning, the finger is still on the same point of the page
+      const at = drag.pans ? drag : { clientX: drag.x, clientY: drag.y };
+      const event = new MouseEvent('contextmenu', { clientX: at.clientX, clientY: at.clientY });
+      if (!this.pointer.menu?.(event, toPage(event), SLOP / this.view.zoom)) return;
+      hasOpenedMenu = true;
+      cancelDrag();
+      drag = undefined;
+      hover(undefined);
+    };
+    // Lifting the finger would otherwise click what is under it, which can be the menu.
+    const touchend = (e: TouchEvent) => { if (hasOpenedMenu) e.preventDefault(); };
     const down = (e: PointerEvent) => {
       watchKeys(e);
+      clearTimeout(resting);
+      if (e.isPrimary) hasOpenedMenu = false;
       if (e.pointerType === 'touch') {
         // the first finger; the release of an earlier one was missed
         if (e.isPrimary) { fingers.clear(); pinch = undefined; }
@@ -293,6 +320,7 @@ export class LayerCanvas<Layer extends string> {
         x: e.clientX, y: e.clientY, clientX: e.clientX, clientY: e.clientY, view: this.view, id: e.pointerId,
         pans: !boxes && !handler, moved: false, boxes, keys, handler, button: e.button,
       };
+      if (e.pointerType !== 'mouse' && e.button === 0) resting = setTimeout(longPress, LONG_PRESS);
       // fails for a pointer that is already gone
       try { canvas.setPointerCapture(e.pointerId); } catch { /* the drag still works inside the canvas */ }
       cursor(e);
@@ -309,6 +337,7 @@ export class LayerCanvas<Layer extends string> {
       }
       if (e.pointerId !== drag.id) return;
       if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) >= CLICK_DISTANCE) drag.moved = true;
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) >= LONG_PRESS_DISTANCE) clearTimeout(resting);
       Object.assign(drag, { clientX: e.clientX, clientY: e.clientY });
       const { view } = drag;
       if (drag.handler) {
@@ -330,6 +359,7 @@ export class LayerCanvas<Layer extends string> {
     };
     const noMenu = (e: MouseEvent) => { e.preventDefault(); e.stopPropagation(); allowMenus(); };
     const up = (e: PointerEvent) => {
+      if (e.pointerId === drag?.id) clearTimeout(resting);
       if (fingers.delete(e.pointerId) && pinch) {
         const [rest] = fingers;
         pinch = fingers.size >= 2 ? { view: this.view, ...twoFingers() } : undefined;
@@ -413,6 +443,7 @@ export class LayerCanvas<Layer extends string> {
     // after a zoom, a fit or a new design shown, the pointer is over another point
     this.rehover = () => { if (!drag && hovering) hover(hovering, lastKeys); };
     const menu = (e: MouseEvent) => {
+      clearTimeout(resting);
       // on a Mac, Ctrl+click is a right click too, but here it draws a box or a rope
       if (drag?.button === 0 && !drag.pans && (this.pointer.boxes?.(e) || this.pointer.crosshair?.(e))) return e.preventDefault();
       // with Shift the browser's own menu opens, as in the Dart version
@@ -427,6 +458,7 @@ export class LayerCanvas<Layer extends string> {
     canvas.addEventListener('pointermove', move);
     canvas.addEventListener('pointerup', up);
     canvas.addEventListener('pointercancel', up);
+    canvas.addEventListener('touchend', touchend, { passive: false });
     const leave = () => {
       if (!drag) hover(undefined);
     };
@@ -447,6 +479,7 @@ export class LayerCanvas<Layer extends string> {
     this.stop = () => {
       resize.disconnect(); ratio?.removeEventListener('change', onRatio); boxElement.remove();
       allowMenus();
+      clearTimeout(resting);
       window.removeEventListener('keydown', keys); window.removeEventListener('keyup', keys); window.removeEventListener('blur', blur);
     };
   }

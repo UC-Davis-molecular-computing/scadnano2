@@ -387,13 +387,13 @@ Work through the feature list below. Each item is marked keep, drop or later bef
 
 **To decide**
 
-- **Safari.** The Dart version warns users of Safari that it does not support their browser. This version gives no such warning, only a message if WebGL 2 is missing. It has not been tested in Safari.
+- **Safari.** The Dart version warns users of Safari that it does not support their browser. This version gives no such warning, only a message if WebGL 2 is missing. It has not been tested in Safari. Safari on iPads sends no event for a long press, so `canvas.svelte.ts` opens the context menus itself.
 - **Documentation and release notes** still describe version 1.
 
 **TODO**
 
 - **Autobreak that also looks at the DNA.** Autobreak now chooses nicks by the lengths of the staples only. The method of https://www.biorxiv.org/content/10.1101/2024.03.18.585609 (code at https://github.com/douglaslab/pyOrigamiBreak) prefers staples that bind more strongly, by their estimated free energy. Before starting: check the license of the code, and decide what to do for a scaffold without a DNA sequence.
-- **Compare more whole tasks with the Dart version.** This was done in December 2026 for designing an origami, DNA and exports, moving and copying, view options and files, designs of the size of a real origami, also with several helix groups, parts of strands and modifications, many changes at once in large designs, assigning DNA, inverted and hidden helices, and most edits by emulated touch. Not compared yet: a real touchscreen, such as whether a long press opens the menus, and opening the exported files in oxDNA, oxView and cadnano.
+- **Compare more whole tasks with the Dart version.** This was done in December 2026 for designing an origami, DNA and exports, moving and copying, view options and files, designs of the size of a real origami, also with several helix groups, parts of strands and modifications, many changes at once in large designs, assigning DNA, inverted and hidden helices, and most edits by emulated touch. Not compared yet: a real touchscreen, and opening the exported files in oxDNA, oxView and cadnano.
 - **Plates and wells assigned to strands.** The export to IDT plates does not use them, as in the Dart version, and says so. The Python package can use them (`use_default_plates=False`). An option for this would be a new feature.
 
 ---
