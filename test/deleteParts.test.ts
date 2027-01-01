@@ -4,7 +4,7 @@ import { appReducer } from '../src/reducers/appReducer.ts';
 import { INITIAL_STATE, type AppState } from '../src/state/appState.ts';
 import { createDesign, createHelices } from '../src/state/createDesign.ts';
 import type { Modification3Prime, Modification5Prime, ModificationInternal } from '../src/state/design.ts';
-import { END_MODES, type Part, type PartKind, type SelectMode } from '../src/state/parts.ts';
+import { END_MODES, partsOf, type Part, type PartKind, type SelectMode } from '../src/state/parts.ts';
 import { strandDnaSequence } from '../src/state/queries.ts';
 import { drawStrand } from './drawStrand.ts';
 
@@ -233,4 +233,17 @@ test('a circular strand that is opened by deleting its crossover keeps its label
     { type: 'deleteSelected' },
   ] satisfies Action[]).reduce(appReducer, { ...INITIAL_STATE, design }).design!.strands;
   expect(opened).toEqual([{ ...strand, circular: false }]);
+});
+
+test('and so does one opened by deleting its loopout', () => {
+  const strand = drawStrand(0, 0).to(8).loopout(1, 4).to(0).label('L').name('N').circular().build();
+  const design = createDesign({ helices: createHelices(2, 'square'), grid: 'square', strands: [strand] });
+  const [opened, ...others] = ([
+    { type: 'addSelectModes', modes: ['loopout'] },
+    { type: 'select', parts: partsOf(strand, 'loopout').map(({ part }) => part), how: 'only' },
+    { type: 'deleteSelected' },
+  ] satisfies Action[]).reduce(appReducer, { ...INITIAL_STATE, design }).design!.strands;
+  expect(others).toEqual([]);
+  expect(opened).toMatchObject({ label: 'L', name: 'N', circular: false });
+  expect(opened!.substrands.map(({ type }) => type)).toEqual(['domain', 'domain']);
 });

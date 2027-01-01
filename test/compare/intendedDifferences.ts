@@ -71,6 +71,13 @@ export function ignoreIntendedDifferences(
       delete other.geometry;
       found("Dart writes the design's geometry again in the group of a converted extension");
     }
+    for (const axis of ['x', 'y', 'z']) {
+      const [here, there] = [group.position?.[axis], other?.position?.[axis]];
+      if (here !== there && Math.abs(here - there) < 1e-9) {
+        group.position[axis] = there;
+        found('the place of the group of a converted extension is rounded differently in the last digits');
+      }
+    }
   }
   if (had.inlined) {
     for (const [i, helix] of ours.helices.entries()) {

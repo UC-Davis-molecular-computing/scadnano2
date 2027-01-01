@@ -31,7 +31,7 @@ interface Element {
   readonly domain?: { readonly place: HelixPlace; readonly domain: Domain };
 }
 
-const LAYERS = { domain: 0, loopout: 1, crossover: 2, end5p: 3, end3p: 4, insertion: 5, deletion: 6, modification: 7, name: 8 };
+const LAYERS = { domain: 0, extension: 0.5, loopout: 1, crossover: 2, domainOverCrossovers: 2.5, end5p: 3, end3p: 4, insertion: 5, deletion: 6, modification: 7, name: 8 };
 
 /** Something under a point: the parts that it is, the most specific first and the strand last. */
 export interface Hit {
@@ -196,7 +196,8 @@ function elementsOf(scene: MainScene, strand: Strand): Element[] {
     if (substrand.type === 'domain') {
       const place = places.get(substrand.helix);
       if (!place) return;
-      elements.push({ layer: LAYERS.domain, modes: ['domain'], substrandIdx: i, ...stroke(domainLine(place, substrand, i === last && !strand.circular)), domain: { place, domain: substrand } });
+      const layer = settings.drawDomainLinesOverCrossovers ? LAYERS.domainOverCrossovers : LAYERS.domain;
+      elements.push({ layer, modes: ['domain'], substrandIdx: i, ...stroke(domainLine(place, substrand, i === last && !strand.circular)), domain: { place, domain: substrand } });
       const { base } = place.sizes;
       for (const { offset } of substrand.insertions) {
         const loop = curvePoints(insertionLoop(place, substrand, offset, settings.displayReverseDnaRightSideUp));
@@ -223,7 +224,7 @@ function elementsOf(scene: MainScene, strand: Strand): Element[] {
       if (curve) elements.push({ layer: LAYERS.loopout, modes: ['loopout'], substrandIdx: i, ...stroke(curvePoints([curve])) });
     } else {
       const ends = extensionEnds(scene, strand, i);
-      if (ends) elements.push({ layer: LAYERS.domain, modes: ['extension'], substrandIdx: i, ...stroke([ends.attached, ends.free]) });
+      if (ends) elements.push({ layer: LAYERS.extension, modes: ['extension'], substrandIdx: i, ...stroke([ends.attached, ends.free]) });
     }
   });
   for (const [prev, next, i] of crossovers(strand)) {

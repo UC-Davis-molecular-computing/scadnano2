@@ -422,7 +422,7 @@ Work through the feature list below. Each item is marked keep, drop or later bef
 - **The domain lines are drawn over the crossovers.** They go over the crossovers, loopouts and extensions, which a design can have very long ones of,
   and under the ends of strands, which stay on top. View → Strands → “Domain lines over crossovers” turns it off, and then the lines are under them, as
   before. Changing it reorders what is already drawn, without drawing it again, and the SVG export writes the layers in the same order. Version 1 draws
-  strand by strand and so has neither order: there a crossover of one strand covers the domains of the strands after it.
+  strand by strand and so has neither order: there a crossover of one strand covers the domains of the strands before it.
 
 - **View → Zoom.** A submenu holds the zoom speed, which was loose in the View menu, and the two limits, which version 1 keeps to itself: the smallest
   and largest number of pixels that one unit of the design's coordinates may take, where one base is about 10 units wide. The defaults are version 1's

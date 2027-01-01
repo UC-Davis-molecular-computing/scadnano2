@@ -93,7 +93,9 @@ const colorOf = (substrand: Substrand, strand: Strand) => rgb(substrand.color ??
 
 /** The layers that the parts of strands go to, and their color, if not their own. */
 interface LineLook {
+  /** The lines of domains. */
   readonly lines: MainLayer;
+  readonly extensions: MainLayer;
   readonly curves: MainLayer;
   /** The round ends of loopouts, if they are drawn. */
   readonly caps?: MainLayer;
@@ -119,13 +121,13 @@ interface EndLook {
 type Look = LineLook & EndLook;
 
 const NORMAL: Look = {
-  lines: 'domains', curves: 'loopouts', caps: 'loopoutCaps', crossovers: 'crossovers', sameHelixCrossovers: 'sameHelixCrossovers',
+  lines: 'domains', extensions: 'extensions', curves: 'loopouts', caps: 'loopoutCaps', crossovers: 'crossovers', sameHelixCrossovers: 'sameHelixCrossovers',
   insertions: 'insertions', deletions: 'deletions', ends5p: 'ends5p', ends3p: 'ends3p',
 };
 
 /** Selected parts are pink, or keep their color if `retainColor`, and are wider, as in the Dart version. */
 const selectedLook = (retainColor: boolean): Look => ({
-  lines: 'selectedLines', curves: 'selectedCurves', caps: 'selectedCaps', crossovers: 'selectedCrossovers',
+  lines: 'selectedLines', extensions: 'selectedExtensions', curves: 'selectedCurves', caps: 'selectedCaps', crossovers: 'selectedCrossovers',
   sameHelixCrossovers: 'selectedSameHelixCrossovers',
   insertions: 'selectedInsertions', deletions: 'selectedDeletions', ends5p: 'selectedEnds5p', ends3p: 'selectedEnds3p',
   ...(!retainColor && { rims5p: 'selectedEndRims5p', rims3p: 'selectedEndRims3p' }),
@@ -134,7 +136,7 @@ const selectedLook = (retainColor: boolean): Look => ({
 
 /** The blurred copy of parts that glows around them. */
 const glowLook = (color?: RGB): LineLook => ({
-  lines: 'glowLines', curves: 'glowCurves', crossovers: 'glowCrossovers', sameHelixCrossovers: 'glowSameHelixCrossovers',
+  lines: 'glowLines', extensions: 'glowLines', curves: 'glowCurves', crossovers: 'glowCrossovers', sameHelixCrossovers: 'glowSameHelixCrossovers',
   insertions: 'glowCurves', deletions: 'glowCrosses', color,
 });
 
@@ -142,7 +144,7 @@ const HOVERED_ENDS: EndLook = { ends5p: 'hoveredEnds5p', ends3p: 'hoveredEnds3p'
 
 /** What is being moved, over everything else, in `color` if given. Its ends are half transparent, as in the Dart version. */
 const movingLook = (color?: RGB): Look => ({
-  lines: 'movingLines', curves: 'movingCurves', caps: 'movingCaps', crossovers: 'movingCurves', sameHelixCrossovers: 'movingCurves',
+  lines: 'movingLines', extensions: 'movingLines', curves: 'movingCurves', caps: 'movingCaps', crossovers: 'movingCurves', sameHelixCrossovers: 'movingCurves',
   insertions: 'movingCurves', deletions: 'movingLines', ends5p: 'movingEnds5p', ends3p: 'movingEnds3p', color,
 });
 
@@ -193,7 +195,7 @@ function drawStrand(d: D, scene: MainScene, strand: Strand, look: LineLook, whic
       if (caps) for (const [x, y] of [curve[0], curve[3]]) d.add(caps, color, (out) => out.push(x, y, w, w, 0, w / 2));
     } else {
       const ends = extensionEnds(scene, strand, i);
-      if (ends) d.add(look.lines, color, (out) => out.push(...ends.attached, ...ends.free));
+      if (ends) d.add(look.extensions, color, (out) => out.push(...ends.attached, ...ends.free));
     }
   });
   for (const [prev, next, i] of crossovers(strand)) {

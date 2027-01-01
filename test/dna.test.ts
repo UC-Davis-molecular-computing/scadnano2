@@ -372,6 +372,7 @@ describe('dnaSequenceProblem', () => {
     [' \n ', /empty/],
     ['ACGU', /but it has U/],
     ['AC?T', /but it has \?/],
+    ['AC?X', /but it has X/], // in a sequence that may have wildcards, only X is wrong
   ])('%j', ([sequence, problem]) => {
     if (problem) expect(dnaSequenceProblem(sequence)).toMatch(problem);
     else expect(dnaSequenceProblem(sequence)).toBeUndefined();

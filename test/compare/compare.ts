@@ -15,8 +15,9 @@ import { IllegalDesignError, type Design, type Domain, type Strand } from '../..
 import { findParts } from '../../src/state/parts.ts';
 import {
   domainAt, domainsBetween, domainsByHelix, domainsOf, domainWithEnd, domainWithStrandEnd, end3p, end5p, firstDomain, lastDomain,
-  strandDnaSequence, strandsAt, type Address, type DomainEnd, helixIdxsByGroup,
+  strandDnaSequence, strandsAt, type Address, type DomainEnd, helixIdxsByGroup, helixPosition,
 } from '../../src/state/queries.ts';
+import { NM_TO_SVG, placeHelices } from '../../src/geometry/layout.ts';
 import { readDesign } from '../../src/state/readDesign.ts';
 import { writeDesign } from '../../src/state/writeDesign.ts';
 import { firstDifference, ignoreIntendedDifferences } from './intendedDifferences.ts';
@@ -257,6 +258,15 @@ function compare(task: Task, reference: RunReference): Result {
         inStrand.map(({ substrandIdx }) => ({ strand, substrand: strand.substrands[substrandIdx]! })));
       if (new Set(extensions.map(({ strand }) => strand)).size < extensions.length) {
         result.intended.push('Dart loses the first new domain when both extensions are on one strand (these edits are skipped)');
+        continue;
+      }
+      const places = placeHelices(state.design!);
+      if (extensions.some(({ strand, substrand }) => {
+        const { helix, group, y } = places.get((strand.substrands[substrand === strand.substrands[0] ? 1 : strand.substrands.length - 2] as Domain).helix)!;
+        const own = helixPosition(helix, group.grid, group.geometry ?? state.design!.geometry).y * NM_TO_SVG;
+        return group.pitch !== 0 || helix.minOffset !== 0 || (group.grid === 'none' && helix.position!.z !== 0) || Math.abs(y - own) > 1e-6;
+      })) {
+        result.intended.push('Dart puts the new helix of a converted extension in the wrong place in some groups (these edits are skipped)');
         continue;
       }
       if (extensions.some(({ substrand: { name, label, color } }) => name !== undefined || label !== undefined || color !== undefined)) {

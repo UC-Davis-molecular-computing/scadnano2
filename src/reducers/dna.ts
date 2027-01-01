@@ -20,7 +20,7 @@ export interface DnaAssignment {
 export function dnaSequenceProblem(sequence: string): string | undefined {
   const bases = sequence.replace(/\s+/g, '');
   if (bases === '') return 'The DNA sequence is empty.';
-  const other = bases.match(/[^acgt]/i)?.[0];
+  const other = bases.match(/[^acgt?]/i)?.[0] ?? bases.match(/\?/)?.[0];
   return other === undefined ? undefined : `The DNA sequence can only have A, C, G and T, but it has ${other}.`;
 }
 

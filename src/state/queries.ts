@@ -277,19 +277,29 @@ export function helixPosition(helix: Pick<Helix, 'position' | 'gridPosition' | '
   return { x: x * distance, y: y * distance, z: helix.minOffset * geometry.risePerBasePair };
 }
 
-/** The grid position nearest to a place within a group, in nanometers. The inverse of `helixPosition` for grids. */
+/**
+ * The grid position nearest to a place within a group, in nanometers. The inverse of `helixPosition` for grids. Unlike the
+ * Dart version, which rounds to a neighbor for some places on honeycomb and hex grids, it is always the nearest.
+ */
 export function nearestGridPosition({ x, y }: Position3D, grid: Exclude<Grid, 'none'>, geometry: Geometry): GridPosition {
   const distance = 2 * geometry.helixRadius + geometry.interHelixGap;
-  let [px, py] = [x / distance, y / distance];
   // halves away from zero, as in Dart, so that the grid is the same on both sides of 0
   const round = (n: number): number => Math.sign(n) * Math.round(Math.abs(n)) || 0;
-  const odd = (n: number): boolean => Math.abs(n % 2) === 1;
-  const mod3 = (n: number): number => ((Math.floor(n) % 3) + 3) % 3;
-  const sin60 = Math.sin(Math.PI / 3), cos60 = Math.cos(Math.PI / 3);
-  if (grid === 'square') return { h: round(px), v: round(py) };
-  const h = round(px / sin60);
-  if (grid === 'hex') return { h, v: round(odd(h) ? py - cos60 : py) };
-  if (!odd(h) && mod3(py) === 2) py -= 0.5;
-  if (odd(h) && mod3(py - cos60) === 1) py -= cos60;
-  return { h, v: round(py / 1.5) };
+  const sin60 = Math.sin(Math.PI / 3);
+  const guess = grid === 'square' ? { h: round(x / distance), v: round(y / distance) }
+    : { h: round(x / distance / sin60), v: round(y / distance / (grid === 'hex' ? 1 : 1.5)) };
+  if (grid === 'square') return guess;
+  const away = (gridPosition: GridPosition) => {
+    const at = helixPosition({ gridPosition, minOffset: 0 }, grid, geometry);
+    return Math.hypot(at.x - x, at.y - y);
+  };
+  // the columns overlap, and every other one is lower, so that the nearest can be next to the guess
+  let best = guess, nearest = away(guess);
+  for (let h = guess.h - 1; h <= guess.h + 1; h++) {
+    for (let v = guess.v - 1; v <= guess.v + 1; v++) {
+      const d = away({ h, v });
+      if (d < nearest - 1e-9) [best, nearest] = [{ h, v }, d];
+    }
+  }
+  return best;
 }

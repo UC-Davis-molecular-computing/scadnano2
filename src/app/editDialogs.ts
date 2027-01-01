@@ -2,8 +2,9 @@
 
 import { autobreakWithProblems, type AutobreakOptions } from '../reducers/autobreak.ts';
 import type { StrandTrait } from '../reducers/selection.ts';
+import { unboundness } from '../reducers/stapleEnergy.ts';
 import { DEFAULT_STRAND_COLOR, type Geometry } from '../state/design.ts';
-import { partKey, partsOf } from '../state/parts.ts';
+import { findParts, partKey, partsOf } from '../state/parts.ts';
 import { domainsOf, end5p, strandDnaLength, strandDnaSequence } from '../state/queries.ts';
 import { ask, checkbox, choice, decimal, integer } from './dialog.svelte.ts';
 import { selectedStrands } from './clipboard.svelte.ts';
@@ -70,6 +71,9 @@ export async function askAutobreak() {
   }
   // nothing binds to a scaffold if there is none, or if only scaffolds are to be nicked
   const canBind = scaffolds.size > 0 && (chosen.length === 0 || staples.length > 0);
+  // strands that bind to no scaffold are cut by length with both methods
+  const needsLength = canBind && (chosen.length > 0 ? [...findParts(design, chosen).keys()] : design.strands.filter(({ isScaffold }) => !isScaffold))
+    .some((strand) => !unboundness(design, strand));
   const hasDna = design.strands.every((strand) => !strand.isScaffold || /^[ACGT]+$/i.test(strandDnaSequence(strand) ?? ''));
   const answer = await ask({
     title: chosen.length > 0 ? `Choose autobreak parameters (for ${chosen.length} selected ${chosen.length === 1 ? 'strand' : 'strands'})` : 'Choose autobreak parameters',
@@ -88,11 +92,12 @@ export async function askAutobreak() {
         title: 'There are at least this many bases between a nick and the nearest crossover, loopout or extension of the same strand.',
       }),
     },
-    disabled: ({ method }) => method === THERMODYNAMIC ? ['targetLength'] : [],
+    disabled: ({ method }) => method === THERMODYNAMIC && !needsLength ? ['targetLength'] : [],
     problem: ({ method, targetLength, minLength, maxLength, minDistanceToCrossover }) =>
       minLength < 1 || minDistanceToCrossover < 1 ? 'The lengths and the distance must be at least 1.'
         : method === THERMODYNAMIC ? scaffolds.size === 0 ? 'The design has no scaffold strand to bind to. To make a strand a scaffold, right-click it.'
-          : minLength > maxLength ? "The min length can't be more than the max length." : undefined
+          : minLength > maxLength ? "The min length can't be more than the max length."
+          : needsLength && (minLength > targetLength || targetLength > maxLength) ? 'The target length must be between the min length and the max length.' : undefined
         : minLength > targetLength || targetLength > maxLength ? 'The target length must be between the min length and the max length.' : undefined,
   });
   if (!answer || !app.state.design) return;

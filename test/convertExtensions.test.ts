@@ -110,7 +110,7 @@ describe('two extensions', () => {
   });
 });
 
-describe('place of the new group, computed by hand from the Dart formulas', () => {
+describe('place of the new group, computed by hand', () => {
   test("5' and 3' extensions next to forward and reverse domains", () => {
     const state = stateWith(2,
       drawStrand(0, 0).extension(5).to(16), drawStrand(0, 16).to(32).extension(5),
@@ -134,10 +134,13 @@ describe('place of the new group, computed by hand from the Dart formulas', () =
       }),
     };
     const forward = convert(state, ...exts(state, 0));
-    expectPlace(forward, 'group_1', [5, 10, 9 * 0.5 + 3], -25);
+    // the source group turns by 10 degrees about its own origin, and then moves to (2, 3)
+    const turned = (y: number, z: number) => [2 + y * Math.cos(Math.PI / 18) + z * Math.sin(Math.PI / 18), 3 + z * Math.cos(Math.PI / 18) - y * Math.sin(Math.PI / 18)] as const;
+    expectPlace(forward, 'group_1', [5, ...turned(8, 9 * 0.5)], -25);
     expect(forward.design!.groups.get('group_1')!.geometry).toBe(geometry);
     const s = Math.SQRT1_2 * 2; // 4 bases of 0.5 nm at 225 degrees
-    expectPlace(convert(state, ...exts(state, 1)), 'group_1', [5, 11 + s, 7.5 + s], 225);
+    const [y, z] = turned(9, 9 * 0.5);
+    expectPlace(convert(state, ...exts(state, 1)), 'group_1', [5, y + s, z + s], 225);
   });
 
   test('a hex grid', () => {

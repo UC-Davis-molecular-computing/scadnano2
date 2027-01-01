@@ -81,17 +81,17 @@ export const fileMenu = (): MenuItem[] => [
       + 'keeps the names of version 1.',
     items: [
       saving('onEdit', 'Save design in localStorage on every edit',
-        'On every edit, save current design in localStorage (in your web browser).'),
+        'On every edit, save current design in your web browser.'),
       saving('onExit', 'Save design in localStorage before exiting',
-        'Before exiting, save current design in localStorage (in your web browser). For large designs, this is faster than saving on every edit, but if '
+        'Before exiting, save current design in your web browser. For large designs, this is faster than saving on every edit, but if '
         + 'the browser crashes, all changes made will be lost, so it is not as safe as storing on every edit.'),
       saving('never', 'Do not save design in localStorage',
-        'Never saves the design in localStorage, and removes the one saved there.\n\nWARNING: your design will be lost when you close the browser tab.'),
+        'Never saves the design in your web browser, and removes the one saved there.\n\nWARNING: your design will be lost when you close the browser tab.'),
       saving('periodic', 'Save design in localStorage periodically',
-        'Every <period> seconds, save current design in localStorage (in your web browser). Also saves before exiting. This is safer than never saving, '
+        'Every <period> seconds, save current design in your web browser. Also saves before exiting. This is safer than never saving, '
         + 'or saving only before exiting, but will not save edits that occurred between the last save and a browser crash.'),
       ...only(settings.saveDesign === 'periodic', {
-        label: 'period (seconds)', title: 'Number of seconds between saving design to localStorage.',
+        label: 'period (seconds)', title: 'Number of seconds between saving the design in your web browser.',
         number: { value: settings.saveDesignPeriod, min: 1, set: (value) => { settings.saveDesignPeriod = value; } },
       }),
     ],
@@ -169,7 +169,7 @@ export function editMenu(): MenuItem[] {
           label: 'Autopaste', shortcut: 'Ctrl+Shift+V', disabled: !design, run: () => pasteFromClipboard(true),
           title: 'This automatically pastes copied strands to an automatically selected position in the design, which can be faster to create many '
             + 'copies of strand(s) than manually selecting each position to paste. First copy some strand(s), then manually paste them using the menu '
-            + 'Edit → Paste or pressing Ctrl+V. Once this is done once, by selecting Edit → Autopaste (or pressing Ctrl+Shift+V), another copy of the '
+            + 'Edit → Copy/Paste/Select → Paste or pressing Ctrl+V. Once this is done once, by selecting Edit → Copy/Paste/Select → Autopaste (or pressing Ctrl+Shift+V), another copy of the '
             + 'same strand(s) are pasted, in the same “direction” as the first paste.\n\n'
             + 'For example, if the first paste was one helix down from the copied strand(s), and 10 offset positions to the right, then Autopaste will '
             + 'make the next paste also one helix down from the first paste, and 10 offset positions to its right.\n\n'
@@ -193,7 +193,8 @@ export function editMenu(): MenuItem[] {
             'In select mode, Shift+drag draws a selection box, and in rope select mode, one can draw a more general polygon, a “rope”. '
             + 'This determines which objects these shapes select.\n\n'
             + 'If unchecked, any object entirely contained in the shape.\n\n'
-            + 'If checked, any object that intersects the shape, even if some parts of it are outside.\n\n'
+            + 'If checked, any object that intersects the shape, even if some parts of it are outside. For a selection box, what counts is the rectangle around the object, '
+            + 'so that a box can also select a strand between whose parts it is.\n\n'
             + 'In the side view, a box always selects only the helices entirely inside.'),
           separated: true,
         },
@@ -351,16 +352,16 @@ export function viewMenu(): MenuItem[] {
           label: 'Stroke width', title: 'Adjust the width of lines representing strands (e.g., domains, crossovers, loopouts, etc.).',
           number: { value: s.strokeWidth, min: 0.1, set: (value) => { settings.strokeWidth = value; } },
         },
-        opacity('crossoverOpacity', 'Crossover opacity', 'Adjust the opacity of crossover curves between different helices.'),
+        opacity('crossoverOpacity', 'Crossover opacity', 'Adjust the opacity of crossover curves between different helices, or between domains on the same helix in opposite directions.'),
         opacity('crossoverOpacitySameHelix', 'Crossover opacity (same helix)',
-          'Adjust the opacity of crossover curves between domains on the same helix and same direction.'),
+          'Adjust the opacity of crossover curves between domains on the same helix in the same direction.'),
         {
           ...check('drawDomainLinesOverCrossovers', 'Domain lines over crossovers',
             'Draw the lines of domains above the crossovers, loopouts and extensions, instead of below them.\n\n'
             + 'A design can have very long crossovers, loopouts and extensions, which would otherwise cross the domains of many helices and cover them. '
             + 'Enough of each is still visible to see and to point at.\n\n'
             + "The 5' and 3' ends of strands stay above both. Version 1 draws strand by strand, so it has neither order: a crossover of one strand covers "
-            + 'the domains of the strands after it.'),
+            + 'the domains of the strands before it.'),
           separated: true,
         },
       ],
@@ -446,7 +447,7 @@ export function viewMenu(): MenuItem[] {
         {
           label: 'Minimum zoom', separated: true,
           title: 'How far the views can zoom out, in pixels per unit of the design\u2019s coordinates, of which one base is about 10 wide. At the default of '
-            + '0.01, which is the limit of version 1, a base is a hundredth of that, so that a design of a few hundred thousand bases fits in the window. '
+            + '0.01, which is the limit of version 1, a base is a tenth of a pixel wide, so that a design of a few hundred thousand bases fits in the window. '
             + 'Make it smaller to zoom out further.\n\nIf a view is already zoomed out past a new limit, it zooms back to it.',
           number: { value: s.minZoom, min: 0.0001, max: s.maxZoom, set: (value) => { settings.minZoom = value; } },
         },
@@ -494,8 +495,8 @@ export const exportMenu = (): MenuItem[] => [
     run: () => exportSvg('main'),
   },
   { label: 'SVG of selected strands', title: 'Export SVG figure of selected strands', disabled: !app.state.design, run: () => exportSvg('selected') },
-  check('exportSvgTextSeparately', 'export svg text separately (PPT)', 'When selected, every symbol of the text in a DNA sequence is exported as a separate SVG '
-    + 'text element. This is useful if the SVG will be imported into PowerPoint, which is less expressive than SVG and can render the text strangely.'),
+  check('exportSvgTextSeparately', 'export svg text separately (PPT)', 'When selected, every symbol of all text, such as DNA sequences, names and offsets, is exported as a separate SVG '
+    + 'text element, without the white outline around letters. This is useful if the SVG will be imported into PowerPoint, which is less expressive than SVG and can render the text strangely.'),
   check('exportSvgEnds5p', "export 5' end squares", "When unchecked, 5' end squares will be excluded from exported SVGs."),
   check('exportSvgEnds3p', "export 3' end arrowhead", "When unchecked, 3' end arrowhead will be excluded from exported SVGs."),
   { label: 'DNA sequences…', separated: true, title: 'Export DNA sequences of strands to a file.', disabled: !app.state.design, run: askExportDna },
@@ -508,8 +509,8 @@ export const exportMenu = (): MenuItem[] => [
   },
   {
     label: 'cadnano v2 export instructions',
-    title: 'Read constraints that the scadnano design must obey to be exportable to cadnano v2. The constraints are the same for the scadnano Python '
-      + 'package (described at the linked page) as for the web interface.',
+    title: 'Read constraints that the scadnano design must obey to be exportable to cadnano v2. The linked page describes them '
+      + 'for the scadnano Python package. The web interface has a few more, and if one is not met, a message says which.',
     run: () => { window.open('https://scadnano-python-package.readthedocs.io/en/latest/#interoperability-cadnano-v2', '_blank', 'noopener'); },
   },
   {

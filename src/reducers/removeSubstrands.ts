@@ -45,7 +45,7 @@ function removeFromStrand(strand: Strand, { substrands: removed, crossoversAfter
   const isRemovedExtension = (i: number): boolean => removed.has(i) && substrands[i]!.type === 'extension';
   const start = substrands[isRemovedExtension(0) ? 1 : 0];
   const end = substrands[isRemovedExtension(last) ? last - 1 : last];
-  const isOneOpenedCircle = removed.size === 0 && parts.length === 1; // so it is still the same strand
+  const isOneOpenedCircle = strand.circular && parts.length === 1 && [...removed].every((i) => substrands[i]!.type === 'loopout'); // so it is still the same strand
   return parts.map((pieces, i) => createStrand({
     ...(isOneOpenedCircle && { ...strand, circular: false }),
     ...joinPieces(pieces),

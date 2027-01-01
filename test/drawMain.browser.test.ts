@@ -127,7 +127,7 @@ describe('strands', () => {
     expect(bar[0]).toBeCloseTo(center(s, 0, 7, true)[0], 3);
     expect(bar[2]).toBeCloseTo(1.5 * base, 3);
     // the extension starts at the 3' base of the last domain
-    expectNear(pointOf(items(d, 'domains')[2]!, 0), center(s, 1, 0, false));
+    expectNear(pointOf(items(d, 'extensions')[0]!, 0), center(s, 1, 0, false));
   });
 
   test('a strand on a hidden helix draws nothing', () => {
@@ -250,9 +250,9 @@ describe('selection', () => {
     const order = (layers: Record<string, unknown>, layer: string) => Object.keys(layers).indexOf(layer);
     const over = mainLayers(settings), under = mainLayers({ ...settings, drawDomainLinesOverCrossovers: false });
     // under them, the lines come first, which is what the layers say
-    const pairs = [['domains', 'loopouts', 'sameHelixCrossovers'], ['selectedLines', 'selectedCurves', 'selectedSameHelixCrossovers']] as const;
-    for (const [lines, curves, last] of pairs) {
-      for (const other of [curves, last]) {
+    const pairs = [['domains', 'extensions', 'loopouts', 'sameHelixCrossovers'], ['selectedLines', 'selectedExtensions', 'selectedCurves', 'selectedSameHelixCrossovers']] as const;
+    for (const [lines, ...others] of pairs) {
+      for (const other of others) {
         expect(order(under, lines)).toBeLessThan(order(under, other));
         expect(order(over, lines)).toBeGreaterThan(order(over, other));
       }

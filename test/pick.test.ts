@@ -1,11 +1,12 @@
 // Finding what is drawn under a point of the main view, and in a box.
 
 import { expect, test } from 'vitest';
+import { samplePath } from '../src/geometry/curves.ts';
 import { baseCenter, placeHelices, type Point } from '../src/geometry/layout.ts';
 import { createDesign, createHelices } from '../src/state/createDesign.ts';
-import type { Design } from '../src/state/design.ts';
+import type { Design, Domain } from '../src/state/design.ts';
 import { DEFAULT_SELECT_MODES } from '../src/state/parts.ts';
-import type { MainScene } from '../src/view/drawMain.ts';
+import { crossoverCurve, type MainScene } from '../src/view/drawMain.ts';
 import { offsetAt, partsInBox, pick, pickHelixCircle } from '../src/view/pick.ts';
 import { DEFAULT_VIEW_SETTINGS as settings } from '../src/view/viewSettings.ts';
 import { drawStrand } from './drawStrand.ts';
@@ -105,4 +106,18 @@ test('helix circles', () => {
   const center = place.placement.apply(-(2 * base + helixDistance / 2), place.y + base);
   expect(pickHelixCircle(scene, center, 0)).toBe(1);
   expect(pickHelixCircle(scene, [center[0] + 100, center[1]], 0)).toBeUndefined();
+});
+
+test('where a crossover passes a domain, a click is on the one that is drawn on top', () => {
+  const crossing = [drawStrand(0, 10).to(18).cross(2).to(10).build(), drawStrand(1, 0).to(30).build()];
+  const d = createDesign({ helices: createHelices(3, 'square').map((helix) => ({ ...helix, maxOffset: 30 })), grid: 'square', strands: crossing });
+  const places = placeHelices(d), [from, to] = crossing[0]!.substrands as Domain[];
+  const path = samplePath([crossoverCurve(sceneOf(d), from!, to!)!]), curve = path.flatMap((x, i): Point[] => i % 2 === 0 ? [[x, path[i + 1]!]] : []);
+  const line = baseCenter(places.get(1)!.y, 10, 0, true)[1];
+  const p = curve.reduce((a, b) => Math.abs(b[1] - line) < Math.abs(a[1] - line) ? b : a);
+  for (const [drawDomainLinesOverCrossovers, first] of [[true, 'domain'], [false, 'crossover']] as const) {
+    const kinds = pick({ design: d, places, settings: { ...settings, drawDomainLinesOverCrossovers } }, crossing, p, 2).map((hit) => hit.parts[0]!.kind);
+    expect(kinds).toEqual(expect.arrayContaining(['domain', 'crossover']));
+    expect(kinds[0]).toBe(first);
+  }
 });

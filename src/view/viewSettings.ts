@@ -49,7 +49,7 @@ export interface ViewSettings {
   /**
    * Domain lines are drawn over the crossovers, loopouts and extensions, instead of under them. A design can have very
    * long ones, and enough of them is still visible to click. The Dart version draws strand by strand, so it has neither
-   * order: a crossover of one strand covers the lines of the strands after it.
+   * order: a crossover of one strand covers the lines of the strands before it.
    */
   drawDomainLinesOverCrossovers: boolean;
   /** How much one notch of a mouse wheel zooms. */

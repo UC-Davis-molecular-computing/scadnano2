@@ -391,6 +391,13 @@ test('thermodynamically optimized autobreak', async () => {
   app.dispatch({ type: 'undo', times: 1 });
   expect(staples()).toHaveLength(1);
 
+  // a strand that binds to no scaffold is cut by length, so the target length can be changed for it
+  app.dispatch({ type: 'loadDesign', design: { ...now(), strands: [...now().strands, drawStrand(1, 0).to(100).build()] } });
+  void find(label).run!();
+  expect(dialogs.open!.question.disabled!({ method })).toEqual([]);
+  dialogs.open!.answer(undefined);
+  expect(await answer(label, { method, targetLength: 70, minLength: 15, maxLength: 60 })).toContain('between');
+
   // the last choice is kept
   await answer(label, { method: byLength, targetLength: 49 });
   expect(suggested()).toBe(byLength);

@@ -80,18 +80,9 @@ function nearestCell(design: Design, groupName: string, p: readonly [number, num
   if (!group || group.grid === 'none') return undefined;
   const geometry = geometryOfGroup(design, group), scale = invertY ? -NM_TO_SVG : NM_TO_SVG;
   const [x, y] = [p[0] / scale, p[1] / scale];
-  // the nearest of the grid position that nearestGridPosition gives and its neighbors
-  const guess = nearestGridPosition({ x, y, z: 0 }, group.grid, geometry);
-  let best: { gridPosition: GridPosition; cx: number; cy: number; distance: number } | undefined;
-  for (let dh = -1; dh <= 1; dh++) {
-    for (let dv = -1; dv <= 1; dv++) {
-      const gridPosition = { h: guess.h + dh, v: guess.v + dv };
-      const at = helixPosition({ gridPosition, minOffset: 0 }, group.grid, geometry);
-      const distance = Math.hypot(at.x - x, at.y - y);
-      if (!best || distance < best.distance) best = { gridPosition, cx: at.x * scale, cy: at.y * scale, distance };
-    }
-  }
-  return best!;
+  const gridPosition = nearestGridPosition({ x, y, z: 0 }, group.grid, geometry);
+  const at = helixPosition({ gridPosition, minOffset: 0 }, group.grid, geometry);
+  return { gridPosition, cx: at.x * scale, cy: at.y * scale };
 }
 
 /**

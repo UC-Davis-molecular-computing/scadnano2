@@ -63,6 +63,7 @@ const strandLayers = ({ strokeWidth: width, crossoverOpacity: opacity, crossover
   glowCrossovers: { kind: 'curves', width, glow: GLOW, opacity },
   glowSameHelixCrossovers: { kind: 'curves', width, glow: GLOW, opacity: opacitySameHelix },
   domains: { kind: 'lines', width, cap: 'round' },
+  extensions: { kind: 'lines', width, cap: 'round' },
   loopouts: { kind: 'curves', width },
   loopoutCaps: { kind: 'boxes' },
   crossovers: { kind: 'curves', width, opacity },
@@ -76,6 +77,7 @@ const strandLayers = ({ strokeWidth: width, crossoverOpacity: opacity, crossover
   modificationTexts: { kind: 'glyphs', color: BLACK, halo: true },
   // Selected parts are drawn again over the others, one wider. Those of the Dart version are drawn in their place.
   selectedLines: { kind: 'lines', width: width + 1, cap: 'round' },
+  selectedExtensions: { kind: 'lines', width: width + 1, cap: 'round' },
   selectedCurves: { kind: 'curves', width: width + 1 },
   selectedCaps: { kind: 'boxes' },
   selectedCrossovers: { kind: 'curves', width: width + 1, opacity },

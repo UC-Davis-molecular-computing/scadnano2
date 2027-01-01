@@ -48,12 +48,12 @@ The dialog starts with your last choices, until you leave or reload the page. Al
 | Option | Default | What it does |
 | --- | --- | --- |
 | method | thermodynamically optimized | How the best nicks are chosen. See [the two methods](#the-two-methods). |
-| target length | 49 | Staples get as near to this length as possible. With "thermodynamically optimized", it is used only for strands that don't bind to a scaffold, and can't be changed in the dialog. To change it, choose the other method, type it, and choose "thermodynamically optimized" again. |
+| target length | 49 | Staples get as near to this length as possible. With "thermodynamically optimized", it is used only for strands that don't bind to a scaffold, and can be changed only if there are any. |
 | min length | 15 | No staple is made shorter than this. |
 | max length | 60 | No nicked staple is longer than this. |
 | min distance to xover | 3 | There are at least this many bases between a nick and the nearest crossover, loopout or extension of the same strand. |
 
-The lengths and the distance must be at least 1. The min length can't be more than the max length, and with "nearest to target length", the target length must be between the min length and the max length.
+The lengths and the distance must be at least 1. The min length can't be more than the max length, and if the target length is used, it must be between the min length and the max length.
 
 ### Where nicks can go
 

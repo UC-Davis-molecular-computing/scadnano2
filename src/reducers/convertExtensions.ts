@@ -1,5 +1,6 @@
 // Turning extensions into domains on a new helix, where two of them can bind.
 
+import { geometryOfGroup, NM_TO_SVG, placeHelices } from '../geometry/layout.ts';
 import { ORIGIN, type Design, type Domain, type Extension, type Helix, type HelixGroup, type Position3D, type Strand } from '../state/design.ts';
 import { createGroup } from '../state/createDesign.ts';
 import { findParts, partKey, type Part } from '../state/parts.ts';
@@ -58,19 +59,25 @@ export function convertExtensionsToDomains(design: Design, parts: readonly Part[
   };
 }
 
-/** As in the Dart version, which places the group in the main view's coordinates. */
+/**
+ * Puts the new group where the extension is drawn in the main view. The Dart version counts the smallest offset of the
+ * helix twice, doesn't turn the place by the pitch of the group, and takes the y of the helix from its position, though
+ * the main view stacks the helices.
+ */
 function placeOfGroup(
   design: Design, extension: Extension, is5p: boolean, adjacent: Domain, sourceGroup: HelixGroup,
 ): { position: Position3D; pitch: number } {
-  const geometry = sourceGroup.geometry ?? design.geometry;
+  const geometry = geometryOfGroup(design, sourceGroup);
   const rise = geometry.risePerBasePair;
-  const helixAt = helixPosition(design.helices.get(adjacent.helix)!, sourceGroup.grid, geometry);
-  const endOffset = is5p ? offset5p(adjacent) : offset3p(adjacent);
+  const place = placeHelices(design).get(adjacent.helix)!;
+  const x0 = (is5p ? offset5p(adjacent) : offset3p(adjacent)) * place.sizes.base;
+  // reverse domains are drawn on the lower half of the helix
+  const [across, down] = place.placement.apply(x0, place.y + (adjacent.forward ? 0 : 2 * place.sizes.base));
   const attached = {
-    x: helixAt.x + sourceGroup.position.x,
-    // reverse domains are drawn on the lower half of the helix
-    y: helixAt.y + sourceGroup.position.y + (adjacent.forward ? 0 : 2 * rise),
-    z: helixAt.z + endOffset * rise + sourceGroup.position.z,
+    // not seen in the main view
+    x: helixPosition(design.helices.get(adjacent.helix)!, sourceGroup.grid, geometry).x + sourceGroup.position.x,
+    y: down / NM_TO_SVG,
+    z: across / NM_TO_SVG,
   };
 
   // the angle at which the extension is drawn, in the main view
