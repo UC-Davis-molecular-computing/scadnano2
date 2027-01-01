@@ -388,7 +388,8 @@ Work through the feature list below. Each item is marked keep, drop or later bef
 
 **To decide**
 
-- **Documentation and release notes** still describe version 1. December 2026, David's plan: put the documentation of the web interface into the readthedocs site of the Python API, beside the parts generated from the docstrings (open question: whether two repositories can write to two parts of one readthedocs site). In the Dart version it is spread over README.md, the release notes on GitHub, and the tooltips. Keep the tooltips, because people who know cadnano or scadnano can use the web interface by right-clicking and hovering, but nothing should be documented in a tooltip alone.
+- **Where the documentation is published.** The pages about the web interface are in `docs/` here, so that a change to the program and to its documentation can be one commit. Two repositories can share one Read the Docs site, if one project is a [subproject](https://docs.readthedocs.com/platform/stable/subprojects.html) of the other: each is built from its own repository, with its own versions, and the search of the parent also covers the subproject. The sidebar is not shared, so the two link to each other. Suggestion: a new project `scadnano` (the name was free in December 2026) for this repository, with the Python package below it at `scadnano.readthedocs.io/projects/python/`; the old address of the Python documentation then redirects. The other way round, the web interface would be at `scadnano-python-package.readthedocs.io/projects/web/`. Either way David has to make the project and the connection on readthedocs.org.
+- **Tutorial and release notes** still describe version 1. Nothing should be documented in a tooltip alone; the tooltips stay, because people who know cadnano or scadnano can use the web interface by right-clicking and hovering.
 
 **Decided, December 2026**
 

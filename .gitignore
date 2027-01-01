@@ -4,3 +4,4 @@ dist/
 prototypes/
 .claude/
 .vitest/
+docs/_build/
