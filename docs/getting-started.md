@@ -30,6 +30,8 @@ A web address can also open an example, for instance [https://scadnano.org/2/?ex
 
 ## The parts of the window
 
+![The window of scadnano, with the names of its parts](images/window.png)
+
 **Menu bar** (top): the menus File, Edit, View, Export and Help.
 Next to an item is its shortcut, if it has one.
 
@@ -74,6 +76,8 @@ It takes a few minutes and uses most of the basic tools.
 8. **Mark the scaffold.** Press s for the select mode, right-click the long strand, and choose **set as scaffold**. It turns blue.
 9. **Assign DNA.** Right-click the scaffold again, and choose **edit DNA → assign DNA…**. Under **sequence of a scaffold**, choose **M13 (p7249, standard variant)**, leave the rest as it is, and click **OK**. The scaffold gets 64 bases of that sequence, starting at the [usual place](dna.md#sequences-of-scaffolds), and the staples get the complement.
 10. **Save.** Press Ctrl+S, and choose a name that ends in `.sc`. In some browsers the file goes to the downloads instead.
+
+![The finished design: two helices with a blue scaffold from 8 to 40 and two staples](images/first-design.png)
 
 If something goes wrong, press Ctrl+Z, or press Esc to stop what you have begun.
 To delete a strand, click it in the select mode and press Delete.

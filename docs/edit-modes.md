@@ -64,6 +64,8 @@ There are two ways to join two strands by a crossover:
 - **Click the two ends.** Click the 5' or 3' end of a strand. A line then follows the pointer. Click an end of the other kind, 3' or 5', on another strand. Press Esc to stop instead. If you click the other end of the same strand, the strand becomes circular.
 - **Click a faint crossover.** Point between two ends that are across from each other, and a faint crossover appears. Click it to add it. This is offered where a 5' and a 3' end of strands are at the same offset, on helices whose indices differ by 1 and that are in the same helix group, and the strands point in opposite directions.
 
+![A faint crossover at offset 23 between the end of an orange strand on helix 0 and that of a green one on helix 1](images/crossover.png)
+
 If one of the strands is a scaffold, the joined strand is a scaffold, with its color. Otherwise it gets the color of the strand whose end you clicked first. For a faint crossover, that is the strand on the helix with the smaller index.
 
 The free end of an extension cannot get a crossover. To remove a crossover, select it in the select mode and press Delete. To add crossovers between many ends at once, see [connecting many ends by crossovers](strands.md#connecting-many-ends-by-crossovers).
@@ -133,5 +135,7 @@ The slice bar shows in which direction the backbones of the strands point at one
 It is a bar in the main view, across the helices of the group shown in the side view, with its offset written above it. Drag it left or right to another offset. It starts at the smallest offset of the group.
 
 In the side view, each helix that has this offset then shows two arrows from its center. They point to where the backbones of the forward and the reverse strand are. Each arrow has the color of the strand there, or is black if there is none. A crossover between two helices has the least strain where the arrows of its strands point at each other's helix. The tooltip of a helix in the side view gives the two angles in degrees.
+
+![The slice bar at offset 27 across six helices in the main view, and two arrows in each helix circle of the side view](images/slice-bar.png)
 
 Clicks on the bar do not reach the strands under it, so move it away to edit there. Undo does not move the bar. The directions depend on the [roll](helices.md#rolls) of each helix.

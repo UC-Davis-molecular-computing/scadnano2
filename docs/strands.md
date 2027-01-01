@@ -230,6 +230,8 @@ A loopout is a single-stranded part of a strand between two domains. It has at l
 
 An extension is a single-stranded part at the 5' or 3' end of a strand, on no helix. It is useful for toeholds for DNA strand displacement, for instance.
 
+![A strand with a 5' extension of 5 bases at 60 degrees and a 3' extension of 7 bases at 30 degrees](images/extensions.png)
+
 **add extension…** in the menu of a strand asks for the end of the strand, 5' or 3', and the number of bases, 5 at first. Each end can have one extension. A circular strand has no ends and so no extensions.
 
 The menu of an extension has these items, besides its name, label and color:

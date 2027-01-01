@@ -39,6 +39,10 @@ In all grids, *h* increases to the right in the side view and *v* increases down
 | `hex` | 6 | Column *h*, and place *v* in that column. Odd columns are half a place lower than even ones. This is called ["odd-q"](https://www.redblobgames.com/grids/hexagons/). |
 | `none` | | No grid: each helix has a position of real numbers, in nanometers. |
 
+| square | honeycomb | hex |
+| --- | --- | --- |
+| ![Helices at h from 0 to 3 and v from 0 to 2 on the square grid](images/grid-square.png) | ![Helices at h from 0 to 3 and v from 0 to 2 on the honeycomb grid](images/grid-honeycomb.png) | ![Helices at h from 0 to 3 and v from 0 to 2 on the hex grid](images/grid-hex.png) |
+
 The honeycomb grid is a part of the hex grid, but the two number their places differently, so the same coordinates are usually different places.
 
 The centers of helices next to each other on a grid are as far apart as two helix radii and the gap between helices, which is 3 nm unless you change the [geometric parameters](#geometric-parameters).

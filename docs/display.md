@@ -24,6 +24,8 @@ The first three options draw stars in the main view, next to the bases they are 
 | Show domain name mismatches | on | magenta |
 | Show unpaired insertions/deletions | on | green |
 
+![A red star at a G across from a T, a magenta star in the middle of two domains whose names do not match, and a red and a green star at a deletion on only one strand](images/stars.png)
+
 **Show DNA base mismatches** marks the bases whose DNA is not complementary to the base across from it, that is, the one at the same offset of the same helix on the strand in the opposite direction. Both strands need a DNA sequence. An offset where only one of the two strands has a deletion, or where they have insertions of different lengths, is also a mismatch. So is an unknown base, `?`, across from a known one, and an uppercase letter across from a lowercase one. Mismatches arise when sequences are assigned to strands independently, which can be intended; see [Mismatches](dna.md#mismatches).
 
 **Show domain name mismatches** marks pairs of domains across from each other that both have a name, if the names do not match. Names match if they are the same except that one ends in `*`, such as `a` and `a*`, and the domains have the same start and end on the helix they share. If they overlap only partially, they do not match. Hold the pointer over a star to see the two names.

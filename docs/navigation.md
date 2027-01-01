@@ -120,6 +120,8 @@ In the rope select mode, you draw a polygon instead of a rectangle. This helps w
 
 While you draw, a dark polygon shows the corners clicked so far, and a lighter one shows what it would be if you clicked where the pointer is. No two edges of the polygon can cross. Where a corner would make them cross, the lighter polygon is red, and a click adds no corner.
 
+![A dark triangle with the three corners clicked so far, and a lighter shape that also goes to the pointer](images/rope.png)
+
 Releasing the key uses only the corners clicked, which is the dark polygon. Press Esc to drop the polygon, which also deselects everything.
 
 With fewer than three corners there is no polygon, and the clicks count as ordinary Shift+clicks or Ctrl+clicks. To add several objects one by one in this mode, release the key after every one or two clicks. You can pan only without the key, but the wheel also zooms while you hold it.

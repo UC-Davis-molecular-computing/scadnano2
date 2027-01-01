@@ -37,6 +37,17 @@ In PowerShell that is `$env:WEBKIT=1` first, and `$env:WEBKIT=''` afterwards.
 
 `npm run check` checks the types. [`test/compare`](test/compare/README.md) compares the port with the Dart version.
 
+## Documentation
+
+The pages for users are in [`docs`](docs/index.md). A change to the program should also change them. To build them into `docs/_build/html`:
+
+```
+pip install -r docs/requirements.txt
+python -m sphinx -W --keep-going -b html docs docs/_build/html
+```
+
+`node docs/pictures.mjs` takes their pictures again from the running program; start it first with `npm run dev`.
+
 ## Deployment
 
 A push to `main` that passes all tests is deployed to https://scadnano.org/2/ by [a GitHub action](.github/workflows/test-and-deploy.yml). It replaces the folder `2/` on the `gh-pages` branch of the [scadnano repository](https://github.com/UC-Davis-molecular-computing/scadnano), from which scadnano.org is served. The deploy action of that repository keeps the folder.

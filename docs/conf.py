@@ -11,5 +11,6 @@ intersphinx_disabled_reftypes = ['*']  # only links that name the Python package
 exclude_patterns = ['_build']
 
 html_theme = 'alabaster'
-html_theme_options = {'page_width': '100%', 'body_max_width': '900px', 'sidebar_width': '300px', 'fixed_sidebar': True}
-html_sidebars = {'**': ['globaltoc.html', 'localtoc.html', 'searchbox.html']}
+html_theme_options = {'page_width': '100%', 'body_max_width': '900px', 'sidebar_width': '300px', 'fixed_sidebar': True,
+                      'globaltoc_maxdepth': 4}
+html_sidebars = {'**': ['globaltoc.html', 'searchbox.html']}

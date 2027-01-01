@@ -12,6 +12,11 @@ In a DNA origami, you typically assign the sequence of M13 to the scaffold, and 
 
 Right-click the strand and choose **edit DNA → assign DNA…**. The title of the dialog says how many bases the strand has. This item changes only the clicked strand, and the strands bound to it.
 
+```{image} images/dna-dialog.png
+:alt: The dialog for assigning DNA, with the sequence of M13 chosen
+:width: 560px
+```
+
 - **sequence:** The DNA sequence, from the 5' end to the 3' end. It can have the letters A, C, G and T, in upper or lower case, and the wildcard `?` for bases that are not known. Spaces and line breaks are left out. If it is longer than the strand, the rest is not used. If it is shorter, the other bases, at the 3' end, get the wildcard `?`.
 - **sequence of a scaffold:** Uses the sequence of a common scaffold instead of the one typed above. See [Sequences of scaffolds](#sequences-of-scaffolds).
 - **rotation:** At which base the sequence of the scaffold starts. Only for the sequence of a scaffold.
@@ -106,6 +111,8 @@ A magenta star marks two named domains that overlap on a helix in opposite direc
 ## Modifications
 
 A modification is a molecule attached to a strand, such as a biotin or a fluorophore. It can be at the 5' end, at the 3' end, or internal, which means at a base inside the strand.
+
+![A strand with a biotin at the 5' end, another inside, and Cy3 at the 3' end](images/modifications.png)
 
 The main view shows each modification as a short text. **View → Modifications** has options for how they are drawn; see [Display options](display.md#modifications).
 

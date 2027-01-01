@@ -66,6 +66,10 @@ This design has two helices, a scaffold with a loopout, and two staples, with so
 }
 ```
 
+This is how the main view shows it:
+
+![The example design, with names for a scaffold, a staple, both ends, a crossover, a loopout, an insertion, a deletion and a modification](images/example-design.png)
+
 To see it, save this text in a file whose name ends in `.sc` and open the file in scadnano.
 
 ## Helices and offsets

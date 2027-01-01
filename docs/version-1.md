@@ -37,6 +37,10 @@ To have the crossovers, loopouts and extensions above the lines of the domains, 
 This also changes the order in exported SVG files.
 Neither setting is the order of version 1.
 
+| checked | unchecked |
+| --- | --- |
+| ![The crossover goes under the domains of two other helices](images/domains-over.png) | ![The crossover goes over the domains of two other helices](images/crossovers-over.png) |
+
 Selected strands and parts are drawn above the others.
 
 ## What is shown at first

@@ -2,6 +2,14 @@
 
 Autostaple and autobreak design the staples of a DNA origami in two steps. Autostaple puts long "precursor" staples everywhere the scaffold is, and chooses where the crossovers go. Autobreak then cuts them with nicks into staples of useful lengths. You can use each without the other: autobreak also works on staples that you have drawn yourself.
 
+After autostaple, the staples are long:
+
+![A design of six helices after autostaple](images/autostaple.png)
+
+After autobreak, they have from 15 to 60 bases:
+
+![The same design after autobreak, with more and shorter staples](images/autobreak.png)
+
 Both are in the Edit menu. Both are **experimental**: they may be modified or removed, and do not work on all designs. Each is a single edit, which Ctrl+Z undoes (Cmd+Z on a Mac).
 
 Autostaple and the search for nicks follow [cadnano2](https://github.com/douglaslab/cadnano2), by Shawn Douglas, Nick Conway, Jonathan deWerd and others. The choice of nicks by binding energy follows pyOrigamiBreak; see [below](#thermodynamically-optimized).
@@ -44,6 +52,11 @@ If no strands are selected, it nicks all staples. If some are selected, it nicks
 ### Options
 
 The dialog starts with your last choices, until you leave or reload the page. All lengths are in bases. Insertions and deletions count: a staple's length is its real number of bases.
+
+```{image} images/autobreak-dialog.png
+:alt: The autobreak dialog with its default values
+:width: 380px
+```
 
 | Option | Default | What it does |
 | --- | --- | --- |
