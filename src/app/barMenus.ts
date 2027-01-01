@@ -284,8 +284,8 @@ export function editMenu(): MenuItem[] {
         + 'possible, or to bring their lengths as near to a target length as possible. If any strands are '
         + 'selected, only those are nicked. A scaffold is only nicked if no staple is selected with it.\n\n'
         + 'WARNING: this is an experimental feature and may be modified or removed.\n\n'
-        + 'The method is that of cadnano2, by Shawn Douglas, Nick Conway, Jonathan deWerd and others. How strongly staples bind is estimated as in pyOrigamiBreak, by '
-        + 'Tural Aksel, Erik Navarro, Nicholas Fong and Shawn Douglas.',
+        + 'The method is that of cadnano2, by Shawn Douglas, Nick Conway, Jonathan deWerd and others. How strongly staples bind is estimated as in '
+        + '“Design principles for accurate folding of DNA origami”, by Tural Aksel, Erik Navarro, Nicholas Fong and Shawn Douglas (PNAS 2024).',
     },
   ];
 }

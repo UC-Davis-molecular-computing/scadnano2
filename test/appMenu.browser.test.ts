@@ -185,6 +185,8 @@ test('Ctrl+O never reaches the browser, which would replace the app, and opens n
 
 test('Tab closes the menu', async () => {
   await rightClick();
+  // the menu takes the focus a moment after it opens, and a key pressed before that goes to the page
+  await expect.poll(() => !!document.activeElement?.closest('[role=menu]')).toBe(true);
   await userEvent.keyboard('{Tab}');
   await expect.poll(() => document.querySelector('[role=menu]')).toBeNull();
   expect(contextMenu.open).toBeUndefined();

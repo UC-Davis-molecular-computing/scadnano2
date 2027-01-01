@@ -110,3 +110,14 @@ test('strands without a scaffold are cut by their lengths, and the target length
   const staple = drawStrand(0, 40).to(0).cross(1).to(40).build(), design = designOf(staple, scaffold());
   expect(cut(design, { targetLength: 20 }).design).toEqual(cut(design, { targetLength: 60 }).design);
 });
+
+test('asking again gives the same, and other options or strands something else', () => {
+  const staple = drawStrand(0, 40).to(0).cross(1).to(40).build(), design = designOf(staple, scaffold(), drawStrand(5, 0).to(98).build());
+  const first = cut(design).design;
+  expect(cut(design).design).toEqual(first);
+  expect(cut(design, { maxLength: 30 }).design).not.toEqual(first);
+  expect(cut(design, { thermodynamic: false, targetLength: 20 }).design).not.toEqual(first);
+  const one = autobreakWithProblems(design, [{ helix: 5, offset: 0, forward: true }], OPTIONS, () => '#123456').design;
+  expect(one.strands).toContain(staple);
+  expect(cut(design).design).toEqual(first);
+});

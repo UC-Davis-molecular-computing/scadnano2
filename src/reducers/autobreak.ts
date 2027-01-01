@@ -52,12 +52,9 @@ export function autobreak(design: Design, which: readonly Address[] | 'staples',
 export function autobreakWithProblems(
   design: Design, which: readonly Address[] | 'staples', options: AutobreakOptions, nextStapleColor: () => Color,
 ): { readonly design: Design; readonly uncut: readonly Strand[] } {
-  const ends = which === 'staples' ? undefined : new Set(which.map(keyOf));
   const uncut: Strand[] = [];
   let result = design;
-  for (const strand of design.strands) {
-    if (ends ? !ends.has(keyOf(end5p(domainsOf(strand)[0]!))) : strand.isScaffold) continue;
-    const cuts = bestCuts(strand, options, options.thermodynamic ? unboundness(design, strand) : undefined);
+  for (const { strand, cuts } of allCuts(design, which, options)) {
     if (!cuts) {
       if (strand.circular || strandDnaLength(strand) > options.maxLength) uncut.push(strand);
       continue;
@@ -66,6 +63,22 @@ export function autobreakWithProblems(
     for (const cut of cuts.toReversed()) result = nick(result, cut, nextStapleColor);
   }
   return { design: result, uncut };
+}
+
+type CutsOfStrands = readonly { readonly strand: Strand; readonly cuts: readonly Cut[] | undefined }[];
+/** The last answer of `allCuts`. The dialog needs it just before the edit does, and it takes seconds for very large designs. */
+let latest: { readonly design: Design; readonly question: string; readonly answer: CutsOfStrands } | undefined;
+
+/** The best cuts for each strand that should be cut. */
+function allCuts(design: Design, which: readonly Address[] | 'staples', options: AutobreakOptions): CutsOfStrands {
+  const { targetLength, minLength, maxLength, minDistanceToCrossover, thermodynamic } = options;
+  const question = JSON.stringify([which, targetLength, minLength, maxLength, minDistanceToCrossover, !!thermodynamic]);
+  if (latest?.design === design && latest.question === question) return latest.answer;
+  const ends = which === 'staples' ? undefined : new Set(which.map(keyOf));
+  const answer = design.strands.filter((strand) => ends ? ends.has(keyOf(end5p(domainsOf(strand)[0]!))) : !strand.isScaffold)
+    .map((strand) => ({ strand, cuts: bestCuts(strand, options, thermodynamic ? unboundness(design, strand) : undefined) }));
+  latest = { design, question, answer };
+  return answer;
 }
 const keyOf = ({ helix, forward, offset }: Address): string => `${helix} ${forward} ${offset}`;
 

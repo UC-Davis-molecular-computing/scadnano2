@@ -160,4 +160,4 @@ test('no other way of cutting is better, on small random strands', () => {
     expect(readDesign(writeDesign(design)).strands).toHaveLength(design.strands.length);
   }
   expect(solved).toBeGreaterThan(100);
-});
+}, 30_000); // it takes about a second, but much longer when other tests run at the same time

@@ -77,8 +77,9 @@ export async function askAutobreak() {
     fields: {
       method: choice('method', [THERMODYNAMIC, BY_LENGTH], autobreakOptions.thermodynamic && canBind ? THERMODYNAMIC : BY_LENGTH,
         `${THERMODYNAMIC}: the staples bind to the scaffold as strongly as possible, which is estimated from the DNA of the scaffold, and from how far apart on `
-        + 'the scaffold the domains of the staple are: the farther, the harder it is to bring them together. This is the energy model of pyOrigamiBreak, by Aksel, '
-        + 'Navarro, Fong and Douglas, which makes staples of 21 to 60 bases.\n\n'
+        + 'the scaffold the domains of the staple are: the farther, the harder it is to bring them together. The energy model is that of the paper '
+        + '“Design principles for accurate folding of DNA origami” (Aksel, Navarro, Fong and Douglas, PNAS 2024, https://doi.org/10.1073/pnas.2406769121) and its '
+        + 'program pyOrigamiBreak, which makes staples of 21 to 60 bases.\n\n'
         + `${BY_LENGTH}: the lengths of the staples get as near to the target length as possible, as in cadnano2. The DNA does not matter.`),
       targetLength: integer('target length', autobreakOptions.targetLength, { title: 'Staples get as near to this length as possible, in bases. With “thermodynamically optimized”, this is only used for strands that don\'t bind to a scaffold.' }),
       minLength: integer('min length', autobreakOptions.minLength, { title: 'No staple is made shorter than this.' }),
