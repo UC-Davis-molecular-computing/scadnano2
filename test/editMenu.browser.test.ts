@@ -287,7 +287,7 @@ test('sets helix coordinates, in a group without a grid', async () => {
 });
 
 test('autobreak', async () => {
-  const label = 'Autobreak… (experimental)', alerts = vi.mocked(window.alert), lengths = () => now().strands.map(strandDnaLength);
+  const label = 'Autobreak… (experimental)', alerts = vi.mocked(window.alert), method = 'nearest to target length', lengths = () => now().strands.map(strandDnaLength);
   app.dispatch({ type: 'loadDesign', design: createDesign({
     helices: createHelices(3, 'square').map((helix) => ({ ...helix, maxOffset: 300 })), grid: 'square',
     strands: [drawStrand(0, 0).to(100).build(), drawStrand(1, 0).to(100).build(), drawStrand(2, 0).to(5).cross(0, 205).to(200).cross(2, 100).to(105).build()],
@@ -309,13 +309,16 @@ test('autobreak', async () => {
   // all staples, one of which has no place for a nick
   app.dispatch({ type: 'clearSelection' });
   app.dispatch({ type: 'setScaffold', strands: [{ helix: 0, offset: 0, forward: true }], isScaffold: true });
-  await answer(label, { targetLength: 25, minLength: 5, maxLength: 30, minDistanceToCrossover: 3 });
+  void find(label).run!();
+  expect(dialogs.open!.question.fields['method']!.value).toBe('thermodynamically optimized');
+  dialogs.open!.answer(undefined);
+  await answer(label, { method, targetLength: 25, minLength: 5, maxLength: 30, minDistanceToCrossover: 3 });
   expect(lengths()).toEqual([100, 15, 25, 25, 25, 25]);
   expect(alerts).toHaveBeenCalledTimes(1);
   // the scaffold is left out if it is selected with staples, but not alone
   const all = [[0, 0], [1, 0], [1, 25]].map(([helix, offset]): Part => ({ kind: 'strand', helix: helix!, forward: true, offset: offset! }));
   select(['strand'], ...all);
-  await answer(label, { targetLength: 25, minLength: 5, maxLength: 30 });
+  await answer(label, { method, targetLength: 25, minLength: 5, maxLength: 30 });
   expect(lengths()).toHaveLength(6);
   expect(alerts).toHaveBeenLastCalledWith(expect.stringContaining('No strand was nicked'));
   select(['strand'], all[0]!);
@@ -323,7 +326,7 @@ test('autobreak', async () => {
   expect(lengths()).toHaveLength(9);
   app.dispatch({ type: 'undo', times: 1 });
   app.dispatch({ type: 'clearSelection' });
-  await answer(label, { targetLength: 7, minLength: 7, maxLength: 9 });
+  await answer(label, { method, targetLength: 7, minLength: 7, maxLength: 9 });
   expect(alerts).toHaveBeenLastCalledWith(expect.stringMatching(/^1 strand was not nicked.*from 7 to 9.*\n- 5' end at helix 2, offset 0, length 15$/));
   // the last answers are still there
   void find(label).run!();
@@ -331,8 +334,8 @@ test('autobreak', async () => {
   dialogs.open!.answer(undefined);
 });
 
-test('autobreak by binding to the scaffold', async () => {
-  const label = 'Autobreak… (experimental)', by = 'binding to the scaffold', staples = () => now().strands.filter(({ isScaffold }) => !isScaffold);
+test('thermodynamically optimized autobreak', async () => {
+  const label = 'Autobreak… (experimental)', method = 'thermodynamically optimized', byLength = 'nearest to target length', staples = () => now().strands.filter(({ isScaffold }) => !isScaffold);
   const load = (isScaffold: boolean, dna?: string) => {
     const drawing = drawStrand(0, 0).to(100);
     app.dispatch({ type: 'loadDesign', design: createDesign({
@@ -340,9 +343,27 @@ test('autobreak by binding to the scaffold', async () => {
       strands: [{ ...(dna ? drawing.sequence(dna) : drawing).build(), isScaffold }, drawStrand(0, 100).to(0).build()],
     }) });
   };
+  const suggested = () => {
+    void find(label).run!();
+    const { value } = dialogs.open!.question.fields['method']!;
+    dialogs.open!.answer(undefined);
+    return value;
+  };
   load(false);
   select(['strand'], { kind: 'strand', helix: 0, forward: false, offset: 99 });
-  expect(await answer(label, { by })).toContain('no scaffold strand to bind to');
+  expect(await answer(label, { method })).toContain('no scaffold strand to bind to');
+
+  // it is suggested again after it was chosen, but not without a scaffold, or to nick the scaffold itself
+  load(true);
+  await answer(label, { method });
+  load(false);
+  select(['strand'], { kind: 'strand', helix: 0, forward: false, offset: 99 });
+  expect(suggested()).toBe(byLength);
+  await answer(label, { minLength: 10 });
+  load(true);
+  expect(suggested()).toBe(method);
+  select(['strand'], { kind: 'strand', helix: 0, forward: true, offset: 0 });
+  expect(suggested()).toBe(byLength);
 
   // without DNA it says that averages are used, and the target length, which is not used, can be empty
   load(true);
@@ -350,7 +371,7 @@ test('autobreak by binding to the scaffold', async () => {
   void find(label).run!();
   expect(dialogs.open!.question.text).toContain('no DNA sequence');
   dialogs.open!.answer(undefined);
-  await answer(label, { by, targetLength: null as never, minLength: 21, maxLength: 60, minDistanceToCrossover: 3 });
+  await answer(label, { method, targetLength: null as never, minLength: 21, maxLength: 60, minDistanceToCrossover: 3 });
   expect(staples().length).toBeGreaterThan(1);
 
   // 100 bases need two staples; the one with weak AT pairs gets more of them
@@ -358,10 +379,10 @@ test('autobreak by binding to the scaffold', async () => {
   void find(label).run!();
   expect(dialogs.open!.question.text).toBeUndefined();
   const { question } = dialogs.open!;
-  expect(question.fields['by']!.value).toBe(by);
+  expect(question.fields['method']!.value).toBe(method);
   expect(Number.isInteger(question.fields['targetLength']!.value)).toBe(true);
-  expect(question.disabled!({ by })).toEqual(['targetLength']);
-  expect(question.disabled!({ by: 'length' })).toEqual([]);
+  expect(question.disabled!({ method })).toEqual(['targetLength']);
+  expect(question.disabled!({ method: byLength })).toEqual([]);
   dialogs.open!.answer(undefined);
   await answer(label, { minLength: 21, maxLength: 60 });
   expect(staples()).toHaveLength(2);
@@ -369,6 +390,10 @@ test('autobreak by binding to the scaffold', async () => {
   expect(strandDnaLength(weak)).toBeGreaterThan(50);
   app.dispatch({ type: 'undo', times: 1 });
   expect(staples()).toHaveLength(1);
+
+  // the last choice is kept
+  await answer(label, { method: byLength, targetLength: 49 });
+  expect(suggested()).toBe(byLength);
 });
 
 test('selects all with the same traits', async () => {

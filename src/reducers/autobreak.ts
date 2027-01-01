@@ -28,7 +28,7 @@ export interface AutobreakOptions {
   /** Between a cut and the nearest crossover, loopout or extension. */
   readonly minDistanceToCrossover: number;
   /** Makes the staples bind to the scaffold as strongly as possible, whatever `targetLength` is. A strand that does not bind to a scaffold is cut by its length. */
-  readonly byBinding?: boolean;
+  readonly thermodynamic?: boolean;
 }
 
 /** A place for a nick, as in `nick`. */
@@ -37,7 +37,7 @@ interface Cut extends Address {
   readonly position: number;
 }
 
-/** How bad some pieces are: the sums of the distances of their lengths from the target, and of the squares of those, which decide ties. By binding, only `sum` is used. */
+/** How bad some pieces are: the sums of the distances of their lengths from the target, and of the squares of those, which decide ties. With `thermodynamic`, only `sum` is used. */
 interface Cost { readonly sum: number; readonly squares: number }
 /** Of the piece that starts after this many bases of the strand. */
 type PieceCost = (start: number, length: number) => Cost;
@@ -57,7 +57,7 @@ export function autobreakWithProblems(
   let result = design;
   for (const strand of design.strands) {
     if (ends ? !ends.has(keyOf(end5p(domainsOf(strand)[0]!))) : strand.isScaffold) continue;
-    const cuts = bestCuts(strand, options, options.byBinding ? unboundness(design, strand) : undefined);
+    const cuts = bestCuts(strand, options, options.thermodynamic ? unboundness(design, strand) : undefined);
     if (!cuts) {
       if (strand.circular || strandDnaLength(strand) > options.maxLength) uncut.push(strand);
       continue;

@@ -72,10 +72,10 @@ test('a staple between two scaffolds has to find both', () => {
   expect(energyOf(piece(0, 20))).toBeCloseTo(energyOf(piece(0, 10)) + energyOf(piece(10, 10)), 6);
 });
 
-const OPTIONS: AutobreakOptions = { targetLength: 49, minLength: 15, maxLength: 60, minDistanceToCrossover: 3, byBinding: true };
+const OPTIONS: AutobreakOptions = { targetLength: 49, minLength: 15, maxLength: 60, minDistanceToCrossover: 3, thermodynamic: true };
 const cut = (design: Design, options: Partial<AutobreakOptions> = {}) => autobreakWithProblems(design, 'staples', { ...OPTIONS, ...options }, () => '#123456');
 
-test('by binding, no other way of cutting is better, on small random strands', () => {
+test('thermodynamically optimized: no other way of cutting is better, on small random strands', () => {
   let seed = 7, solved = 0;
   const random = (n: number) => (seed = seed * 48271 % 2147483647) % n;
   for (let i = 0; i < 200; i++) {

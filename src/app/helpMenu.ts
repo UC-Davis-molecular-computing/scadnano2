@@ -39,6 +39,6 @@ export const helpMenu = (): MenuItem[] => [
   },
   link('Licenses', 'licenses.md', 'The licenses of the libraries that scadnano uses.'),
   link('License of cadnano2', 'LICENSE-cadnano2.txt', 'Autostaple and autobreak follow the algorithms of cadnano2, by Shawn Douglas, Nick Conway, Jonathan deWerd and others.'),
-  link('License of pyOrigamiBreak', 'LICENSE-pyOrigamiBreak.txt', 'When autobreak chooses nicks by binding, it uses the energy model of pyOrigamiBreak, by Tural Aksel, Erik Navarro, Nicholas Fong and Shawn Douglas.'),
+  link('License of pyOrigamiBreak', 'LICENSE-pyOrigamiBreak.txt', '“Thermodynamically optimized” autobreak uses the energy model of pyOrigamiBreak, by Tural Aksel, Erik Navarro, Nicholas Fong and Shawn Douglas.'),
   { label: 'About', run: about },
 ];
