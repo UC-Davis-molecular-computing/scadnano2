@@ -1,8 +1,9 @@
 // Takes the pictures in docs/images from the running program. Run `npm run dev` first, then this, with the names of
 // pictures to take only those:
 //   node docs/pictures.mjs [name...]
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright';
+import { tutorial } from './tutorial.mjs';
 
 const PAGE = 'http://127.0.0.1:5173/', wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const example = (name) => readFileSync(new URL(`../public/examples/${name}.sc`, import.meta.url), 'utf8');
@@ -18,6 +19,8 @@ class Program {
   static async open(browser, { design, settings = {}, size = [1000, 420] }) {
     const context = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: 1.5 });
     const program = new Program(), page = program.page = await context.newPage();
+    // a clipboard for this window alone, which leaves the real one as it is
+    await page.addInitScript(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text) => { window.copied = text; }, readText: async () => window.copied ?? '' } }); });
     await page.goto(PAGE);
     await page.waitForFunction(() => window.scadnano);
     await page.evaluate(async ({ design, settings }) => {
@@ -74,10 +77,11 @@ class Program {
       document.body.append(svg);
     }, labels);
   }
+  path(name) { return new URL(`images/${name}.png`, import.meta.url).pathname.replace(/^\/(?=\w:)/, ''); }
   async save(name, selector) {
     await wait(300);
     const clip = selector && await this.box(selector);
-    await this.page.screenshot({ path: new URL(`images/${name}.png`, import.meta.url).pathname.replace(/^\/(?=\w:)/, ''), ...(clip && { clip }) });
+    await this.page.screenshot({ path: this.path(name), ...(clip && { clip }) });
   }
   close() { return this.page.context().close(); }
 }
@@ -167,6 +171,10 @@ const PICTURES = {
       await p.save(name, MAIN);
       await p.close();
     }
+  } },
+  // the steps of the tutorial, and the design that they make
+  tutorial: { design: example('empty'), size: [1400, 860], settings: { showAxisArrows: false }, async take(p) {
+    writeFileSync(new URL('24_helix_rectangle.sc', import.meta.url), await tutorial(p));
   } },
 };
 

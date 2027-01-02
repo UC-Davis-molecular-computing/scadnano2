@@ -100,7 +100,7 @@ For instance, to create a vertical "column" of staples in a 32-helix rectangle:
 
 See [Copying and pasting](strands.md#copying-and-pasting) for the details.
 With some practice, a standard DNA origami rectangle takes about 10 minutes this way.
-The [tutorial](https://github.com/UC-Davis-molecular-computing/scadnano/blob/main/tutorial/tutorial.md) goes through the whole process for a 24-helix rectangle.
+The [tutorial](tutorial.md) goes through the whole process for a 24-helix rectangle.
 
 If you don't know yet where staples ought to go, look at the examples to learn what good staples look like.
 [Autostaple and autobreak](autostaple-autobreak.md) can also make a first set of staples from a scaffold.

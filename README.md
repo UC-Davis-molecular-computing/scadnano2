@@ -2,9 +2,9 @@
 
 A rewrite of [scadnano](https://github.com/UC-Davis-molecular-computing/scadnano) in TypeScript with a WebGL main view.
 
-A beta version is at https://scadnano.org/2/. The main version of scadnano is still the one at https://scadnano.org, whose [tutorial](https://github.com/UC-Davis-molecular-computing/scadnano/blob/main/tutorial/tutorial.md) also applies to this one. Both open the same `.sc` files. Please report problems [here](https://github.com/UC-Davis-molecular-computing/scadnano2/issues).
+A beta version is at https://scadnano.org/2/. The main version of scadnano is still the one at https://scadnano.org. Both open the same `.sc` files. Please report problems [here](https://github.com/UC-Davis-molecular-computing/scadnano2/issues).
 
-The [documentation](https://scadnano.readthedocs.io) explains how to use it.
+The [documentation](https://scadnano.readthedocs.io) explains how to use it, and has a [tutorial](https://scadnano.readthedocs.io/en/latest/tutorial.html).
 
 There is also [a program for Windows, macOS and Linux](standalone/README.md) that works without a network.
 

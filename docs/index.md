@@ -25,7 +25,7 @@ Keep copies of your designs, and please [report problems](#reporting-issues).
 
 ## Tutorials
 
-- The [web interface tutorial](https://github.com/UC-Davis-molecular-computing/scadnano/blob/main/tutorial/tutorial.md) shows how to create a "standard" 24-helix DNA origami rectangle by hand. It was written for version 1, so some menus and dialogs look different, but the steps are the same.
+- The [web interface tutorial](tutorial.md) shows how to create a 24-helix DNA origami rectangle by hand.
 - The [Python tutorial](https://github.com/UC-Davis-molecular-computing/scadnano-python-package/blob/main/tutorial/tutorial.md) creates the same kind of design with a script.
 
 ## Citing scadnano
@@ -74,6 +74,7 @@ The [source code](https://github.com/UC-Davis-molecular-computing/scadnano2) is 
 :maxdepth: 2
 
 getting-started
+tutorial
 terminology
 helices
 navigation

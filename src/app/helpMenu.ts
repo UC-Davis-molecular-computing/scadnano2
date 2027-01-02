@@ -22,7 +22,7 @@ const about = (): void => alert(`scadnano version ${import.meta.env.VITE_VERSION
 
 export const helpMenu = (): MenuItem[] => [
   link('help (web interface)', `${DOCS}/`),
-  link('tutorial (web interface)', `${GITHUB}/scadnano/blob/main/tutorial/tutorial.md`, 'Written for version 1, which works mostly the same.'),
+  link('tutorial (web interface)', `${DOCS}/tutorial.html`),
   link('help (Python scripting)', `${GITHUB}/scadnano-python-package#readme`),
   link('tutorial (Python scripting)', `${GITHUB}/scadnano-python-package/blob/main/tutorial/tutorial.md`),
   link('Python scripting API', 'https://scadnano.readthedocs.io/projects/python/'),

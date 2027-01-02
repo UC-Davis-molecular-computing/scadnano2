@@ -388,10 +388,11 @@ Work through the feature list below. Each item is marked keep, drop or later bef
 
 **To decide**
 
-- **Tutorial and release notes** still describe version 1. Nothing should be documented in a tooltip alone; the tooltips stay, because people who know cadnano or scadnano can use the web interface by right-clicking and hovering.
+- **Release notes** still describe version 1. (The tutorial is in `docs/tutorial.md` since January 2027. It makes the same design as version 1's, which `docs/tutorial.mjs` does step by step to take its pictures.) Nothing should be documented in a tooltip alone; the tooltips stay, because people who know cadnano or scadnano can use the web interface by right-clicking and hovering.
 
 **Decided, December 2026**
 
+- **An unknown base across from a known one is a mismatch** (January 2027). `?` across from a known base gets a red star, as in the Dart version. David: keep it.
 - **Where the documentation is published** (January 2027). At https://scadnano.readthedocs.io, built from `docs/` here, so that a change to the program and to its documentation can be one commit. The documentation of the Python package is a [subproject](https://docs.readthedocs.com/platform/stable/subprojects.html) of it, at `/projects/python/`: it is still built from its own repository, with its own versions, and its old addresses redirect. The search here also covers it. Read the Docs turns off "Enable search indexing" in the settings of a project that nobody searches, as it had for that one. The sidebar is not shared, so the two should link to each other.
 - **No warning in Safari.** The Dart version warns users of Safari that it does not support their browser. This version gives no such warning, only a message if WebGL 2 is missing. David: leave it so, and wait to see whether serious use by someone reveals a problem. All browser tests pass in Safari's engine (WebKit), where `very_large_origami` also draws and pans smoothly, and David confirmed on his iPad, in Safari and in Chrome, that a long press opens the context menus and that pinch zoom works. The rest has not been tried in Safari itself. What is different there: Safari has no File System Access API, so the app downloads files instead of saving to them, and says so; it sends no event for a long press, so `canvas.svelte.ts` opens the context menus itself; and it sends no paste for Cmd+Shift+V, so autopaste reads the clipboard instead, which asks the user the first time. The tests of the opened file are left out there (`vitest.config.ts`).
 
