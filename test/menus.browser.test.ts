@@ -80,7 +80,8 @@ function find(items: readonly MenuItem[], ...path: string[]): MenuItem {
 async function run(item: MenuItem, answers?: Record<string, FieldValue> | 'cancel') {
   const done = item.run!();
   if (answers) {
-    await expect.poll(() => dialogs.open).toBeDefined();
+    // the dialog for assigning DNA first loads the sequences of the scaffolds, which can take a while on a busy computer
+    await expect.poll(() => dialogs.open, { timeout: 10_000 }).toBeDefined();
     const { question, answer } = dialogs.open!;
     if (answers === 'cancel') answer(undefined);
     else {

@@ -3,6 +3,7 @@
 import type { MenuItem } from './contextMenu.svelte.ts';
 
 export const GITHUB = 'https://github.com/UC-Davis-molecular-computing';
+export const DOCS = 'https://scadnano.readthedocs.io/en/latest';
 export const ISSUES = `${GITHUB}/scadnano2/issues`;
 
 /** Opens a page in a new tab. The tooltip is its address, unless there is a better one. */
@@ -20,11 +21,11 @@ const about = (): void => alert(`scadnano version ${import.meta.env.VITE_VERSION
   + 'algorithms of cadnano2, and autobreak can use the energy model of pyOrigamiBreak, also by the Douglas lab.');
 
 export const helpMenu = (): MenuItem[] => [
-  link('help (web interface)', `${GITHUB}/scadnano#readme`, 'Written for version 1, which works mostly the same.'),
+  link('help (web interface)', `${DOCS}/`),
   link('tutorial (web interface)', `${GITHUB}/scadnano/blob/main/tutorial/tutorial.md`, 'Written for version 1, which works mostly the same.'),
   link('help (Python scripting)', `${GITHUB}/scadnano-python-package#readme`),
   link('tutorial (Python scripting)', `${GITHUB}/scadnano-python-package/blob/main/tutorial/tutorial.md`),
-  link('Python scripting API', 'https://scadnano-python-package.readthedocs.io'),
+  link('Python scripting API', 'https://scadnano.readthedocs.io/projects/python/'),
   { ...link('Bug report/feature request (web interface)', ISSUES, howToReport('version 2 of the scadnano web interface', 'screenshots if applicable, ')), separated: true },
   link('Bug report/feature request (Python scripting)', `${GITHUB}/scadnano-python-package/issues`, howToReport('the Python scripting library', '')),
   { ...link('Recent changes (web interface)', `${GITHUB}/scadnano2/commits/main`), separated: true },

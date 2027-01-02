@@ -285,7 +285,7 @@ async function assignDna(strand: Strand) {
     ({ strand: strandPart(strand), sequence: sequenceOf(v), assignComplements: v.assignComplements, keepBoundSequences: v.assignComplements && v.keepBoundSequences });
   const answer = await ask({
     title: `assign DNA sequence to a strand of ${strandDnaLength(strand)} bases`,
-    link: { label: 'Information about sequence variants', url: 'https://scadnano-python-package.readthedocs.io/en/latest/#scadnano.M13Variant' },
+    link: { label: 'Information about sequence variants', url: 'https://scadnano.readthedocs.io/projects/python/en/latest/#scadnano.M13Variant' },
     fields: {
       sequence: text('sequence', strandDnaSequence(strand) ?? '', { rows: 4, title: 'If it is longer than the strand, the rest is left out. If it is shorter, the other bases are unknown (?).' }),
       scaffold: choice('sequence of a scaffold', [TYPED, ...SCAFFOLD_SEQUENCES.keys()], TYPED),

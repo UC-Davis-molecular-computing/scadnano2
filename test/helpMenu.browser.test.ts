@@ -37,6 +37,19 @@ test('links to version 1', async () => {
   expect(open).toHaveBeenCalledExactlyOnceWith('https://scadnano.org', '_blank', 'noopener');
 });
 
+test('links to the documentation', async () => {
+  const open = vi.spyOn(window, 'open').mockReturnValue(null);
+  await render(App, { target });
+  for (const [menu, item] of [['Help', 'help (web interface)'], ['Help', 'Python scripting API'], ['Export', 'cadnano v2 export instructions']] as const) {
+    await page.getByRole('menuitem', { name: menu, exact: true }).click();
+    await page.getByRole('menuitem', { name: item, exact: true }).click();
+  }
+  expect(open.mock.calls.map(([url]) => url)).toEqual([
+    'https://scadnano.readthedocs.io/en/latest/', 'https://scadnano.readthedocs.io/projects/python/',
+    'https://scadnano.readthedocs.io/en/latest/exporting.html#cadnano-v2',
+  ]);
+});
+
 test('the File menu links to the instructions for the standalone program', async () => {
   const open = vi.spyOn(window, 'open').mockReturnValue(null);
   await render(App, { target });

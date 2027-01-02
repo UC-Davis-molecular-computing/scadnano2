@@ -104,7 +104,7 @@ The [tutorial](https://github.com/UC-Davis-molecular-computing/scadnano/blob/mai
 
 If you don't know yet where staples ought to go, look at the examples to learn what good staples look like.
 [Autostaple and autobreak](autostaple-autobreak.md) can also make a first set of staples from a scaffold.
-Designs with much repetition are often easier to make with the [Python package](https://scadnano-python-package.readthedocs.io), and then to view and adjust here.
+Designs with much repetition are often easier to make with the [Python package](https://scadnano.readthedocs.io/projects/python/), and then to view and adjust here.
 
 ## Browsers
 

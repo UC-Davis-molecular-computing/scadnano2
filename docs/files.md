@@ -136,7 +136,7 @@ If the menus don't work either, open [https://scadnano.org/2/?example=empty](htt
 ## The .sc file format
 
 A `.sc` file is text, in a format called [JSON](https://en.wikipedia.org/wiki/JSON).
-It is the format that the [Python package](https://scadnano-python-package.readthedocs.io) reads and writes.
+It is the format that the [Python package](https://scadnano.readthedocs.io/projects/python/) reads and writes.
 You need not know it to use scadnano, but it can be read and changed in any text editor.
 [Terminology](terminology.md#an-example-design) has an example and explains the words.
 

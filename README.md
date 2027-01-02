@@ -2,7 +2,9 @@
 
 A rewrite of [scadnano](https://github.com/UC-Davis-molecular-computing/scadnano) in TypeScript with a WebGL main view.
 
-A beta version is at https://scadnano.org/2/. The main version of scadnano is still the one at https://scadnano.org, whose [help](https://github.com/UC-Davis-molecular-computing/scadnano#readme) and [tutorial](https://github.com/UC-Davis-molecular-computing/scadnano/blob/main/tutorial/tutorial.md) also describe most of this one. Both open the same `.sc` files. Please report problems [here](https://github.com/UC-Davis-molecular-computing/scadnano2/issues).
+A beta version is at https://scadnano.org/2/. The main version of scadnano is still the one at https://scadnano.org, whose [tutorial](https://github.com/UC-Davis-molecular-computing/scadnano/blob/main/tutorial/tutorial.md) also applies to this one. Both open the same `.sc` files. Please report problems [here](https://github.com/UC-Davis-molecular-computing/scadnano2/issues).
+
+The [documentation](https://scadnano.readthedocs.io) explains how to use it.
 
 There is also [a program for Windows, macOS and Linux](standalone/README.md) that works without a network.
 
@@ -39,7 +41,7 @@ In PowerShell that is `$env:WEBKIT=1` first, and `$env:WEBKIT=''` afterwards.
 
 ## Documentation
 
-The pages for users are in [`docs`](docs/index.md). A change to the program should also change them. To build them into `docs/_build/html`:
+The pages for users are in [`docs`](docs/index.md). Read the Docs publishes them at https://scadnano.readthedocs.io after each push to `main`. The documentation of the Python package is a subproject there, at https://scadnano.readthedocs.io/projects/python/, built from its own repository. A change to the program should also change them. To build them into `docs/_build/html`:
 
 ```
 pip install -r docs/requirements.txt

@@ -12,7 +12,7 @@ An option with a number has a box to type in. Font sizes are in the units of the
 
 **Auto-fit on loading new design** (default: on) does the same whenever a design is loaded. If it is off, the views stay where they were, and a newly loaded design may be out of sight. The first design that is loaded into an empty window is always fitted.
 
-Turn it off when you work on a design with the [Python package](https://scadnano-python-package.readthedocs.io) and load it again after each run of your script. You then keep looking at the same part of the design.
+Turn it off when you work on a design with the [Python package](https://scadnano.readthedocs.io/projects/python/) and load it again after each run of your script. You then keep looking at the same part of the design.
 
 ## Warnings
 

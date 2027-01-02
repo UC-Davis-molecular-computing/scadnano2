@@ -7,7 +7,7 @@ There is also [a program for Windows, macOS and Linux](getting-started.md#workin
 The design of scadnano is similar to that of [cadnano](https://cadnano.org), specifically [version 2](https://github.com/douglaslab/cadnano2), with three main differences:
 
 1. scadnano runs entirely in the browser.
-2. Designs can be edited by hand in scadnano, but also created and edited by programs, with a [Python package](https://scadnano-python-package.readthedocs.io) that helps to automate tedious tasks.
+2. Designs can be edited by hand in scadnano, but also created and edited by programs, with a [Python package](https://scadnano.readthedocs.io/projects/python/) that helps to automate tedious tasks.
 3. The [file format](files.md#the-sc-file-format) is easy for people to read, which helps when debugging scripts or working with other software.
 
 These pages explain how to view and edit designs in the web interface.
@@ -16,7 +16,7 @@ Most menu items, buttons and things in a design also have a tooltip, which appea
 
 - New to scadnano: [Getting started](getting-started.md), then [Terminology](terminology.md)
 - Coming from the version at [https://scadnano.org](https://scadnano.org): [Differences from version 1](version-1.md)
-- Writing scripts: the [documentation of the Python package](https://scadnano-python-package.readthedocs.io)
+- Writing scripts: the [documentation of the Python package](https://scadnano.readthedocs.io/projects/python/)
 
 The Help menu has links to the tutorials and to the documentation of the Python package.
 

@@ -113,7 +113,7 @@ Group → adjust current group… has these fields:
 
 The side view never shows the position or angles of a group.
 All of them, also those not visible here, are used when exporting to oxDNA or oxView.
-The Python package's documentation of [HelixGroup](https://scadnano-python-package.readthedocs.io/en/latest/#scadnano.HelixGroup) explains the angles in more detail.
+The Python package's documentation of [HelixGroup](https://scadnano.readthedocs.io/projects/python/en/latest/#scadnano.HelixGroup) explains the angles in more detail.
 
 To move a group with the mouse, use the [move group mode](edit-modes.md#move-group-m) (press M): hold Shift or Ctrl and drag in the main view.
 This moves the group shown in the side view, wherever you start dragging.

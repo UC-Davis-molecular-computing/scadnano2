@@ -6,7 +6,7 @@ copyright = '2019, David Doty'
 
 extensions = ['myst_parser', 'sphinx.ext.intersphinx']
 myst_heading_anchors = 4
-intersphinx_mapping = {'python-package': ('https://scadnano-python-package.readthedocs.io/en/latest/', None)}
+intersphinx_mapping = {'python-package': ('https://scadnano.readthedocs.io/projects/python/en/latest/', None)}
 intersphinx_disabled_reftypes = ['*']  # only links that name the Python package go there
 exclude_patterns = ['_build']
 

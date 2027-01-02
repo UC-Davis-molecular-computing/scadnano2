@@ -38,7 +38,7 @@ These sequences can be chosen:
 | Tilibit CS3-L | 7559 |
 | Tilibit CS4 | 7557 |
 
-The standard variant of M13 is also known as M13mp18. "Information about sequence variants" in the dialog opens the description of the variants in the [documentation of the Python package](https://scadnano-python-package.readthedocs.io/en/latest/#scadnano.M13Variant).
+The standard variant of M13 is also known as M13mp18. "Information about sequence variants" in the dialog opens the description of the variants in the [documentation of the Python package](https://scadnano.readthedocs.io/projects/python/en/latest/#scadnano.M13Variant).
 
 M13 is circular, so its sequence can start at any base. [GenBank](https://www.ncbi.nlm.nih.gov/nuccore/X02513.1) lists the bases of the standard variant from a particular point, called 0 here. The rotation is how many bases after that point the sequence starts. For example, for the circular sequence AACCGGTT:
 

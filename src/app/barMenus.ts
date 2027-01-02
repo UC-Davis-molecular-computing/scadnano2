@@ -15,7 +15,7 @@ import { copyImage, exportSvg } from './exportSvg.ts';
 import { chooseFile, EXAMPLES, exportCadnano, fitViews, loadExample, mayReplace, savesToFile } from './files.svelte.ts';
 import { copyStrands, pasteFromClipboard, selectedStrands } from './clipboard.svelte.ts';
 import { askAutobreak, askGeometry, askSelectSimilar } from './editDialogs.ts';
-import { GITHUB, link } from './helpMenu.ts';
+import { DOCS, GITHUB, link } from './helpMenu.ts';
 import { NAME_MISMATCHES } from './hover.svelte.ts';
 import { saveFile, saveFileAs, toggleSavingToFile } from './openedFile.svelte.ts';
 import { reset } from './storage.svelte.ts';
@@ -508,10 +508,8 @@ export const exportMenu = (): MenuItem[] => [
     label: 'cadnano v2', title: 'Export design to cadnano (version 2) .json file.', disabled: !app.state.design, run: () => exportCadnano(true),
   },
   {
-    label: 'cadnano v2 export instructions',
-    title: 'Read constraints that the scadnano design must obey to be exportable to cadnano v2. The linked page describes them '
-      + 'for the scadnano Python package. The web interface has a few more, and if one is not met, a message says which.',
-    run: () => { window.open('https://scadnano-python-package.readthedocs.io/en/latest/#interoperability-cadnano-v2', '_blank', 'noopener'); },
+    ...link('cadnano v2 export instructions', `${DOCS}/exporting.html#cadnano-v2`,
+      'Read constraints that the scadnano design must obey to be exportable to cadnano v2. If one is not met, a message says which.'),
   },
   {
     label: 'cadnano v2 no whitespace', disabled: !app.state.design, run: () => exportCadnano(false),

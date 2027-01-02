@@ -36,7 +36,7 @@ A PNG image consists of pixels, which become visible when you zoom in. Use SVG o
 
 ## DNA sequences
 
-**DNA sequences…** opens a dialog and writes the sequences of the strands to a file, for ordering them or for use in other programs. For more control than the dialog gives, use the [Python package](https://scadnano-python-package.readthedocs.io). How strands get their sequences is described in [](dna.md#assigning-a-dna-sequence).
+**DNA sequences…** opens a dialog and writes the sequences of the strands to a file, for ordering them or for use in other programs. For more control than the dialog gives, use the [Python package](https://scadnano.readthedocs.io/projects/python/). How strands get their sequences is described in [](dna.md#assigning-a-dna-sequence).
 
 The dialog starts with your last choices, until you leave or reload the page.
 
@@ -126,7 +126,7 @@ Writes the staples to `cando_sequences.csv`, a CSV file like the one that cadnan
 
 **cadnano v2 no whitespace** writes the same without spaces and line breaks, also in the name of the design. Use this file with CanDo, which otherwise gives a confusing error: "Bad .json file format is detected in 'structure.json'. Or no dsDNA or strand crossovers exist."
 
-**cadnano v2 export instructions** opens the page of the Python package about exporting to cadnano.
+**cadnano v2 export instructions** opens this part of the documentation.
 
 ### Conditions for the design
 

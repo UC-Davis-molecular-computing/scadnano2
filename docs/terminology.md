@@ -1,6 +1,6 @@
 # Terminology
 
-This page explains the parts of a scadnano design and the words used for them in the menus, in the rest of this documentation, and in the [Python package](https://scadnano-python-package.readthedocs.io).
+This page explains the parts of a scadnano design and the words used for them in the menus, in the rest of this documentation, and in the [Python package](https://scadnano.readthedocs.io/projects/python/).
 
 ## The side view and the main view
 
