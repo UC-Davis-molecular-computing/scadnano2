@@ -14,3 +14,5 @@ html_theme = 'alabaster'
 html_theme_options = {'page_width': '100%', 'body_max_width': '900px', 'sidebar_width': '300px', 'fixed_sidebar': True,
                       'globaltoc_maxdepth': 4}
 html_sidebars = {'**': ['globaltoc.html', 'searchbox.html']}
+html_static_path = ['_static']
+html_js_files = ['search.js']
